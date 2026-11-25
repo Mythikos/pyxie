@@ -154,13 +154,13 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.10, )",
-          "Pyxie.Data": "[1.0.0, )"
+          "Pyxie.Data": "[1.1.0, )"
         }
       },
       "pyxie.runtime": {
         "type": "Project",
         "dependencies": {
-          "Pyxie.Data": "[1.0.0, )",
+          "Pyxie.Data": "[1.1.0, )",
           "YamlDotNet": "[16.3.0, )"
         }
       },

@@ -1,6 +1,8 @@
 # IDE and .NET output.
 .vs/
 .idea/
+.codex/
+.claude/
 **/bin/
 **/obj/
 /artifacts/

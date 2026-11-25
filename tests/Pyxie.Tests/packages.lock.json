@@ -266,7 +266,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.10, )",
-          "Pyxie.Data": "[1.0.0, )"
+          "Pyxie.Data": "[1.1.0, )"
         }
       },
       "pyxie.fakeharness": {
@@ -275,7 +275,7 @@
       "pyxie.runtime": {
         "type": "Project",
         "dependencies": {
-          "Pyxie.Data": "[1.0.0, )",
+          "Pyxie.Data": "[1.1.0, )",
           "YamlDotNet": "[16.3.0, )"
         }
       },
@@ -288,9 +288,9 @@
           "Blazorise.Markdown": "[2.2.2, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )",
           "ModelContextProtocol.AspNetCore": "[2.4.0, )",
-          "Pyxie.Data": "[1.0.0, )",
-          "Pyxie.Data.Sqlite": "[1.0.0, )",
-          "Pyxie.Runtime": "[1.0.0, )"
+          "Pyxie.Data": "[1.1.0, )",
+          "Pyxie.Data.Sqlite": "[1.1.0, )",
+          "Pyxie.Runtime": "[1.1.0, )"
         }
       },
       "Blazorise": {
