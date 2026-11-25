@@ -1,0 +1,88 @@
+.instruction-editor {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+}
+
+.instruction-editor ::deep .editor-toolbar,
+.instruction-editor ::deep .EasyMDEContainer .CodeMirror {
+	border-color: var(--pyx-border-strong);
+}
+
+.instruction-editor ::deep .editor-toolbar {
+	background: var(--pyx-ground);
+	border-radius: var(--pyx-radius-control) var(--pyx-radius-control) 0 0;
+}
+
+.instruction-editor ::deep .editor-toolbar button {
+	color: var(--pyx-text);
+}
+
+.instruction-editor ::deep .instruction-bold,
+.instruction-editor ::deep .instruction-heading {
+	font-weight: 700;
+}
+
+.instruction-editor ::deep .instruction-italic {
+	font-style: italic;
+}
+
+.instruction-editor ::deep .CodeMirror,
+.instruction-preview {
+	font-family: var(--pyx-font-mono);
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+.instruction-editor ::deep .editor-statusbar {
+	color: var(--pyx-text-muted);
+}
+
+.instruction-editor ::deep .EasyMDEContainer .cm-header {
+	font-size: 1.1em;
+}
+
+.instruction-options details {
+	border-top: 1px solid var(--pyx-border);
+	padding: 9px 0;
+}
+
+.instruction-options summary {
+	width: fit-content;
+	cursor: pointer;
+	font-weight: 500;
+}
+
+.instruction-options details[open] > summary {
+	margin-bottom: 10px;
+}
+
+.instruction-options label {
+	margin-right: 8px;
+}
+
+.instruction-options ::deep select {
+	width: auto;
+}
+
+.instruction-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+	margin-top: 10px;
+}
+
+.instruction-options p {
+	margin: 8px 0 0;
+}
+
+.instruction-preview {
+	max-height: 24rem;
+	margin: 10px 0 0;
+	padding: 12px;
+	overflow: auto;
+	border-radius: var(--pyx-radius-control);
+	background: var(--pyx-ground);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}

@@ -17,11 +17,14 @@ public static class SettingsSections
 	/// <summary>Gets the sandbox section.</summary>
 	public static SettingsSection Sandbox { get; } = new("sandbox", "Sandbox");
 
+	/// <summary>Gets the project instructions for workers and reviewers.</summary>
+	public static SettingsSection Instructions { get; } = new("instructions", "Instructions");
+
 	/// <summary>Gets the global settings, always available.</summary>
 	public static SettingsSection Global { get; } = new("global", "Global");
 
 	/// <summary>Gets the sections of an open project's settings in display order.</summary>
-	public static IReadOnlyList<SettingsSection> ProjectSections { get; } = [Agents, Gates, Categories, Sandbox];
+	public static IReadOnlyList<SettingsSection> ProjectSections { get; } = [Agents, Gates, Categories, Sandbox, Instructions];
 
 	/// <summary>Gets every settings section in display order.</summary>
 	public static IReadOnlyList<SettingsSection> All { get; } = [.. ProjectSections, Global];
@@ -36,7 +39,9 @@ public static class SettingsSections
 			TransferSection.Agents => Agents,
 			TransferSection.Gates => Gates,
 			TransferSection.Categories => Categories,
-			_ => Sandbox,
+			TransferSection.Sandbox => Sandbox,
+			TransferSection.Instructions => Instructions,
+			_ => throw new ArgumentOutOfRangeException(nameof(section)),
 		};
 	}
 

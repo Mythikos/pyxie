@@ -23,6 +23,7 @@ public partial class Settings : ComponentBase, IDisposable
 	private GateTable? _gates;
 	private CategoryList? _categories;
 	private SandboxSettingsEditor? _sandbox;
+	private InstructionSettingsEditor? _instructions;
 
 	/// <summary>Gets or sets the active project.</summary>
 	[Inject]
@@ -78,12 +79,19 @@ public partial class Settings : ComponentBase, IDisposable
 	{
 		if (!_disposed && _project?.Id == projectId)
 		{
+			if (section == TransferSection.Instructions && _instructions?.AnnouncingSave == true)
+			{
+				return;
+			}
+
 			bool editing = section switch
 			{
 				TransferSection.Agents => _agents?.IsEditing == true,
 				TransferSection.Gates => _gates?.IsEditing == true,
 				TransferSection.Categories => _categories?.IsEditing == true,
-				_ => _sandbox?.IsEditing == true,
+				TransferSection.Sandbox => _sandbox?.IsEditing == true,
+				TransferSection.Instructions => _instructions?.IsEditing == true,
+				_ => false,
 			};
 			if (editing)
 			{
@@ -103,11 +111,18 @@ public partial class Settings : ComponentBase, IDisposable
 		return (section, _imports.GetValueOrDefault(section));
 	}
 
-	private void OnImported(IReadOnlySet<TransferSection> changed)
+	private void OnImported(int projectId, IReadOnlySet<TransferSection> changed)
 	{
 		foreach (TransferSection section in changed)
 		{
-			Reload(section);
+			if (section == TransferSection.Instructions)
+			{
+				Activity.NotifySettingsChanged(projectId, section);
+			}
+			else if (_project?.Id == projectId)
+			{
+				Reload(section);
+			}
 		}
 	}
 

@@ -67,6 +67,20 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                 });
 
             migrationBuilder.CreateTable(
+                name: "Instructions",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "INTEGER", nullable: false),
+                    Worker = table.Column<string>(type: "TEXT", maxLength: 20000, nullable: true),
+                    Reviewer = table.Column<string>(type: "TEXT", maxLength: 20000, nullable: true),
+                    Version = table.Column<int>(type: "INTEGER", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Instructions", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Repositories",
                 columns: table => new
                 {
@@ -179,6 +193,7 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                     Agent_Command = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
                     Agent_Arguments = table.Column<string>(type: "TEXT", maxLength: 2000, nullable: true),
                     Briefing = table.Column<string>(type: "TEXT", maxLength: 60000, nullable: true),
+                    LaunchMessage = table.Column<string>(type: "TEXT", nullable: true),
                     StartedUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
                     EndedUtc = table.Column<DateTime>(type: "TEXT", nullable: true),
                     Outcome = table.Column<int>(type: "INTEGER", nullable: true),
@@ -271,6 +286,11 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                     { 3, "#EDEDE9", "Chore" }
                 });
 
+            migrationBuilder.InsertData(
+                table: "Instructions",
+                columns: new[] { "Id", "Reviewer", "Version", "Worker" },
+                values: new object[] { 1, null, 0, null });
+
             migrationBuilder.CreateIndex(
                 name: "IX_Agents_CanMerge",
                 table: "Agents",
@@ -354,6 +374,9 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
         {
             migrationBuilder.DropTable(
                 name: "Gates");
+
+            migrationBuilder.DropTable(
+                name: "Instructions");
 
             migrationBuilder.DropTable(
                 name: "Repositories");

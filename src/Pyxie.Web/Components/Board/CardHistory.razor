@@ -32,7 +32,12 @@
 						<div class="round-detail-label">Report</div>
 						<pre class="round-detail">@round.Report</pre>
 					}
-					@if (!string.IsNullOrWhiteSpace(round.Briefing))
+					@if (round.LaunchMessage is not null)
+					{
+						<div class="round-detail-label">Launch message</div>
+						<pre class="round-detail">@round.LaunchMessage</pre>
+					}
+					@if (round.Briefing is not null)
 					{
 						<div class="round-detail-label">Briefing</div>
 						<pre class="round-detail">@round.Briefing</pre>

@@ -7,7 +7,7 @@ public static class SettingsFileFormat
 	public const string Name = "pyxie.project-settings";
 
 	/// <summary>The file version this Pyxie writes, and the newest it reads.</summary>
-	public const int CurrentVersion = 3;
+	public const int CurrentVersion = 5;
 
 	/// <summary>The largest file read, in bytes: far more than any project's settings take.</summary>
 	public const int MaxBytes = 1_048_576;

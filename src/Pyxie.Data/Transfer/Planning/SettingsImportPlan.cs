@@ -1,4 +1,5 @@
 using Pyxie.Data.Entities;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Internal;
 
@@ -10,7 +11,8 @@ namespace Pyxie.Data.Transfer.Planning;
 /// <param name="Gates">How the file's gates meet the project's, or <see langword="null"/> when gates are not imported.</param>
 /// <param name="Categories">How the file's categories meet the project's, or <see langword="null"/> when categories are not imported.</param>
 /// <param name="Dockerfile">The file's Dockerfile, normalized, or <see langword="null"/> when the sandbox settings are not imported.</param>
-internal sealed record SettingsImportPlan(SettingsSnapshot Snapshot, NamePlan<Agent, AgentInput>? Agents, NamePlan<Gate, GateInput>? Gates, NamePlan<Category, CategoryInput>? Categories, string? Dockerfile)
+/// <param name="Instructions">The file's instructions when selected for import.</param>
+internal sealed record SettingsImportPlan(SettingsSnapshot Snapshot, NamePlan<Agent, AgentInput>? Agents, NamePlan<Gate, GateInput>? Gates, NamePlan<Category, CategoryInput>? Categories, string? Dockerfile, InstructionTemplates? Instructions)
 {
 	/// <summary>Gets a value indicating whether the sandbox Dockerfile changes.</summary>
 	public bool DockerfileChanges => Dockerfile is string dockerfile && !string.Equals(dockerfile, SandboxSettingsStore.EffectiveDockerfile(Snapshot.Sandbox), StringComparison.Ordinal);
@@ -26,8 +28,25 @@ internal sealed record SettingsImportPlan(SettingsSnapshot Snapshot, NamePlan<Ag
 			TransferSection.Gates when Gates is NamePlan<Gate, GateInput> gates => Changes(section, gates, gate => gate.Name, input => input.Name, (gate, input) => GateInput.From(gate) != input, IsReordered(gates)),
 			TransferSection.Categories when Categories is NamePlan<Category, CategoryInput> categories => Changes(section, categories, category => category.Name, input => input.Name, (category, input) => CategoryInput.From(category) != input, reordered: false),
 			TransferSection.Sandbox when Dockerfile is not null => new SectionChanges(section, [], DockerfileChanges ? ["Dockerfile"] : [], [], false),
+			TransferSection.Instructions when Instructions is not null => new SectionChanges(section, [], ChangedInstructions(Instructions, Snapshot.Instructions.Templates), [], false),
 			_ => SectionChanges.None(section),
 		};
+	}
+
+	private static List<string> ChangedInstructions(InstructionTemplates incoming, InstructionTemplates current)
+	{
+		List<string> changed = [];
+		if (incoming.Worker != current.Worker)
+		{
+			changed.Add("Worker briefing");
+		}
+
+		if (incoming.Reviewer != current.Reviewer)
+		{
+			changed.Add("Reviewer briefing");
+		}
+
+		return changed;
 	}
 
 	private static SectionChanges Changes<TExisting, TIncoming>(TransferSection section, NamePlan<TExisting, TIncoming> plan, Func<TExisting, string> existingName, Func<TIncoming, string> incomingName, Func<TExisting, TIncoming, bool> differs, bool reordered)

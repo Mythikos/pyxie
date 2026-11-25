@@ -29,6 +29,15 @@
           "Blazorise": "2.2.2"
         }
       },
+      "Blazorise.Markdown": {
+        "type": "Direct",
+        "requested": "[2.2.2, )",
+        "resolved": "2.2.2",
+        "contentHash": "a637EW2PEH35U5Ku2sHYBAHhADjgb1R+I7SePrVXVKKzf6NgDiMd8U3A2cx4b9gxKHMITjwwD4+n+MhUkcCeSw==",
+        "dependencies": {
+          "Blazorise": "2.2.2"
+        }
+      },
       "Microsoft.AspNetCore.App.Internal.Assets": {
         "type": "Direct",
         "requested": "[10.0.15, )",

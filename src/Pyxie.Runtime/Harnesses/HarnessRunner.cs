@@ -9,7 +9,7 @@ using Pyxie.Runtime.Sandboxes;
 
 namespace Pyxie.Runtime.Harnesses;
 
-/// <summary>Runs an agent's round in the card's sandbox: writes the briefing into the card's repository there, starts the agent's harness in it with the fixed prompt, and reads back the result file it writes. The agent's arguments are split and their tokens filled in with the round's values (<see cref="AgentArgumentTokens"/>). All harnesses receive the prompt on standard input.</summary>
+/// <summary>Runs an agent's round in the card's sandbox. Writes the captured briefing into the repository, sends the round's snapshot of Pyxie's fixed prompt on standard input, and reads the result file. The agent's arguments are split and expanded separately (<see cref="AgentArgumentTokens"/>).</summary>
 public sealed class HarnessRunner
 {
 	// The agent's own report carries what matters; this much of its console output is kept for when it breaks.
@@ -47,7 +47,7 @@ public sealed class HarnessRunner
 
 		SandboxCommand command = new(agent.Command, expanded, repository)
 		{
-			StandardInput = PipelineContract.Prompt,
+			StandardInput = work.LaunchMessage,
 			Timeout = timeout,
 			LogPath = logPath,
 			MaxOutputLength = MaxCapturedOutput,

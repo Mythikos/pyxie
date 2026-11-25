@@ -1,3 +1,4 @@
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Services.Inputs;
 
 namespace Pyxie.Data.Transfer;
@@ -7,9 +8,10 @@ namespace Pyxie.Data.Transfer;
 /// <param name="Gates">The gates in the order they run, or <see langword="null"/>.</param>
 /// <param name="Categories">The categories, or <see langword="null"/>.</param>
 /// <param name="Sandbox">The sandbox settings, or <see langword="null"/>.</param>
-public sealed record ProjectSettings(IReadOnlyList<AgentInput>? Agents, IReadOnlyList<GateInput>? Gates, IReadOnlyList<CategoryInput>? Categories, SandboxSettingsInput? Sandbox)
+/// <param name="Instructions">The work and review instructions, or <see langword="null"/>.</param>
+public sealed record ProjectSettings(IReadOnlyList<AgentInput>? Agents, IReadOnlyList<GateInput>? Gates, IReadOnlyList<CategoryInput>? Categories, SandboxSettingsInput? Sandbox, InstructionTemplates? Instructions = null)
 {
-	/// <summary>Gets the sections the settings hold, in a fixed order: agents, gates, categories, sandbox.</summary>
+	/// <summary>Gets the sections the settings hold, in display order.</summary>
 	public IReadOnlyList<TransferSection> Sections => [.. Enum.GetValues<TransferSection>().Where(Has)];
 
 	/// <summary>Determines whether the settings hold a section.</summary>
@@ -23,6 +25,7 @@ public sealed record ProjectSettings(IReadOnlyList<AgentInput>? Agents, IReadOnl
 			TransferSection.Gates => Gates is not null,
 			TransferSection.Categories => Categories is not null,
 			TransferSection.Sandbox => Sandbox is not null,
+			TransferSection.Instructions => Instructions is not null,
 			_ => false,
 		};
 	}

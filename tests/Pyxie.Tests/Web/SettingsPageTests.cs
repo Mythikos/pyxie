@@ -11,7 +11,7 @@ namespace Pyxie.Tests.Web;
 
 public sealed class SettingsPageTests
 {
-	private static readonly string[] s_ids = ["agents", "gates", "categories", "sandbox", "global"];
+	private static readonly string[] s_ids = ["agents", "gates", "categories", "sandbox", "instructions", "global"];
 
 	[Fact]
 	public async Task Page_SaysNoProjectIsOpenAndLinksToTheRepositoryPageWhileNoneIs()
@@ -29,6 +29,7 @@ public sealed class SettingsPageTests
 		Assert.Empty(GateHtml.TextOfElementsWithClass(html, "gate-text"));
 		Assert.Equal(0, GateHtml.CountIconButtons(html, "Add gate"));
 		Assert.DoesNotContain("Dockerfile", html, StringComparison.Ordinal);
+		Assert.DoesNotContain("Worker instructions", html, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -66,7 +67,7 @@ public sealed class SettingsPageTests
 
 		List<string> headings = [.. Regex.Matches(open, @"<h2\b[^>]*>(.*?)</h2>").Select(match => match.Groups[1].Value)];
 		List<string> ids = [.. Regex.Matches(open, @"<section id=""([^""]+)""").Select(match => match.Groups[1].Value)];
-		Assert.Equal(["Agents", "Gates", "Categories", "Sandbox", "Global"], headings);
+		Assert.Equal(["Agents", "Gates", "Categories", "Sandbox", "Instructions", "Global"], headings);
 		Assert.Equal(s_ids, ids);
 		Assert.Equal(["Build", "Tests"], GateHtml.TextOfElementsWithClass(open, "gate-text"));
 		Assert.Equal(1, GateHtml.CountIconButtons(open, "Add gate"));
@@ -101,7 +102,7 @@ public sealed class SettingsPageTests
 		string open = await OpenPageAsync(page);
 
 		Assert.Matches(@"<nav class=""settings-nav""[^>]*aria-label=""Settings sections""", open);
-		Assert.Equal([("settings#agents", "Agents"), ("settings#gates", "Gates"), ("settings#categories", "Categories"), ("settings#sandbox", "Sandbox"), ("settings#global", "Global")], Links(open));
+		Assert.Equal([("settings#agents", "Agents"), ("settings#gates", "Gates"), ("settings#categories", "Categories"), ("settings#sandbox", "Sandbox"), ("settings#instructions", "Instructions"), ("settings#global", "Global")], Links(open));
 	}
 
 	[Fact]
@@ -134,6 +135,7 @@ public sealed class SettingsPageTests
 	[Theory]
 	[InlineData("settings#gates", "Gates")]
 	[InlineData("settings#sandbox", "Sandbox")]
+	[InlineData("settings#instructions", "Instructions")]
 	[InlineData("settings#categories", "Categories")]
 	[InlineData("settings#agents", "Agents")]
 	[InlineData("settings#nowhere", "Agents")]

@@ -285,6 +285,7 @@
           "Blazorise": "[2.2.2, )",
           "Blazorise.AntDesign": "[2.2.2, )",
           "Blazorise.Icons.AntDesign": "[2.2.2, )",
+          "Blazorise.Markdown": "[2.2.2, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )",
           "ModelContextProtocol.AspNetCore": "[2.4.0, )",
           "Pyxie.Data": "[1.0.0, )",
@@ -315,6 +316,15 @@
         "requested": "[2.2.2, )",
         "resolved": "2.2.2",
         "contentHash": "rf/LcwbOgoCdngMvTqEIxlm8dIkKd6JAChZffXMmXKrlblLCmB38P1GXru1iwS3m+6TktUZX1jE1Z+wIOx/uNw==",
+        "dependencies": {
+          "Blazorise": "2.2.2"
+        }
+      },
+      "Blazorise.Markdown": {
+        "type": "CentralTransitive",
+        "requested": "[2.2.2, )",
+        "resolved": "2.2.2",
+        "contentHash": "a637EW2PEH35U5Ku2sHYBAHhADjgb1R+I7SePrVXVKKzf6NgDiMd8U3A2cx4b9gxKHMITjwwD4+n+MhUkcCeSw==",
         "dependencies": {
           "Blazorise": "2.2.2"
         }

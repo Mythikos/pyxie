@@ -312,6 +312,7 @@ public sealed class SettingsTransferServiceReplaceTests
 	[InlineData(TransferSection.Gates)]
 	[InlineData(TransferSection.Categories)]
 	[InlineData(TransferSection.Sandbox)]
+	[InlineData(TransferSection.Instructions)]
 	public async Task ImportAsync_OfOneSection_LeavesEveryOtherSectionAndTheCardsUntouched(TransferSection section)
 	{
 		await using TestDatabase database = new();
@@ -327,7 +328,7 @@ public sealed class SettingsTransferServiceReplaceTests
 			[AgentInput.From(agent) with { Command = "claude-next" }, SettingsTransferServiceTestData.Agent("Extra")],
 			[GateTestInput.Create("Test"), GateTestInput.Create("Build", "make"), GateTestInput.Create("Lint")],
 			[.. SettingsTransferServiceTestData.SeededCategories(), SettingsTransferServiceTestData.Category("Research", "#123456")],
-			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")));
+			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")), SettingsTransferServiceTestData.CustomInstructions);
 		SettingsTransferServiceState before = await SettingsTransferServiceState.ReadAsync(database);
 		database.Clock.Tick();
 
@@ -341,7 +342,8 @@ public sealed class SettingsTransferServiceReplaceTests
 			TransferSection.Agents => (exported.Agents ?? []).SequenceEqual((settings.Agents ?? []).OrderBy(agent => agent.Name, StringComparer.Ordinal)),
 			TransferSection.Gates => (exported.Gates ?? []).SequenceEqual(settings.Gates ?? []),
 			TransferSection.Categories => (exported.Categories ?? []).SequenceEqual((settings.Categories ?? []).OrderBy(category => category.Name, StringComparer.Ordinal)),
-			_ => exported.Sandbox == settings.Sandbox,
+			TransferSection.Sandbox => exported.Sandbox == settings.Sandbox,
+			_ => exported.Instructions == settings.Instructions,
 		};
 		Assert.True(imported, $"The picked {section} section must be imported.");
 		foreach (TransferSection other in Enum.GetValues<TransferSection>().Where(other => other != section))

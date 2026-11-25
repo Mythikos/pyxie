@@ -2,6 +2,7 @@ using System.Globalization;
 
 using Microsoft.EntityFrameworkCore;
 
+using Pyxie.Data.Entities;
 using Pyxie.Data.Persistence;
 using Pyxie.Data.Transfer;
 using Pyxie.Tests.Support;
@@ -16,7 +17,8 @@ namespace Pyxie.Tests.Services;
 /// <param name="Categories">The categories, by identifier.</param>
 /// <param name="Sandbox">The sandbox settings rows, by identifier.</param>
 /// <param name="Cards">Every card, by identifier.</param>
-public sealed record SettingsTransferServiceState(IReadOnlyList<string> Agents, IReadOnlyList<string> Gates, IReadOnlyList<string> Categories, IReadOnlyList<string> Sandbox, IReadOnlyList<string> Cards)
+/// <param name="Instructions">The effective instruction fields and their saved revision.</param>
+public sealed record SettingsTransferServiceState(IReadOnlyList<string> Agents, IReadOnlyList<string> Gates, IReadOnlyList<string> Categories, IReadOnlyList<string> Sandbox, IReadOnlyList<string> Cards, InstructionSettings Instructions)
 {
 	/// <summary>Reads the state of a project database.</summary>
 	/// <param name="database">The database.</param>
@@ -32,7 +34,8 @@ public sealed record SettingsTransferServiceState(IReadOnlyList<string> Agents, 
 		List<string> sandbox = [.. (await context.SandboxSettings.AsNoTracking().OrderBy(settings => settings.Id).ToListAsync(cancellationToken)).Select(settings => $"{settings.Id} version={settings.Version} updated={Stamp(settings.UpdatedUtc)} dockerfile='{settings.Dockerfile.ReplaceLineEndings("\\n")}'")];
 		List<string> cards = [.. (await context.Cards.AsNoTracking().OrderBy(card => card.Id).ToListAsync(cancellationToken)).Select(card => $"{card.Id} '{card.Name}' lane={card.Lane} category={card.CategoryId} worker={card.WorkerAgentId?.ToString(CultureInfo.InvariantCulture) ?? "none"} reviewer={card.ReviewerAgentId?.ToString(CultureInfo.InvariantCulture) ?? "none"} version={card.Version} updated={Stamp(card.UpdatedUtc)}")];
 
-		return new SettingsTransferServiceState(agents, gates, categories, sandbox, cards);
+		ProjectInstructions instructions = await context.Instructions.AsNoTracking().SingleAsync(cancellationToken);
+		return new SettingsTransferServiceState(agents, gates, categories, sandbox, cards, instructions.Effective());
 	}
 
 	/// <summary>Asserts that nothing at all changed since this state was read.</summary>
@@ -44,6 +47,7 @@ public sealed record SettingsTransferServiceState(IReadOnlyList<string> Agents, 
 		AssertSame("categories", Categories, after.Categories);
 		AssertSame("sandbox settings", Sandbox, after.Sandbox);
 		AssertSame("cards", Cards, after.Cards);
+		Assert.Equal(Instructions, after.Instructions);
 	}
 
 	/// <summary>Asserts that the rows of one section did not change since this state was read. The cards are not part of any section.</summary>
@@ -65,9 +69,16 @@ public sealed record SettingsTransferServiceState(IReadOnlyList<string> Agents, 
 				AssertSame("categories", Categories, after.Categories);
 				break;
 
-			default:
+			case TransferSection.Sandbox:
 				AssertSame("sandbox settings", Sandbox, after.Sandbox);
 				break;
+
+			case TransferSection.Instructions:
+				Assert.Equal(Instructions, after.Instructions);
+				break;
+
+			default:
+				throw new ArgumentOutOfRangeException(nameof(section));
 		}
 	}
 

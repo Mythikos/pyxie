@@ -15,7 +15,7 @@ namespace Pyxie.Tests.Web.Rendering;
 internal sealed class SettingsImportDialogUnderTest : IAsyncDisposable
 {
 	/// <summary>What an import says when the project's settings changed after the file was read, so the changes the person reviewed are not the ones the import would make.</summary>
-	public const string StaleMessage = "The project's settings changed after the file was read, so nothing was imported. Check what the import will do, then import again.";
+	public const string StaleMessage = "The settings changed after the preview, so nothing was imported. Review the import again.";
 
 	private readonly ServiceProvider _services;
 	private readonly List<bool> _reported;

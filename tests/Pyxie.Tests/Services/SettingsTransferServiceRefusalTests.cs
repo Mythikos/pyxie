@@ -331,7 +331,7 @@ public sealed class SettingsTransferServiceRefusalTests
 			[.. (exported.Agents ?? []).Select(agents).OfType<AgentInput>(), SettingsTransferServiceTestData.Agent("Newcomer")],
 			[.. exported.Gates ?? [], GateTestInput.Create("Lint", "dotnet", "format")],
 			[.. (exported.Categories ?? []).Select(categories ?? (category => category)).OfType<CategoryInput>(), SettingsTransferServiceTestData.Category("Research", "#123456")],
-			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")));
+			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")), SettingsTransferServiceTestData.CustomInstructions);
 	}
 
 	// Previews the file, imports every section of it, and asserts that it was refused with nothing changed; returns the refusal.
@@ -433,7 +433,7 @@ public sealed class SettingsTransferServiceRefusalTests
 				throw new ArgumentOutOfRangeException(nameof(rule), rule, "No such rule case.");
 		}
 
-		return (new ProjectSettings(agents, gates, categories, file.Sandbox), problem);
+		return (new ProjectSettings(agents, gates, categories, file.Sandbox, file.Instructions), problem);
 	}
 
 	private static async Task<string> AgentServiceDeleteRefusalAsync(string name, CardLane lane, bool asWorker, bool asReviewer)

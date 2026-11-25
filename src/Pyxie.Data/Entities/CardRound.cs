@@ -26,6 +26,9 @@ public class CardRound
 	/// <summary>Gets or sets the context the agent was given when the round started (see <see cref="Services.Pipeline.CardBriefingBuilder"/>). <see langword="null"/> for rounds that run no agent.</summary>
 	public string? Briefing { get; set; }
 
+	/// <summary>Gets or sets the exact standard input selected for the harness at round open. A round that runs no agent has no launch message.</summary>
+	public string? LaunchMessage { get; internal set; }
+
 	/// <summary>Gets or sets the UTC time the round started.</summary>
 	public DateTime StartedUtc { get; set; }
 

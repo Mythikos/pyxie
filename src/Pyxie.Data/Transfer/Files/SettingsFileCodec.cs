@@ -4,11 +4,14 @@ using System.Text.Json.Serialization.Metadata;
 
 using Pyxie.Data.Colors;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Internal;
 using Pyxie.Data.Services.Results;
 using Pyxie.Data.Transfer.Files.V1;
 using Pyxie.Data.Transfer.Files.V3;
+using Pyxie.Data.Transfer.Files.V4;
+using Pyxie.Data.Transfer.Files.V5;
 
 namespace Pyxie.Data.Transfer.Files;
 
@@ -19,8 +22,8 @@ internal static class SettingsFileCodec
 	private static readonly JsonSerializerOptions s_options = new(SettingsJsonContextV1.Default.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 	private static readonly JsonTypeInfo<SettingsDocumentV1> s_document = (JsonTypeInfo<SettingsDocumentV1>)s_options.GetTypeInfo(typeof(SettingsDocumentV1));
 
-	private static readonly JsonSerializerOptions s_currentOptions = new(SettingsJsonContextV3.Default.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-	private static readonly JsonTypeInfo<SettingsDocumentV3> s_current = (JsonTypeInfo<SettingsDocumentV3>)s_currentOptions.GetTypeInfo(typeof(SettingsDocumentV3));
+	private static readonly JsonSerializerOptions s_currentOptions = new(SettingsJsonContextV5.Default.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+	private static readonly JsonTypeInfo<SettingsDocumentV5> s_current = (JsonTypeInfo<SettingsDocumentV5>)s_currentOptions.GetTypeInfo(typeof(SettingsDocumentV5));
 
 	/// <summary>Reads a supported file whose envelope (format and version) was checked.</summary>
 	/// <param name="version">The validated file version, which selects the harness vocabulary.</param>
@@ -29,12 +32,18 @@ internal static class SettingsFileCodec
 	public static ServiceResult<ProjectSettings> Read(ReadOnlySpan<byte> content, int version)
 	{
 		SettingsDocumentV1? document;
+		SettingsDocumentV3? modern = null;
 		try
 		{
-			if (version == 3)
+			if (version >= 3)
 			{
-				SettingsDocumentV3? current = JsonSerializer.Deserialize(content, s_current);
-				document = current is null ? null : new SettingsDocumentV1 { Agents = current.Agents?.ToList<AgentEntryV1?>(), Categories = current.Categories, Gates = current.Gates, Sandbox = current.Sandbox };
+				modern = version switch
+				{
+					3 => JsonSerializer.Deserialize(content, SettingsJsonContextV3.Default.SettingsDocumentV3),
+					4 => JsonSerializer.Deserialize(content, SettingsJsonContextV4.Default.SettingsDocumentV4),
+					_ => JsonSerializer.Deserialize(content, s_current),
+				};
+				document = modern is null ? null : new SettingsDocumentV1 { Agents = modern.Agents?.ToList<AgentEntryV1?>(), Categories = modern.Categories, Gates = modern.Gates, Sandbox = modern.Sandbox };
 			}
 			else
 			{
@@ -55,7 +64,7 @@ internal static class SettingsFileCodec
 		}
 
 		List<string> problems = [];
-		ProjectSettings settings = new(ReadAgents(document.Agents, version, problems), ReadGates(document.Gates, problems), ReadCategories(document.Categories, problems), ReadSandbox(document.Sandbox, problems));
+		ProjectSettings settings = new(ReadAgents(document.Agents, version, problems), ReadGates(document.Gates, problems), ReadCategories(document.Categories, problems), ReadSandbox(document.Sandbox, problems), ReadInstructions(modern, problems));
 		if (problems.Count > 0)
 		{
 			return ServiceResult<ProjectSettings>.Failure(string.Join("\n", problems));
@@ -69,7 +78,7 @@ internal static class SettingsFileCodec
 	/// <returns>The file's content.</returns>
 	public static byte[] Write(ProjectSettings settings)
 	{
-		SettingsDocumentV3 document = new()
+		SettingsDocumentV5 document = new()
 		{
 			Format = SettingsFileFormat.Name,
 			Version = SettingsFileFormat.CurrentVersion,
@@ -77,6 +86,7 @@ internal static class SettingsFileCodec
 			Gates = settings.Gates?.Select(gate => (GateEntryV1?)new GateEntryV1 { Name = gate.Name, Command = gate.Command, Arguments = gate.Arguments, TimeoutMinutes = gate.TimeoutMinutes, Enabled = gate.IsEnabled }).ToList(),
 			Categories = settings.Categories?.Select(category => (CategoryEntryV1?)new CategoryEntryV1 { Name = category.Name, Color = category.Color.ToString() }).ToList(),
 			Sandbox = settings.Sandbox is SandboxSettingsInput sandbox ? new SandboxEntryV1 { Dockerfile = sandbox.Dockerfile } : null,
+			Instructions = settings.Instructions is { } instructions ? new InstructionsEntryV5 { Worker = instructions.Worker, Reviewer = instructions.Reviewer } : null,
 		};
 
 		return [.. JsonSerializer.SerializeToUtf8Bytes(document, s_current), (byte)'\n'];
@@ -232,6 +242,27 @@ internal static class SettingsFileCodec
 		}
 
 		return new SandboxSettingsInput(entry.Dockerfile);
+	}
+
+	private static InstructionTemplates? ReadInstructions(SettingsDocumentV3? document, List<string> problems)
+	{
+		if (document is SettingsDocumentV4 { Instructions: { } legacy })
+		{
+			// Version four requires its two launch fields even though only the briefings carry forward.
+			InstructionTemplates? templates = ReadBriefings(legacy.Worker, legacy.Reviewer, problems);
+			Require(legacy.WorkerLaunch, "workerLaunch", "The instructions section", problems);
+			Require(legacy.ReviewerLaunch, "reviewerLaunch", "The instructions section", problems);
+			return templates;
+		}
+
+		return document is SettingsDocumentV5 { Instructions: { } instructions } ? ReadBriefings(instructions.Worker, instructions.Reviewer, problems) : null;
+	}
+
+	private static InstructionTemplates? ReadBriefings(string? worker, string? reviewer, List<string> problems)
+	{
+		Require(worker, "worker", "The instructions section", problems);
+		Require(reviewer, "reviewer", "The instructions section", problems);
+		return worker is null || reviewer is null ? null : new InstructionTemplates(worker, reviewer);
 	}
 
 	// An item is named by its name where it has one, and otherwise by its place in its list, counted from 1.

@@ -16,7 +16,7 @@ namespace Pyxie.Tests.Services;
 /// <summary>An import acts only on what was picked and reviewed: some section must be picked and the file must hold it; the project must still be the open one; and it must still change exactly as the preview showed, checked again after the import has written. Otherwise it is refused and nothing changes.</summary>
 public sealed class SettingsTransferServiceGuardTests
 {
-	private const string StaleMessage = "The project's settings changed after the file was read, so nothing was imported. Check what the import will do, then import again.";
+	private const string StaleMessage = "The settings changed after the preview, so nothing was imported. Review the import again.";
 	private const string AnotherProjectMessage = "Another project is open, so nothing was imported.";
 	private const string NoProjectMessage = "No project is open, so nothing was imported.";
 	private const string NotOpenMessage = "The project is not open.";
@@ -44,13 +44,14 @@ public sealed class SettingsTransferServiceGuardTests
 	[InlineData(TransferSection.Gates, "The file has no gates.")]
 	[InlineData(TransferSection.Categories, "The file has no categories.")]
 	[InlineData(TransferSection.Sandbox, "The file has no sandbox settings.")]
+	[InlineData(TransferSection.Instructions, "The file has no instructions.")]
 	public async Task ImportAsync_OfAPickedSectionTheFileDoesNotHold_IsRefusedAndChangesNothing(TransferSection missing, string expected)
 	{
 		await using TestDatabase database = new();
 		await ArrangeAsync(database);
 		SettingsTransferService service = SettingsTransferServiceTestData.Create(database);
 		ProjectSettings file = await FileAsync(service);
-		ProjectSettings settings = new(missing == TransferSection.Agents ? null : file.Agents, missing == TransferSection.Gates ? null : file.Gates, missing == TransferSection.Categories ? null : file.Categories, missing == TransferSection.Sandbox ? null : file.Sandbox);
+		ProjectSettings settings = new(missing == TransferSection.Agents ? null : file.Agents, missing == TransferSection.Gates ? null : file.Gates, missing == TransferSection.Categories ? null : file.Categories, missing == TransferSection.Sandbox ? null : file.Sandbox, missing == TransferSection.Instructions ? null : file.Instructions);
 		SettingsImportPreview preview = await SettingsTransferServiceTestData.PreviewAsync(service, settings);
 		SettingsTransferServiceState before = await SettingsTransferServiceState.ReadAsync(database);
 
@@ -280,7 +281,7 @@ public sealed class SettingsTransferServiceGuardTests
 			[.. exported.Agents ?? [], SettingsTransferServiceTestData.Agent("Newcomer")],
 			[.. exported.Gates ?? [], GateTestInput.Create("Lint", "dotnet", "format")],
 			[.. exported.Categories ?? [], SettingsTransferServiceTestData.Category("Research", "#123456")],
-			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")));
+			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")), SettingsTransferServiceTestData.CustomInstructions);
 	}
 
 	private static async Task ChangeThroughAnEditorAsync(TestDatabase database, string change, ProjectSettings settings)

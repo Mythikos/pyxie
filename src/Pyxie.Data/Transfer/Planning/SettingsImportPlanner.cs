@@ -15,6 +15,7 @@ internal static class SettingsImportPlanner
 			sections.Contains(TransferSection.Agents) && settings.Agents is not null ? NameMatcher.Match(snapshot.Agents, agent => agent.Name, settings.Agents, input => input.Name) : null,
 			sections.Contains(TransferSection.Gates) && settings.Gates is not null ? NameMatcher.Match(snapshot.Gates, gate => gate.Name, settings.Gates, input => input.Name) : null,
 			sections.Contains(TransferSection.Categories) && settings.Categories is not null ? NameMatcher.Match(snapshot.Categories, category => category.Name, settings.Categories, input => input.Name) : null,
-			sections.Contains(TransferSection.Sandbox) ? settings.Sandbox?.Dockerfile : null);
+			sections.Contains(TransferSection.Sandbox) ? settings.Sandbox?.Dockerfile : null,
+			sections.Contains(TransferSection.Instructions) ? settings.Instructions : null);
 	}
 }

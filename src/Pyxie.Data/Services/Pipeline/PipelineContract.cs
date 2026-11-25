@@ -4,7 +4,7 @@ using Pyxie.Data.Enums;
 
 namespace Pyxie.Data.Services.Pipeline;
 
-/// <summary>The contract between Pyxie and the agents it runs: where a card's workspace keeps the briefing and the result file, what its branch is called, the trailer that names it in the merge commit that lands it, the prompt every harness gets, and the words an agent reports its result with. The briefing describes it and the runtime follows it, so both read it from here.</summary>
+/// <summary>Owns the workspace paths, branch identity, fixed launch message and result words used by Pyxie's pipeline.</summary>
 public static class PipelineContract
 {
 	/// <summary>The folder in each card's workspace that holds Pyxie's files. It is excluded from git.</summary>
@@ -22,7 +22,7 @@ public static class PipelineContract
 	/// <summary>The key of the git trailer that names the card in the merge commit Pyxie writes on the target branch, so what landed on a branch is read from structured data and not from the commit's subject.</summary>
 	public const string CardTrailerKey = "Pyxie-Card";
 
-	/// <summary>The prompt every harness is started with. It is fixed and short: the briefing carries the context.</summary>
+	/// <summary>The fixed standard input that directs every harness to its briefing and result files.</summary>
 	public const string Prompt = "Read .pyxie/briefing.md and carry out what it asks. Before you finish, write .pyxie/result.json exactly as it describes.";
 
 	/// <summary>The word for a finished work round.</summary>

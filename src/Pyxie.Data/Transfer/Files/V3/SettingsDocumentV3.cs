@@ -5,7 +5,7 @@ using Pyxie.Data.Transfer.Files.V1;
 namespace Pyxie.Data.Transfer.Files.V3;
 
 /// <summary>A version 3 settings file as it is written and read. Frozen: a change to it is a new version. Every member is nullable so a missing one is reported by name instead of becoming a default; the members' JSON names are their own and never follow the C# names.</summary>
-internal sealed record SettingsDocumentV3
+internal record SettingsDocumentV3
 {
 	/// <summary>Gets the format marker, <see cref="SettingsFileFormat.Name"/>.</summary>
 	[JsonPropertyName("format")]

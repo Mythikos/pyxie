@@ -1,0 +1,9 @@
+.instruction-roles {
+	align-self: flex-start;
+}
+
+.instruction-actions {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
+}

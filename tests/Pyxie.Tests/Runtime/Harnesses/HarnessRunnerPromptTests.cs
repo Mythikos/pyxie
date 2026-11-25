@@ -1,7 +1,6 @@
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Services.Pipeline;
-using Pyxie.Runtime.Harnesses;
 using Pyxie.Runtime.Orchestration;
 using Pyxie.Runtime.Sandboxes;
 using Pyxie.Tests.Runtime.Orchestration;
@@ -12,10 +11,25 @@ using Xunit;
 
 namespace Pyxie.Tests.Runtime.Harnesses;
 
-/// <summary><see cref="HarnessRunner"/> and how the agent is started in the sandbox: the fixed prompt goes on standard input; the configured arguments are split the way Windows splits them; the agent runs in the card's repository; and the command carries the round's timeout and log.</summary>
+/// <summary>Checks the launch message on standard input, the agent's arguments, working directory, timeout and round log.</summary>
 public sealed class HarnessRunnerPromptTests
 {
 	private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task RunAsync_SendsTheFixedPromptFromTheRoundSnapshotWhenAnEarlierBuildRecordedIt()
+	{
+		const string launch = "Read the round's .pyxie/briefing.md and write its .pyxie/result.json.";
+		const string briefing = "  Use the project's conventions.\r\nCheck the examples.  ";
+		await using HarnessRig rig = await HarnessRig.CreateAsync();
+		string record = rig.Combine("input.json");
+		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Agent", HarnessKind.Other, "--record", record);
+		PipelineWork work = HarnessRig.Work(agent, briefing: briefing) with { LaunchMessage = launch };
+		await rig.StartAsync(work, TimeSpan.FromMinutes(1), Token).WithinLimitAsync();
+
+		Assert.Equal(launch, (await FakeHarnessRecord.ReadSingleAsync(record)).Input);
+		Assert.Equal(briefing, await File.ReadAllTextAsync(rig.BriefingFile, Token));
+	}
 
 	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
 	[InlineData(HarnessKind.ClaudeCode)]

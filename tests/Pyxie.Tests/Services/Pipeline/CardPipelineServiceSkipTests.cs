@@ -19,6 +19,7 @@ public sealed class CardPipelineServiceSkipTests
 		Assert.Equal(note, round.Note);
 		Assert.Null(round.Agent);
 		Assert.Null(round.Briefing);
+		Assert.Null(round.LaunchMessage);
 		Assert.Null(round.Report);
 		Assert.Equal(at, round.StartedUtc);
 		Assert.Equal(at, round.EndedUtc);

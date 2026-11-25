@@ -1,10 +1,12 @@
 using Blazorise;
+using Blazorise.Markdown;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Colors;
 using Pyxie.Data.Entities;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Projects;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
@@ -33,6 +35,7 @@ public sealed class SettingsPageImportTests
 	[InlineData(TransferSection.Gates)]
 	[InlineData(TransferSection.Categories)]
 	[InlineData(TransferSection.Sandbox)]
+	[InlineData(TransferSection.Instructions)]
 	public async Task Import_ThatChangedOneSection_MakesThatPanelAnewAndKeepsTheOthersAsTheyWere(TransferSection changed)
 	{
 		await using TestDatabase database = new();
@@ -47,6 +50,7 @@ public sealed class SettingsPageImportTests
 			TransferSection.Agents => exported with { Agents = [Agent("Claude")] },
 			TransferSection.Gates => exported with { Gates = [Gate("Lint")] },
 			TransferSection.Categories => exported with { Categories = [.. exported.Categories ?? [], new CategoryInput("Spike", HexColor.Parse("#3A6EA5"))] },
+			TransferSection.Instructions => exported with { Instructions = InstructionTemplates.Default with { Worker = "Imported worker standard" } },
 			_ => exported with { Sandbox = new SandboxSettingsInput(ImportedDockerfile) },
 		};
 		await page.RaiseComponentEventAsync<FileInput, FileChangedEventArgs>(input => input.Changed, new FileChangedEventArgs([new PickedSettingsFile(SettingsFileWriter.Write(file))]));
@@ -65,9 +69,16 @@ public sealed class SettingsPageImportTests
 			TransferSection.Agents => "Claude",
 			TransferSection.Gates => "Lint",
 			TransferSection.Categories => "Spike",
+			TransferSection.Instructions => "Imported worker standard",
 			_ => ImportedDockerfile,
 		};
-		Assert.Contains(expectedText, changed == TransferSection.Sandbox ? (await DockerfileFieldAsync(page)).Attribute("value") ?? string.Empty : await PanelTextAsync(page, changed), StringComparison.Ordinal);
+		string? shown = changed switch
+		{
+			TransferSection.Sandbox => (await DockerfileFieldAsync(page)).Attribute("value"),
+			TransferSection.Instructions => Assert.Single(await page.FindComponentsAsync<Markdown>()).Value,
+			_ => await PanelTextAsync(page, changed),
+		};
+		Assert.Contains(expectedText, shown, StringComparison.Ordinal);
 		if (changed != TransferSection.Sandbox)
 		{
 			Assert.Equal(UnsavedDockerfile, (await DockerfileFieldAsync(page)).Attribute("value"));
@@ -141,6 +152,7 @@ public sealed class SettingsPageImportTests
 			[TransferSection.Gates] = Assert.Single(await page.FindComponentsAsync<GateTable>()),
 			[TransferSection.Categories] = Assert.Single(await page.FindComponentsAsync<CategoryList>()),
 			[TransferSection.Sandbox] = Assert.Single(await page.FindComponentsAsync<SandboxSettingsEditor>()),
+			[TransferSection.Instructions] = Assert.Single(await page.FindComponentsAsync<InstructionSettingsEditor>()),
 		};
 	}
 

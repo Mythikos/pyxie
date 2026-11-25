@@ -355,19 +355,19 @@ public sealed class CardPipelineService : ICardPipelineService
 
 			card.Lane = PipelineRules.LaneOf(kind);
 
-			return OpenRound(card, kind, setup.Merger, targetBranch, now);
+			return OpenRound(card, kind, setup, targetBranch, now);
 		}
 	}
 
 	// Copies the agent for the role (the card's worker or reviewer, or the project's merge agent) and builds the briefing from the card's finished rounds; gate and merge rounds run commands and have neither.
-	private static CardRound OpenRound(WorkCard card, RoundKind kind, Agent? merger, string targetBranch, DateTime now)
+	private static CardRound OpenRound(WorkCard card, RoundKind kind, PipelineSetup setup, string targetBranch, DateTime now)
 	{
 		int sequence = NextSequence(card);
 		Agent? agent = kind switch
 		{
 			RoundKind.Work => card.WorkerAgent,
 			RoundKind.Review => card.ReviewerAgent,
-			RoundKind.Resolve => merger,
+			RoundKind.Resolve => setup.Merger,
 			_ => null,
 		};
 
@@ -377,7 +377,8 @@ public sealed class CardPipelineService : ICardPipelineService
 			Kind = kind,
 			Attempt = card.Attempt,
 			Agent = agent is null ? null : AgentSnapshot.From(agent),
-			Briefing = kind.RunsAgent() ? CardBriefingBuilder.Build(card, kind, sequence, [.. card.Rounds], targetBranch) : null,
+			Briefing = kind.RunsAgent() ? CardBriefingBuilder.Build(card, kind, sequence, [.. card.Rounds], targetBranch, setup.Instructions) : null,
+			LaunchMessage = kind.RunsAgent() ? PipelineContract.Prompt : null,
 			StartedUtc = now,
 		};
 
@@ -415,7 +416,7 @@ public sealed class CardPipelineService : ICardPipelineService
 
 	private static PipelineWork ToWork(WorkCard card, CardRound round)
 	{
-		return new PipelineWork(card.Id, card.Name, round.Id, round.Sequence, round.Kind, round.Attempt, round.Agent, round.Briefing);
+		return new PipelineWork(card.Id, card.Name, round.Id, round.Sequence, round.Kind, round.Attempt, round.Agent, round.Briefing) { LaunchMessage = round.LaunchMessage };
 	}
 
 	private static async Task<string?> TargetBranchAsync(ProjectDbContext context, CancellationToken cancellationToken)
@@ -430,7 +431,7 @@ public sealed class CardPipelineService : ICardPipelineService
 		// The agent service keeps at most one merge agent; the order only makes the choice stable should that ever not hold.
 		Agent? merger = await context.Agents.AsNoTracking().Where(agent => agent.CanMerge).OrderBy(agent => agent.Id).FirstOrDefaultAsync(cancellationToken);
 
-		return new PipelineSetup(hasGates, merger);
+		return new PipelineSetup(hasGates, merger, (await InstructionSettingsStore.ReadAsync(context, cancellationToken)).Templates);
 	}
 
 	// Later stages first, so cards closest to done finish before new work starts.

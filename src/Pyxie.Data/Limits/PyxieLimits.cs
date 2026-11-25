@@ -24,6 +24,9 @@ public static class PyxieLimits
 	/// <summary>The maximum length of the briefing an agent is given when a round starts.</summary>
 	public const int MaxBriefingLength = 60_000;
 
+	/// <summary>The maximum length of an authored work or review briefing template.</summary>
+	public const int MaxInstructionTemplateLength = 20_000;
+
 	/// <summary>The attempt limit a new card gets.</summary>
 	public const int DefaultAttemptLimit = 5;
 

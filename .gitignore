@@ -3,6 +3,7 @@
 .idea/
 **/bin/
 **/obj/
+/artifacts/
 TestResults/
 *.user
 *.suo

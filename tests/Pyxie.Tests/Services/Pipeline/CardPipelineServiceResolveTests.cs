@@ -63,6 +63,8 @@ public sealed class CardPipelineServiceResolveTests
 		Assert.Equal(resolve.RoundId, saved.Id);
 		Assert.Equal(PipelineRig.MergerName, saved.Agent?.Name);
 		Assert.Equal(resolve.Briefing, saved.Briefing);
+		Assert.Equal(PipelineContract.Prompt, saved.LaunchMessage);
+		Assert.Equal(saved.LaunchMessage, resolve.LaunchMessage);
 	}
 
 	[Fact]

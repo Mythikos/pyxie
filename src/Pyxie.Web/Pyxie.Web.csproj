@@ -15,6 +15,7 @@
     <PackageReference Include="Blazorise" />
     <PackageReference Include="Blazorise.AntDesign" />
     <PackageReference Include="Blazorise.Icons.AntDesign" />
+    <PackageReference Include="Blazorise.Markdown" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
 

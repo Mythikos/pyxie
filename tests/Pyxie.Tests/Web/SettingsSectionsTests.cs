@@ -9,7 +9,7 @@ public sealed class SettingsSectionsTests
 	[Fact]
 	public void All_ListsTheSectionsInTheOrderThePageShowsThem()
 	{
-		Assert.Equal([("agents", "Agents"), ("gates", "Gates"), ("categories", "Categories"), ("sandbox", "Sandbox"), ("global", "Global")], SettingsSections.All.Select(section => (section.Id, section.Title)));
+		Assert.Equal([("agents", "Agents"), ("gates", "Gates"), ("categories", "Categories"), ("sandbox", "Sandbox"), ("instructions", "Instructions"), ("global", "Global")], SettingsSections.All.Select(section => (section.Id, section.Title)));
 	}
 
 	[Theory]

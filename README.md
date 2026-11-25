@@ -26,10 +26,11 @@ Each revision goes through the gates again. On the next review, the reviewer get
 | --- | --- |
 | Local MCP server | Connect an external agent to browse code and diffs, queue cards, read round reports, and retrieve attachments. [MCP tools and examples](docs/mcp.md) |
 | Workers and reviewers | Assign Claude Code, Codex, DeepSeek Harness, or a custom command per card. Choose account or API-key authentication for each supported harness. |
+| Project instructions | Edit the worker briefing and reviewer criteria in **Settings → Instructions**. Preview each briefing with sample round data. [Round briefings](docs/pipeline.md#briefings) |
 | Gates and merges | Require builds, tests, or linters to pass before review. If a merge conflicts, the merge agent or card's worker resolves it, then the resolution goes through the checks again. [Pipeline](docs/pipeline.md) |
 | Card history and media | Attach reference files to a card and inspect reports, screenshots, or recordings from individual rounds, including failed attempts. Capture tools come from the project image. [Card media](docs/media.md) |
 | Project repositories | Import a local folder or URL into a project-local bare Git repository called the hub. Clone, pull, or push to the hub, browse branches and history, or download a branch as a ZIP. |
-| Sandboxes and settings | Customize the project Dockerfile and transfer agents, ordered gates, category colors, and sandbox settings between projects. [Sandboxes](docs/sandboxing.md) · [Settings files](docs/settings-file.md) |
+| Sandboxes and settings | Customize the project Dockerfile and transfer agents, ordered gates, category colors, sandbox settings, and instructions between projects. [Sandboxes](docs/sandboxing.md) · [Settings files](docs/settings-file.md) |
 
 ## Run locally
 

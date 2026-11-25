@@ -177,7 +177,8 @@ public sealed class SettingsRulesTests
 			TransferSection.Agents => valid with { Agents = [Agent("Claude"), Agent("CLAUDE")] },
 			TransferSection.Gates => valid with { Gates = [Gate("Build") with { TimeoutMinutes = 0 }] },
 			TransferSection.Categories => valid with { Categories = [Category("")] },
-			_ => valid with { Sandbox = new SandboxSettingsInput("FROM node:22\n") },
+			TransferSection.Sandbox => valid with { Sandbox = new SandboxSettingsInput("FROM node:22\n") },
+			_ => valid with { Instructions = new("", "") },
 		};
 
 		Assert.True(Check(settings, broken).Count > 0, $"The broken {broken} section must not be importable.");

@@ -24,7 +24,7 @@ public partial class CardHistory
 
 	private static bool HasDetails(CardRound round)
 	{
-		return !string.IsNullOrWhiteSpace(round.Report) || !string.IsNullOrWhiteSpace(round.Briefing);
+		return !string.IsNullOrWhiteSpace(round.Report) || round.Briefing is not null || round.LaunchMessage is not null;
 	}
 
 	private void Toggle(int roundId)

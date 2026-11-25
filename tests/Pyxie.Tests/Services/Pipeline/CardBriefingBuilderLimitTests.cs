@@ -138,14 +138,15 @@ public sealed class CardBriefingBuilderLimitTests
 	}
 
 	[Fact]
-	public void Build_WithAnEnormousDescription_IsCutToTheBriefingLimitAndSaysSo()
+	public void Build_WithAnEnormousDescription_MarksTheCutInsideTheTaskAndKeepsTheFollowingInstructions()
 	{
 		WorkCard card = InMemoryCard.Create(description: new string('d', 200_000));
 
 		string briefing = CardBriefingBuilder.Build(card, RoundKind.Work, sequence: 1, [], BriefingSections.TargetBranch);
 
 		Assert.InRange(briefing.Length, PyxieLimits.MaxBriefingLength - 100, PyxieLimits.MaxBriefingLength);
-		Assert.EndsWith("characters omitted]", briefing, StringComparison.Ordinal);
+		Assert.EndsWith("characters omitted]", BriefingSections.Get(briefing, "Task").TrimEnd(), StringComparison.Ordinal);
+		Assert.EndsWith("the card stops until someone retries it.", briefing, StringComparison.Ordinal);
 		Assert.StartsWith("# Card 7:", briefing, StringComparison.Ordinal);
 	}
 

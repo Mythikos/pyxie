@@ -93,6 +93,7 @@ public static class RazorComponentCatalog
 		[
 			typeof(AgentEditor).Assembly,
 			typeof(Button).Assembly,
+			typeof(Blazorise.Markdown.Markdown).Assembly,
 			typeof(ComponentBase).Assembly,
 			typeof(NavLink).Assembly,
 		];

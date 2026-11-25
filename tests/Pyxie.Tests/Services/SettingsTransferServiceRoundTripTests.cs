@@ -140,6 +140,7 @@ public sealed class SettingsTransferServiceRoundTripTests
 		ResultAssert.Succeeded(await categories.CreateAsync("Research", HexColor.Parse("#FFAA00"), Token));
 
 		ResultAssert.Succeeded(await new SandboxSettingsService(database.ContextFactory, database.Clock).SaveAsync(new SandboxSettingsInput(SavedDockerfile), expectedVersion: 0, Token));
+		ResultAssert.Succeeded(await new InstructionSettingsService(database.ContextFactory).SaveAsync(SettingsTransferServiceTestData.CustomInstructions, expectedVersion: 0, Token));
 
 		return (claude, reviewer);
 	}

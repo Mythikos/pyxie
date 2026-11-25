@@ -1,17 +1,17 @@
 # Settings file
 
-A settings file carries a project's settings to another project, or to the same project after its database was recreated. It holds the agents, the gates in the order they run, the categories, and the sandbox Dockerfile. It never holds cards, their history, the repository, or sign-ins.
+A settings file carries a project's settings to another project, or to the same project after its database was recreated. It holds the agents, the gates in the order they run, the categories, the sandbox Dockerfile, and the worker and reviewer instructions. It never holds cards, their history, the repository, or sign-ins.
 
 Settings → Export downloads the open project's settings as `<project>.pyxie-settings.json` (`GET settings/export?project=<id>`). Settings → Import reads one, lists the sections it holds, and imports the ones the person leaves ticked.
 
-`Pyxie.Data/Transfer/Files` owns the file contract. Versions 1 and 2 share a JSON shape. Version 3 records authentication separately from the harness. `ISettingsTransferService` applies the import.
+`Pyxie.Data/Transfer/Files` owns the file contract. Versions 1 and 2 share a JSON shape. Version 3 records authentication separately from the harness. Version 4 added project instructions and per-role launch messages. Version 5 carries the two briefings. `ISettingsTransferService` applies the import.
 
-## Format (version 3)
+## Format (version 5)
 
 ```json
 {
   "format": "pyxie.project-settings",
-  "version": 3,
+  "version": 5,
   "agents": [
     {
       "authentication": "account",
@@ -41,6 +41,10 @@ Settings → Export downloads the open project's settings as `<project>.pyxie-se
   ],
   "sandbox": {
     "dockerfile": "ARG PYXIE_BASE\nFROM ${PYXIE_BASE}\n"
+  },
+  "instructions": {
+    "worker": "{CARD_DESCRIPTION}\nFollow the conventions in CONTRIBUTING.md.\nWrite .pyxie/result.json with outcome completed, errored, or blocked and a note and report.",
+    "reviewer": "{CARD_DESCRIPTION}\nReview the card branch for correctness and test coverage.\nWrite .pyxie/result.json with outcome approved, rejected, errored, or blocked and a note and report."
   }
 }
 ```
@@ -53,10 +57,13 @@ Settings → Export downloads the open project's settings as `<project>.pyxie-se
 - `authentication` is `account` or `apiKey` for a built-in harness. A custom `other` harness uses `none`.
 - `color` is `#RRGGBB`, read in either case and written in upper case.
 - `dockerfile` is the Dockerfile in effect, normalized as a save normalizes it: the saved one, or the default when the project never saved one.
+- `instructions` contains the effective templates, including the shipped defaults for a new project. Export preserves their text, whitespace, and line endings. `worker` and `reviewer` hold the unexpanded Markdown for each role. Importing this section requires a briefing for each role.
 - Gates are listed in the order they run. Agents and categories are listed by name; their order means nothing.
 - Agent arguments are exported exactly as typed, including anything secret a person typed there.
 
 ## Versions
+
+Choose **Instructions** to import both briefings together. Versions 1–3 have no instructions section. Version 4 imports its `worker` and `reviewer` text and discards its legacy launch messages. If a version 4 role used only a launch message, its empty briefing blocks the Instructions section. The other sections can still be selected and imported.
 
 Versions 1 and 2 import Claude Code and Codex agents with Account authentication. Version 2 DeepSeek agents keep the method encoded in their old harness name. The retired `openCode` entry in version 1 imports as Other with its saved command and arguments. If an older Codex agent used `codex login --with-api-key`, select **API key** after import and save the key in `<Workspace:Root>\secrets\openai-api-key`. Version 3 exports the selected method for each agent. Credentials stay on the machine.
 
@@ -76,6 +83,7 @@ Versions 1 and 2 import Claude Code and Codex agents with Account authentication
 - An import is all or nothing, under the editors' rules: an agent that a card that is not complete still has as its worker or reviewer cannot be removed or lose that role, and a category any card uses, closed ones included, cannot be removed. Complete and closed cards let go of a removed agent, as a delete does.
 - An import checks the current contents of each selected section against its preview. If someone edits a selected definition, including one the file would already have replaced, the dialog refreshes the preview for review. Changes to an unselected section leave the preview usable.
 - The sandbox Dockerfile is written only when it differs, so an editor that has it open can still save when nothing changed.
+- The Instructions section has one revision for both roles. A selected import checks that revision before saving, and importing identical instructions preserves it. New work and review rounds use the saved text. Each previously started round retains the text it received.
 
 ## Regenerated migrations
 

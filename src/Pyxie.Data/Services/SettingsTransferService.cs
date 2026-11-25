@@ -12,12 +12,12 @@ using Pyxie.Data.Transfer.Planning;
 
 namespace Pyxie.Data.Services;
 
-/// <summary>Default <see cref="ISettingsTransferService"/> backed by <see cref="ProjectDbContext"/>. It writes agents, gates, categories, and sandbox settings through the same stores and rules as their services (<see cref="AgentStore"/>, <see cref="GateStore"/>, <see cref="CategoryStore"/>, <see cref="SandboxSettingsStore"/>), so an import is exactly as careful as the editors.</summary>
+/// <summary>Imports project settings within one transaction using the same stores and rules as their individual editors.</summary>
 public sealed class SettingsTransferService : ISettingsTransferService
 {
 	private const string NotOpenMessage = "The project is not open.";
 	private const string RefusedLead = "Nothing was imported.";
-	private const string StaleMessage = "The project's settings changed after the file was read, so nothing was imported. Check what the import will do, then import again.";
+	private const string StaleMessage = "The settings changed after the preview, so nothing was imported. Review the import again.";
 	private const string ChangedWhileImportingMessage = "The project's settings changed while they were imported, so nothing was imported. Import again.";
 
 	private readonly IProjectDbContextSource _contexts;
@@ -64,16 +64,17 @@ public sealed class SettingsTransferService : ISettingsTransferService
 		List<SectionPreview> sections = [];
 		foreach (TransferSection section in settings.Sections)
 		{
+			string revision = snapshot.RevisionOf(section, normalized);
 			IReadOnlyList<string> problems = SettingsRules.Check(normalized, section);
 			if (problems.Count > 0)
 			{
-				sections.Add(new SectionPreview(SectionChanges.None(section), problems, snapshot.RevisionOf(section)));
+				sections.Add(new SectionPreview(SectionChanges.None(section), problems, revision));
 				continue;
 			}
 
 			// Read-only: the counts of unfinished cards do not depend on releasing finished ones, so the preview names every blocker in the words the import would, without writing.
 			SettingsImportPlan plan = SettingsImportPlanner.Plan(snapshot, normalized, new HashSet<TransferSection> { section });
-			sections.Add(new SectionPreview(plan.ChangesOf(section), await BlockersAsync(context, plan, releasedAt: null, cancellationToken), snapshot.RevisionOf(section)));
+			sections.Add(new SectionPreview(plan.ChangesOf(section), await BlockersAsync(context, plan, releasedAt: null, cancellationToken), revision));
 		}
 
 		return ServiceResult<SettingsImportPreview>.Success(new SettingsImportPreview(projectId, sections));
@@ -117,7 +118,7 @@ public sealed class SettingsTransferService : ISettingsTransferService
 		await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
 		SettingsImportPlan plan = SettingsImportPlanner.Plan(await SettingsSnapshot.ReadAsync(context, cancellationToken), normalized, sections);
-		if (!MatchesPreview(plan, preview, sections))
+		if (!MatchesPreview(plan, normalized, preview, sections))
 		{
 			return ServiceResult.Failure(StaleMessage);
 		}
@@ -152,9 +153,9 @@ public sealed class SettingsTransferService : ISettingsTransferService
 		return Enum.GetValues<TransferSection>().Where(sections.Contains);
 	}
 
-	private static bool MatchesPreview(SettingsImportPlan plan, SettingsImportPreview preview, IReadOnlySet<TransferSection> sections)
+	private static bool MatchesPreview(SettingsImportPlan plan, ProjectSettings incoming, SettingsImportPreview preview, IReadOnlySet<TransferSection> sections)
 	{
-		return sections.All(section => preview.Find(section) is SectionPreview reviewed && plan.Snapshot.RevisionOf(section) == reviewed.Revision && plan.ChangesOf(section).SameAs(reviewed.Changes));
+		return sections.All(section => preview.Find(section) is SectionPreview reviewed && plan.Snapshot.RevisionOf(section, incoming) == reviewed.Revision && plan.ChangesOf(section).SameAs(reviewed.Changes));
 	}
 
 	private static ServiceResult Refused(IEnumerable<string> reasons)
@@ -169,7 +170,9 @@ public sealed class SettingsTransferService : ISettingsTransferService
 			TransferSection.Agents => "agents",
 			TransferSection.Gates => "gates",
 			TransferSection.Categories => "categories",
-			_ => "sandbox settings",
+			TransferSection.Sandbox => "sandbox settings",
+			TransferSection.Instructions => "instructions",
+			_ => throw new ArgumentOutOfRangeException(nameof(section)),
 		};
 	}
 
@@ -320,6 +323,11 @@ public sealed class SettingsTransferService : ISettingsTransferService
 			{
 				return StaleMessage;
 			}
+		}
+
+		if (plan.Instructions is { } instructions && instructions != plan.Snapshot.Instructions.Templates && !await InstructionSettingsStore.WriteAsync(context, instructions, plan.Snapshot.Instructions.Version, cancellationToken))
+		{
+			return StaleMessage;
 		}
 
 		return null;

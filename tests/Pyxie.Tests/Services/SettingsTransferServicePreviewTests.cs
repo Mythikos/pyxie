@@ -30,7 +30,7 @@ public sealed class SettingsTransferServicePreviewTests
 			[SettingsTransferServiceTestData.Agent("Echo"), AgentInput.From(bravo) with { Name = "bravo" }, AgentInput.From(alpha), SettingsTransferServiceTestData.Agent("Foxtrot", canMerge: true)],
 			[GateInput.From(gates["Test"]), GateTestInput.Create("New"), GateInput.From(gates["Build"]) with { Arguments = "build" }],
 			[SettingsTransferServiceTestData.Category("Research", "#123456"), new CategoryInput("bug", CategoryColors.Pink), new CategoryInput("Feature", HexColor.Parse("#1F3A93"))],
-			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")));
+			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")), SettingsTransferServiceTestData.CustomInstructions);
 
 		SettingsImportPreview preview = await SettingsTransferServiceTestData.PreviewAsync(service, settings);
 
@@ -43,6 +43,7 @@ public sealed class SettingsTransferServicePreviewTests
 		AssertChanges(preview, TransferSection.Gates, added: ["New"], changed: ["Build"], removed: ["Lint", "Old"], reordered: true);
 		AssertChanges(preview, TransferSection.Categories, added: ["Research"], changed: ["bug", "Feature"], removed: ["Chore"], reordered: false);
 		AssertChanges(preview, TransferSection.Sandbox, added: [], changed: ["Dockerfile"], removed: [], reordered: false);
+		AssertChanges(preview, TransferSection.Instructions, added: [], changed: ["Worker briefing", "Reviewer briefing"], removed: [], reordered: false);
 	}
 
 	[Fact]
@@ -72,7 +73,7 @@ public sealed class SettingsTransferServicePreviewTests
 			[AgentInput.From(spare) with { CanWork = false, CanReview = false }],
 			[GateTestInput.Create("Build")],
 			[new CategoryInput("Feature", CategoryColors.Green), new CategoryInput("Bug", CategoryColors.Pink)],
-			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")));
+			new SandboxSettingsInput(SettingsTransferServiceTestData.Dockerfile("RUN echo imported")), SettingsTransferServiceTestData.CustomInstructions);
 
 		SettingsImportPreview preview = await SettingsTransferServiceTestData.PreviewAsync(service, settings);
 		string error = ResultAssert.Failed(await service.ImportAsync(settings, preview, SettingsTransferServiceTestData.Every, Token));

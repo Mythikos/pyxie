@@ -47,6 +47,9 @@ public class ProjectDbContext : DbContext
 	/// <summary>Gets the project's sandbox settings: at most one row.</summary>
 	public DbSet<SandboxSettings> SandboxSettings => Set<SandboxSettings>();
 
+	/// <summary>Gets the project's work and review instructions.</summary>
+	public DbSet<ProjectInstructions> Instructions => Set<ProjectInstructions>();
+
 	/// <inheritdoc/>
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{

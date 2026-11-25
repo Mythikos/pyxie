@@ -41,7 +41,7 @@ Every pass through a stage is a round (`CardRound`), appended to the card's hist
 
 - its kind (work, gate, review, merge, resolve), its sequence in the card's history, and its attempt;
 - a copy of the agent that ran it (name, harness, authentication method, command, arguments), taken when the round opened (the card's worker, its reviewer, or the project's merge agent), so history survives agents being renamed, reconfigured, or deleted, and the pipeline invokes exactly what it recorded, with the arguments kept as configured and their tokens filled in when the round runs;
-- the briefing the agent was given (work, review, and resolve rounds);
+- the briefing and fixed launch message recorded when the agent round opened (work, review, and resolve rounds);
 - start and end times, the outcome, a short note, and a report (the worker's handoff, the gate output, the reviewer's findings, the merge result, or the merge agent's handoff followed by the resolution as a diff).
 
 A card has at most one open round, and only while a pipeline worker owns it.
@@ -115,7 +115,11 @@ The hub is an ordinary git remote. It has no files of its own: cards work in the
 
 ## Briefings
 
-When a work, review, or resolve round opens, `CardBriefingBuilder` derives the agent's context from the card and its finished rounds. Nobody maintains it by hand.
+**Settings → Instructions** holds the project's Worker and Reviewer briefing templates. Each starts with Pyxie's built-in Markdown. Both require a nonblank template. Projects can change, reorder or remove individual sections to define their working conventions and review criteria. The dedicated merge agent uses Pyxie's built-in Resolve instructions. A worker handling a conflict uses the project's Worker instructions, and every review of a resolution uses its Reviewer instructions.
+
+The Markdown fields accept named tokens, such as `{CARD_DESCRIPTION}` and `{TARGET_BRANCH}`. Use `{#GATE_RESULTS}…{GATE_RESULTS}…{/GATE_RESULTS}` to include a heading or criteria only when those results exist. Conditions may nest. Put a condition on its own line to omit that entire line from the briefing, including indentation. The editor lists the tokens available to each role. Doubled braces print a token literally (`{{CARD_ID}}` produces `{CARD_ID}`). JSON braces and shell variables such as `${HOME}` can appear in the Markdown. Card descriptions, notes and reports are inserted once as literal text.
+
+When a round opens, `CardBriefingBuilder` renders its Markdown with the current project settings, card and finished rounds in the transaction opening that round. A settings edit takes effect for the next round to open, including a retry. A running or finished round retains its snapshots. A preview uses the same renderer with example card and round data. The built-in templates contain the following context.
 
 - Every briefing: the card name, category, stage, attempt (of the limit), the task (description), the workspace (branch and target branch), one line per earlier round (the latest 20), and how to report the result.
 - Work rounds: the latest setback (its note in full and its report), so the worker sees the exact failing output, findings, or conflicting files; and how the previous attempt ended if it errored, was blocked, or was interrupted. When the latest setback is a merge conflict, which reaches a worker only when the project has no merge agent, the briefing also tells the worker to merge the target branch with `git merge <target>`, resolve the conflicts so the card's change and the target branch's changes both still hold, and finish the merge; Pyxie commits it with the rest of the work. The line is left out once a completed work round or a resolution has followed the conflict, since the merge is then done (a person who edits a card that stopped after its merge was resolved is not asked to merge again). A gate failure or a rejection gets no such line.
@@ -124,13 +128,13 @@ When a work, review, or resolve round opens, `CardBriefingBuilder` derives the a
 - A quoted report arrives in full up to 15,000 characters. A longer one keeps its first 5,000 characters and its end, where gate output usually puts its summary, with a marker saying how much of the middle was cut. A review of a resolution quotes four reports instead of three, so there the resolution keeps the full 15,000 and the work, the gate results, and the previous rejection are held to 10,000 (the first 4,000 and the end). The whole briefing is capped at `PyxieLimits.MaxBriefingLength`, so it stays bounded after many loops.
 - Repository conventions (`CLAUDE.md`, `AGENTS.md`) are not repeated: the harness loads them from the card's repository. A reviewer gets the target branch's version of the files that steer a harness, so a worker cannot steer its own review.
 
-The briefing is stored on the round, so history shows exactly what each agent knew.
+The renderer reserves the authored text before fitting card fields, quoted evidence and history within the 60,000-character briefing limit. A long gate report or repeated token cannot cut off criteria placed at the end of the template. History displays both the rendered briefing and the launch message.
 
 ## Harness contract
 
-`PipelineContract` owns the file names, branch names, prompt, and result words; the briefing and the runtime both read it.
+`PipelineContract` owns the file names, branch names, fixed launch message and accepted result words.
 
-- Pyxie writes the briefing to `.pyxie/briefing.md` in the card's repository in its sandbox and starts the agent's command with its arguments there; the command is the one the sandbox's image provides. The prompt is short and fixed: read the briefing and write the result. All harnesses read it on standard input. Long context never travels on the command line.
+- Pyxie writes the captured briefing to `.pyxie/briefing.md` in the card's repository in its sandbox. It starts the configured command there and supplies the captured launch message on standard input. The same message directs workers, reviewers and conflict resolvers to read the briefing and write `.pyxie/result.json`. The harness arguments and result parser have their own contracts.
 - An agent's arguments can carry tokens that Pyxie fills in for each round: `{CARD_ID}`, `{CARD_NAME}`, `{BRANCH}` (the card's branch, `pyxie/card-<id>`), `{STAGE}` (Work, Review, or Resolve), and `{ATTEMPT}`. A Claude Code agent with `--name "{CARD_NAME}"`, for example, names its session after the card. The arguments are split first and each argument is filled in once, so a value with spaces or quotes stays one argument and a value is never filled in again; a token can sit inside an argument, and `--name={CARD_NAME}` keeps a card name that starts with `-` the flag's value. A value is not quoted for a shell, so a `sh -c` script takes it as one of the script's own arguments (`sh -c "... \"$1\"" sh {CARD_NAME}`). `${NAME}` is left for a shell; any other name in capitals between braces is refused when the agent is saved and blocks a round that would run it. `AgentArgumentTokens` owns the list.
 - Permission flags are the agent's own configuration: an agent whose arguments do not grant a non-interactive permission mode will have its tool calls denied.
 - The agent writes `.pyxie/result.json`: `{ "outcome": "...", "note": "...", "report": "..." }`. Work rounds use `completed`, `errored`, or `blocked`; review rounds use `approved`, `rejected`, `errored`, or `blocked`; resolve rounds use `resolved`, `errored`, or `blocked`. A missing or unreadable file is an error.

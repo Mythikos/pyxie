@@ -14,4 +14,7 @@ public enum TransferSection
 
 	/// <summary>The sandbox settings: the project image's Dockerfile.</summary>
 	Sandbox = 3,
+
+	/// <summary>The work and review briefings.</summary>
+	Instructions = 4,
 }

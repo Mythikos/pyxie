@@ -1,3 +1,4 @@
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Internal;
 
@@ -15,7 +16,8 @@ internal static class SettingsRules
 			settings.Agents?.Select(AgentInputRules.Normalize).ToList(),
 			settings.Gates?.Select(GateInputRules.Normalize).ToList(),
 			settings.Categories?.Select(CategoryInputRules.Normalize).ToList(),
-			settings.Sandbox is SandboxSettingsInput sandbox ? new SandboxSettingsInput(SandboxSettingsInputRules.NormalizeDockerfile(sandbox.Dockerfile)) : null);
+			settings.Sandbox is SandboxSettingsInput sandbox ? new SandboxSettingsInput(SandboxSettingsInputRules.NormalizeDockerfile(sandbox.Dockerfile)) : null,
+			settings.Instructions);
 	}
 
 	/// <summary>Lists what stops a section of normalized settings from being imported.</summary>
@@ -46,6 +48,10 @@ internal static class SettingsRules
 			case TransferSection.Categories when settings.Categories is IReadOnlyList<CategoryInput> categories:
 				CheckItems(categories, "Category", category => category.Name, category => CategoryInputRules.ValidateName(category.Name), problems);
 				CheckUnique(categories, "category", category => category.Name, problems);
+				break;
+
+			case TransferSection.Instructions when settings.Instructions is InstructionTemplates instructions:
+				problems.AddRange(InstructionSettingsInputRules.Check(instructions));
 				break;
 
 			case TransferSection.Sandbox when settings.Sandbox is SandboxSettingsInput sandbox:

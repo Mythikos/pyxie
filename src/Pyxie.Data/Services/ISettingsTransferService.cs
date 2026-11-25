@@ -3,7 +3,7 @@ using Pyxie.Data.Transfer;
 
 namespace Pyxie.Data.Services;
 
-/// <summary>Exports a project's settings (its agents, gates, categories, and sandbox Dockerfile) and imports them into a project, section by section. Each imported section replaces the project's: items match by name, ignoring case, and are updated in place so cards keep referring to them; the file's other items are added and the project's other items removed. An import is all or nothing under the rules the editors apply, and only while the project would still change the way its preview showed.</summary>
+/// <summary>Exports and imports a project's agents, gates, categories, Dockerfile, and instructions. Each selected section replaces that section in the project. Items match by name ignoring case and are updated in place so cards keep referring to them. The selected changes are applied together under the editor rules while the project matches the preview.</summary>
 public interface ISettingsTransferService
 {
 	/// <summary>Reads a project's settings, every section, as a settings file holds them.</summary>

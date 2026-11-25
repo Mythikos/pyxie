@@ -13,6 +13,7 @@ public sealed class SettingsSectionsOfTests
 	[InlineData(TransferSection.Gates, "gates", "Gates")]
 	[InlineData(TransferSection.Categories, "categories", "Categories")]
 	[InlineData(TransferSection.Sandbox, "sandbox", "Sandbox")]
+	[InlineData(TransferSection.Instructions, "instructions", "Instructions")]
 	public void Of_GivesThePagesSectionThatShowsThePart(TransferSection section, string expectedId, string expectedTitle)
 	{
 		SettingsSection shown = SettingsSections.Of(section);

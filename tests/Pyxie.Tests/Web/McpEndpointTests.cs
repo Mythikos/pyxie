@@ -66,6 +66,9 @@ public sealed class McpEndpointTests
 		IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: Token);
 		Assert.Contains(tools, tool => tool.Name == "read_card_media");
 		Assert.Contains(tools, tool => tool.Name == "get_harness_setup");
+		McpClientTool saveInstructions = Assert.Single(tools, tool => tool.Name == "save_project_instructions");
+		JsonElement editable = saveInstructions.JsonSchema.GetProperty("properties").GetProperty("templates").GetProperty("properties");
+		Assert.Equal(["reviewer", "worker"], editable.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
 		Assert.Equal("[]", await CallAsync(client, "list_projects", new { }));
 		JsonElement imported = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "import_repository", new { folder = source.Folder }));
 		int projectId = imported.GetProperty("projectId").GetInt32();
@@ -74,6 +77,7 @@ public sealed class McpEndpointTests
 		JsonElement agent = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "save_agent", new { projectId, name = "DSH", harness = "DeepSeek", authentication = "ApiKey", canWork = true, canReview = true }));
 		Assert.Equal("dsh", agent.GetProperty("command").GetString());
 		JsonElement settings = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "get_project_settings", new { projectId }));
+		await VerifyInstructionsAsync(client, projectId);
 		JsonElement firstCategory = settings.GetProperty("categories")[0];
 		int editedCategoryId = firstCategory.GetProperty("id").GetInt32();
 		string? revision = firstCategory.GetProperty("revision").GetString();
@@ -117,6 +121,25 @@ public sealed class McpEndpointTests
 		using HttpResponseMessage revoked = await http.GetAsync(endpoint, Token);
 		Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
 		await app.StopAsync(Token);
+	}
+
+	private static async Task VerifyInstructionsAsync(McpClient client, int projectId)
+	{
+		JsonElement initial = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "get_project_instructions", new { projectId }));
+		Assert.Contains("{CARD_DESCRIPTION}", initial.GetProperty("templates").GetProperty("worker").GetString(), StringComparison.Ordinal);
+		int expectedVersion = initial.GetProperty("version").GetInt32();
+		var templates = new { worker = "Build {CARD_NAME}.", reviewer = "Review {CARD_NAME}." };
+		var input = new { projectId, templates, expectedVersion };
+		await CallAsync(client, "save_project_instructions", new { projectId, templates = new { worker = "Incomplete." }, expectedVersion }, expectError: true);
+		await CallAsync(client, "save_project_instructions", input);
+		await CallAsync(client, "save_project_instructions", input, expectError: true);
+		await CallAsync(client, "save_project_instructions", new { projectId = projectId + 1, templates, expectedVersion }, expectError: true);
+		JsonElement saved = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "get_project_instructions", new { projectId }));
+		JsonElement stored = saved.GetProperty("templates");
+		Assert.Equal(["reviewer", "worker"], stored.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
+		Assert.Equal(templates.worker, stored.GetProperty("worker").GetString());
+		Assert.Equal(templates.reviewer, stored.GetProperty("reviewer").GetString());
+		Assert.Equal(expectedVersion + 1, saved.GetProperty("version").GetInt32());
 	}
 
 	private static async Task<string> CallAsync(McpClient client, string name, object input, bool expectError = false)

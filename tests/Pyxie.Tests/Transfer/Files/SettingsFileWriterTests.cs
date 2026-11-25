@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Pyxie.Data.Colors;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Transfer;
 using Pyxie.Data.Transfer.Files;
@@ -18,7 +19,7 @@ public sealed class SettingsFileWriterTests
 	private const string Golden = """
 		{
 		  "format": "pyxie.project-settings",
-		  "version": 3,
+		  "version": 5,
 		  "agents": [
 		    {
 		      "authentication": "account",
@@ -100,6 +101,10 @@ public sealed class SettingsFileWriterTests
 		  ],
 		  "sandbox": {
 		    "dockerfile": "ARG PYXIE_BASE\nFROM ${PYXIE_BASE}\nRUN apt-get update && apt-get install -y jq \\\n    && rm -rf /var/lib/apt/lists/*\n"
+		  },
+		  "instructions": {
+		    "worker": "Implement it\n",
+		    "reviewer": "Inspect it\r\n"
 		  }
 		}
 
@@ -123,7 +128,8 @@ public sealed class SettingsFileWriterTests
 			new CategoryInput("Feature", CategoryColors.Green),
 			new CategoryInput("Idée", new HexColor(0x1F, 0x3A, 0x93)),
 		],
-		new SandboxSettingsInput("ARG PYXIE_BASE\nFROM ${PYXIE_BASE}\nRUN apt-get update && apt-get install -y jq \\\n    && rm -rf /var/lib/apt/lists/*\n"));
+		new SandboxSettingsInput("ARG PYXIE_BASE\nFROM ${PYXIE_BASE}\nRUN apt-get update && apt-get install -y jq \\\n    && rm -rf /var/lib/apt/lists/*\n"),
+		new InstructionTemplates("Implement it\n", "Inspect it\r\n"));
 
 	public static TheoryData<HarnessKind> Harnesses { get; } = [.. Enum.GetValues<HarnessKind>()];
 
@@ -157,7 +163,8 @@ public sealed class SettingsFileWriterTests
 			section == TransferSection.Agents ? null : s_settings.Agents,
 			section == TransferSection.Gates ? null : s_settings.Gates,
 			section == TransferSection.Categories ? null : s_settings.Categories,
-			section == TransferSection.Sandbox ? null : s_settings.Sandbox);
+			section == TransferSection.Sandbox ? null : s_settings.Sandbox,
+			section == TransferSection.Instructions ? null : s_settings.Instructions);
 
 		List<string> members = RootMembers(SettingsFileWriter.Write(settings));
 
@@ -166,9 +173,10 @@ public sealed class SettingsFileWriterTests
 			TransferSection.Agents => "agents",
 			TransferSection.Gates => "gates",
 			TransferSection.Categories => "categories",
-			_ => "sandbox",
+			TransferSection.Sandbox => "sandbox",
+			_ => "instructions",
 		};
-		Assert.Equal(["format", "version", .. new[] { "agents", "gates", "categories", "sandbox" }.Where(member => member != leftOut)], members);
+		Assert.Equal(["format", "version", .. new[] { "agents", "gates", "categories", "sandbox", "instructions" }.Where(member => member != leftOut)], members);
 	}
 
 	[Fact]
@@ -176,7 +184,7 @@ public sealed class SettingsFileWriterTests
 	{
 		byte[] written = SettingsFileWriter.Write(new ProjectSettings([], [], [], null));
 
-		Assert.Equal("{\n  \"format\": \"pyxie.project-settings\",\n  \"version\": 3,\n  \"agents\": [],\n  \"gates\": [],\n  \"categories\": []\n}\n", Encoding.UTF8.GetString(written));
+		Assert.Equal("{\n  \"format\": \"pyxie.project-settings\",\n  \"version\": 5,\n  \"agents\": [],\n  \"gates\": [],\n  \"categories\": []\n}\n", Encoding.UTF8.GetString(written));
 	}
 
 	[Fact]
@@ -206,7 +214,7 @@ public sealed class SettingsFileWriterTests
 			[new AgentInput(awkward, HarnessKind.Other, awkward, awkward, CanWork: true, CanReview: true, CanMerge: false)],
 			[new GateInput(awkward, awkward, awkward, 1, IsEnabled: true)],
 			[new CategoryInput(awkward, new HexColor(0xAB, 0xCD, 0xEF))],
-			new SandboxSettingsInput(awkward));
+			new SandboxSettingsInput(awkward), new InstructionTemplates(awkward, awkward));
 
 		ProjectSettings read = ResultAssert.Succeeded(SettingsFileReader.Read(SettingsFileWriter.Write(settings)));
 

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Pyxie.Data.Colors;
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Persistence;
 using Pyxie.Data.Sandboxes;
 using Pyxie.Data.Services;
@@ -23,6 +24,9 @@ public static class SettingsTransferServiceTestData
 
 	/// <summary>The default sandbox Dockerfile as an export writes it while none was saved.</summary>
 	public static string DefaultDockerfile => SandboxSettingsInputRules.NormalizeDockerfile(SandboxDefaults.Dockerfile);
+
+	/// <summary>Gets a distinct, valid value for every instructions field.</summary>
+	public static InstructionTemplates CustomInstructions { get; } = new("Code to the project standards.\n", "Review conventions.\r\n");
 
 	/// <summary>Gets every section, as a new set each time.</summary>
 	public static IReadOnlySet<TransferSection> Every => new HashSet<TransferSection>(Enum.GetValues<TransferSection>());

@@ -41,6 +41,7 @@ internal sealed class ProjectPageHost : IAsyncDisposable
 			services.AddSingleton<IAgentService>(new AgentService(database.ContextFactory, database.Clock));
 			services.AddSingleton<ICategoryService>(new CategoryService(database.ContextFactory));
 			services.AddSingleton<ISandboxSettingsService>(new SandboxSettingsService(database.ContextFactory, database.Clock));
+			services.AddSingleton<IInstructionSettingsService>(new InstructionSettingsService(database.ContextFactory));
 			services.AddSingleton<ISettingsTransferService>(new SettingsTransferService(database.ContextSource, _openProject, database.Clock));
 			services.AddSingleton<ISandboxes, LocalSandboxes>(_ => new LocalSandboxes(new ProcessRunner(TimeProvider.System), Path.Combine(Path.GetTempPath(), $"pyxie-page-sandboxes-{Guid.NewGuid():N}")));
 			services.AddSingleton(provider => new SandboxImageBuilds(provider.GetRequiredService<ISandboxes>(), database.Clock));

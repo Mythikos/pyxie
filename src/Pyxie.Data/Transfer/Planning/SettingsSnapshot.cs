@@ -12,7 +12,8 @@ namespace Pyxie.Data.Transfer.Planning;
 /// <param name="Gates">The gates in the order they run.</param>
 /// <param name="Categories">The categories in the order they were made.</param>
 /// <param name="Sandbox">The stored sandbox settings, or <see langword="null"/> while none were saved.</param>
-internal sealed record SettingsSnapshot(IReadOnlyList<Agent> Agents, IReadOnlyList<Gate> Gates, IReadOnlyList<Category> Categories, SandboxSettings? Sandbox)
+/// <param name="Instructions">The effective instructions and their stored revision.</param>
+internal sealed record SettingsSnapshot(IReadOnlyList<Agent> Agents, IReadOnlyList<Gate> Gates, IReadOnlyList<Category> Categories, SandboxSettings? Sandbox, InstructionSettings Instructions)
 {
 	/// <summary>Reads a project's settings.</summary>
 	/// <param name="context">The context.</param>
@@ -24,17 +25,21 @@ internal sealed record SettingsSnapshot(IReadOnlyList<Agent> Agents, IReadOnlyLi
 		List<Gate> gates = await context.Gates.AsNoTracking().OrderBy(gate => gate.SortOrder).ThenBy(gate => gate.Id).ToListAsync(cancellationToken);
 		List<Category> categories = await context.Categories.AsNoTracking().OrderBy(category => category.Id).ToListAsync(cancellationToken);
 		SandboxSettings? sandbox = await SandboxSettingsStore.FindAsync(context, cancellationToken);
+		InstructionSettings instructions = await InstructionSettingsStore.ReadAsync(context, cancellationToken);
 
-		return new SettingsSnapshot(agents, gates, categories, sandbox);
+		return new SettingsSnapshot(agents, gates, categories, sandbox, instructions);
 	}
 
-	/// <summary>Identifies the stored definitions in one section, including the IDs and order of its rows.</summary>
-	public string RevisionOf(TransferSection section) => section switch
+	/// <summary>Identifies both sides of the reviewed change in one section, including stored row identities and incoming values in file order.</summary>
+	/// <param name="section">The section being reviewed.</param>
+	/// <param name="incoming">The normalized settings the import would apply.</param>
+	public string RevisionOf(TransferSection section, ProjectSettings incoming) => section switch
 	{
-		TransferSection.Agents => SettingsRevision.Hash(Agents),
-		TransferSection.Gates => SettingsRevision.Hash(Gates),
-		TransferSection.Categories => SettingsRevision.Hash(Categories),
-		TransferSection.Sandbox => SettingsRevision.Hash(SandboxSettingsStore.EffectiveDockerfile(Sandbox)),
+		TransferSection.Agents => SettingsRevision.Hash(new { Stored = Agents, Incoming = incoming.Agents }),
+		TransferSection.Gates => SettingsRevision.Hash(new { Stored = Gates, Incoming = incoming.Gates }),
+		TransferSection.Categories => SettingsRevision.Hash(new { Stored = Categories, Incoming = incoming.Categories }),
+		TransferSection.Sandbox => SettingsRevision.Hash(new { Stored = SandboxSettingsStore.EffectiveDockerfile(Sandbox), Incoming = incoming.Sandbox }),
+		TransferSection.Instructions => SettingsRevision.Hash(new { Stored = Instructions, Incoming = incoming.Instructions }),
 		_ => throw new ArgumentOutOfRangeException(nameof(section)),
 	};
 
@@ -46,6 +51,7 @@ internal sealed record SettingsSnapshot(IReadOnlyList<Agent> Agents, IReadOnlyLi
 			[.. Agents.OrderBy(agent => agent.Name, StringComparer.Ordinal).ThenBy(agent => agent.Id).Select(AgentInput.From)],
 			[.. Gates.Select(GateInput.From)],
 			[.. Categories.OrderBy(category => category.Name, StringComparer.Ordinal).ThenBy(category => category.Id).Select(CategoryInput.From)],
-			new SandboxSettingsInput(SandboxSettingsStore.EffectiveDockerfile(Sandbox)));
+			new SandboxSettingsInput(SandboxSettingsStore.EffectiveDockerfile(Sandbox)),
+			Instructions.Templates);
 	}
 }

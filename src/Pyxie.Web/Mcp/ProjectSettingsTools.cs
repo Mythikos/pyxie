@@ -6,6 +6,7 @@ using ModelContextProtocol.Server;
 using Pyxie.Data.Colors;
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Transfer;
@@ -15,13 +16,33 @@ using Pyxie.Web.Components.Settings.Models;
 
 namespace Pyxie.Web.Mcp;
 
-internal sealed class ProjectSettingsTools(PipelineController pipeline, PipelineActivity activity, IAgentService agents, ICategoryService categories, IGateService gates, ISandboxSettingsService sandbox)
+internal sealed class ProjectSettingsTools(PipelineController pipeline, PipelineActivity activity, IAgentService agents, ICategoryService categories, IGateService gates, ISandboxSettingsService sandbox, IInstructionSettingsService instructions)
 {
-	[McpServerTool(ReadOnly = true), Description("Read agent definitions, categories, ordered gates and the sandbox Dockerfile with IDs, item revisions and the Dockerfile version for editing.")]
+	[McpServerTool(ReadOnly = true), Description("Read agents, categories, ordered gates and the sandbox Dockerfile with their IDs and revisions. Use get_project_instructions for the worker and reviewer templates.")]
 	public async Task<object> GetProjectSettingsAsync(int projectId, CancellationToken cancellationToken)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
 		return new { Agents = (await agents.ListAsync(cancellationToken)).Select(Describe).ToArray(), Categories = (await categories.ListAsync(cancellationToken)).Select(Describe).ToArray(), Gates = (await gates.ListAsync(cancellationToken)).Select(Describe).ToArray(), Sandbox = await sandbox.GetAsync(cancellationToken) };
+	}
+
+	[McpServerTool(ReadOnly = true), Description("Read the project's worker and reviewer Markdown briefing templates and their version for editing.")]
+	public async Task<object> GetProjectInstructionsAsync(int projectId, CancellationToken cancellationToken)
+	{
+		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
+		return await instructions.GetAsync(cancellationToken);
+	}
+
+	[McpServerTool, Description("Save the project's worker and reviewer Markdown briefing templates together. Supply the version from get_project_instructions. Applies to rounds opened after saving.")]
+	public async Task<object> SaveProjectInstructionsAsync(int projectId, InstructionTemplates templates, int expectedVersion, CancellationToken cancellationToken)
+	{
+		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
+		InstructionSettings saved = (await instructions.SaveAsync(templates, expectedVersion, cancellationToken)).Value();
+		if (saved.Version != expectedVersion)
+		{
+			activity.NotifySettingsChanged(projectId, TransferSection.Instructions);
+		}
+
+		return saved;
 	}
 
 	[McpServerTool, Description("Create an agent or replace the definition by supplying agentId and its expectedRevision from get_project_settings. Choose DeepSeek and ApiKey to use the machine's DeepSeek API key. Omitted command and arguments use the harness defaults. Use get_harness_setup for credential instructions.")]

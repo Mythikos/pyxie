@@ -13,7 +13,7 @@ namespace Pyxie.Tests.Services;
 public sealed class SettingsTransferServiceSandboxTests
 {
 	private const string ChangedElsewhereMessage = "The sandbox settings were changed elsewhere. Reload them, then save again.";
-	private const string StaleMessage = "The project's settings changed after the file was read, so nothing was imported. Check what the import will do, then import again.";
+	private const string StaleMessage = "The settings changed after the preview, so nothing was imported. Review the import again.";
 
 	private static CancellationToken Token => TestContext.Current.CancellationToken;
 

@@ -21,6 +21,12 @@ public static class ReportText
 		}
 
 		int tailLength = Math.Max(0, maxLength - headLength - MarkerReserve);
+		headLength = WholePrefix(value, headLength);
+		if (tailLength > 0 && char.IsSurrogatePair(value, value.Length - tailLength - 1))
+		{
+			tailLength--;
+		}
+
 		string marker = string.Create(CultureInfo.InvariantCulture, $"\n[truncated: {value.Length - headLength - tailLength} characters omitted]\n");
 
 		return string.Concat(value.AsSpan(0, headLength), marker, value.AsSpan(value.Length - tailLength));
@@ -37,7 +43,7 @@ public static class ReportText
 			return value;
 		}
 
-		int kept = Math.Max(0, maxLength - MarkerReserve);
+		int kept = WholePrefix(value, Math.Max(0, maxLength - MarkerReserve));
 		string marker = string.Create(CultureInfo.InvariantCulture, $"\n[truncated: {value.Length - kept} characters omitted]");
 
 		return string.Concat(value.AsSpan(0, kept), marker);
@@ -49,6 +55,11 @@ public static class ReportText
 	/// <returns><paramref name="value"/> when it fits; otherwise its first <paramref name="maxLength"/> - 1 characters and an ellipsis.</returns>
 	public static string Clip(string value, int maxLength)
 	{
-		return value.Length <= maxLength ? value : string.Concat(value.AsSpan(0, maxLength - 1), "…");
+		return value.Length <= maxLength ? value : string.Concat(value.AsSpan(0, WholePrefix(value, maxLength - 1)), "…");
+	}
+
+	private static int WholePrefix(string value, int length)
+	{
+		return length > 0 && char.IsSurrogatePair(value, length - 1) ? length - 1 : length;
 	}
 }

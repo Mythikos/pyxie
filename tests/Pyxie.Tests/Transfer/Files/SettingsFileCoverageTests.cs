@@ -2,6 +2,7 @@ using System.Reflection;
 
 using Pyxie.Data.Colors;
 using Pyxie.Data.Entities;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Transfer;
 using Pyxie.Data.Transfer.Files;
@@ -27,6 +28,7 @@ public sealed class SettingsFileCoverageTests
 		(typeof(SandboxSettings), nameof(SandboxSettings.Id), "Ids belong to one database; a project has one sandbox settings row."),
 		(typeof(SandboxSettings), nameof(SandboxSettings.UpdatedUtc), "When the settings were last saved is the database's record, not a setting."),
 		(typeof(SandboxSettings), nameof(SandboxSettings.Version), "The version guards concurrent saves within one database."),
+		(typeof(ProjectInstructions), nameof(ProjectInstructions.Version), "The version guards concurrent edits within one project."),
 	];
 
 	// The input that carries an entity's fields into and out of a settings file.
@@ -36,6 +38,7 @@ public sealed class SettingsFileCoverageTests
 		(typeof(Gate), typeof(GateInput)),
 		(typeof(Category), typeof(CategoryInput)),
 		(typeof(SandboxSettings), typeof(SandboxSettingsInput)),
+		(typeof(ProjectInstructions), typeof(InstructionTemplates)),
 	];
 
 	public static TheoryData<string> Entities { get; } = [.. s_carriers.Select(carrier => carrier.Entity.Name)];
@@ -105,17 +108,19 @@ public sealed class SettingsFileCoverageTests
 		Gate gate = new();
 		Category category = new();
 		SandboxSettings sandbox = new();
+		ProjectInstructions instructions = new() { Worker = "work", Reviewer = "review" };
 		object owner = entityName switch
 		{
 			nameof(Agent) => agent,
 			nameof(Gate) => gate,
 			nameof(Category) => category,
-			_ => sandbox,
+			nameof(SandboxSettings) => sandbox,
+			_ => instructions,
 		};
 		PropertyInfo changed = owner.GetType().GetProperty(fieldName, PublicInstance) ?? throw new InvalidOperationException($"{entityName} has no field {fieldName}.");
 		changed.SetValue(owner, OtherValue(changed, changed.GetValue(owner)));
 
-		ProjectSettings exported = new SettingsSnapshot([agent], [gate], [category], sandbox).ToSettings();
+		ProjectSettings exported = new SettingsSnapshot([agent], [gate], [category], sandbox, instructions.Effective()).ToSettings();
 		ProjectSettings read = ResultAssert.Succeeded(SettingsFileReader.Read(SettingsFileWriter.Write(exported)));
 
 		object carried = entityName switch
@@ -123,7 +128,8 @@ public sealed class SettingsFileCoverageTests
 			nameof(Agent) => Assert.Single(read.Agents ?? []),
 			nameof(Gate) => Assert.Single(read.Gates ?? []),
 			nameof(Category) => Assert.Single(read.Categories ?? []),
-			_ => read.Sandbox ?? throw new InvalidOperationException("The export always holds the sandbox settings."),
+			nameof(SandboxSettings) => read.Sandbox ?? throw new InvalidOperationException("The export always holds the sandbox settings."),
+			_ => read.Instructions ?? throw new InvalidOperationException("The export always holds the instructions."),
 		};
 		foreach (PropertyInfo field in SettableFields(owner.GetType()).Where(field => !IsExcluded(owner.GetType(), field.Name)))
 		{

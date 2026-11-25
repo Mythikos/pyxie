@@ -17,6 +17,7 @@ public static class SettingsFileAssert
 		SameSection(expected.Gates, actual.Gates, "gates");
 		SameSection(expected.Categories, actual.Categories, "categories");
 		Assert.Equal(expected.Sandbox, actual.Sandbox);
+		Assert.Equal(expected.Instructions, actual.Instructions);
 	}
 
 	private static void SameSection<TItem>(IReadOnlyList<TItem>? expected, IReadOnlyList<TItem>? actual, string section)

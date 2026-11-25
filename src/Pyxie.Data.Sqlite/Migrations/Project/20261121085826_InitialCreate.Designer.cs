@@ -11,7 +11,7 @@ using Pyxie.Data.Persistence;
 namespace Pyxie.Data.Sqlite.Migrations.Project
 {
     [DbContext(typeof(ProjectDbContext))]
-    [Migration("20261119015722_InitialCreate")]
+    [Migration("20261121085826_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -89,6 +89,9 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
 
                     b.Property<int>("Kind")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("LaunchMessage")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Note")
                         .HasMaxLength(1000)
@@ -281,6 +284,34 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                     b.HasIndex("CardId");
 
                     b.ToTable("MediaUploads");
+                });
+
+            modelBuilder.Entity("Pyxie.Data.Entities.ProjectInstructions", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reviewer")
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Worker")
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Instructions");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Version = 0
+                        });
                 });
 
             modelBuilder.Entity("Pyxie.Data.Entities.Repository", b =>

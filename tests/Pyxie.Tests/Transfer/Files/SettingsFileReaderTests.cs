@@ -72,7 +72,7 @@ public sealed class SettingsFileReaderTests
 		Case("version 0", """{ "format": "pyxie.project-settings", "version": 0, "categories": [] }""", BadVersion),
 		Case("a negative version", """{ "format": "pyxie.project-settings", "version": -1, "categories": [] }""", BadVersion),
 		Case("a null version", """{ "format": "pyxie.project-settings", "version": null, "categories": [] }""", BadVersion),
-		Case("a version 4 file with members version 1 does not know", """{ "format": "pyxie.project-settings", "version": 4, "workflows": [ { "name": "Nightly" } ], "agents": [ { "name": "Claude", "model": "opus" } ] }""", "This settings file was exported by a newer Pyxie (file version 4). This Pyxie reads file versions up to 3."),
+		Case("a version 6 file with members version 5 does not know", """{ "format": "pyxie.project-settings", "version": 6, "workflows": [ { "name": "Nightly" } ], "agents": [ { "name": "Claude", "model": "opus" } ] }""", "This settings file was exported by a newer Pyxie (file version 6). This Pyxie reads file versions up to 5."),
 	];
 
 	[Theory]

@@ -12,4 +12,8 @@ namespace Pyxie.Data.Services.Pipeline;
 /// <param name="Attempt">The attempt of the card's run the round belongs to.</param>
 /// <param name="Agent">The agent to invoke, as copied when the round opened; <see langword="null"/> for gate and merge rounds.</param>
 /// <param name="Briefing">The context to give the agent; <see langword="null"/> for gate and merge rounds.</param>
-public sealed record PipelineWork(int CardId, string CardName, int RoundId, int Sequence, RoundKind Kind, int Attempt, AgentSnapshot? Agent, string? Briefing);
+public sealed record PipelineWork(int CardId, string CardName, int RoundId, int Sequence, RoundKind Kind, int Attempt, AgentSnapshot? Agent, string? Briefing)
+{
+	/// <summary>Gets the fixed harness prompt recorded when the round opened, or null for stages that run no agent.</summary>
+	public string? LaunchMessage { get; internal init; } = Kind.RunsAgent() ? PipelineContract.Prompt : null;
+}

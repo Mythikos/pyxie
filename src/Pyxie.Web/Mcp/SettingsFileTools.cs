@@ -34,7 +34,7 @@ internal sealed class SettingsFileTools(PipelineController pipeline, PipelineAct
 		return new { Sections = preview.Sections.Select(section => new { section.Section, section.Changes, section.Problems, section.CanImport, PreviewId = PreviewId(projectId, fileHash, section) }).ToArray() };
 	}
 
-	[McpServerTool(Destructive = true), Description("Replace selected settings sections using the reviewed file text. Pass sections as an object mapping each chosen section name (Agents, Gates, Categories, Sandbox) to its previewId from preview_settings_import.")]
+	[McpServerTool(Destructive = true), Description("Replace selected settings sections using the reviewed file text. Pass sections as an object mapping each chosen section name (Agents, Gates, Categories, Sandbox, Instructions) to its previewId from preview_settings_import.")]
 	public async Task<string> ImportSettingsAsync(int projectId, string file, Dictionary<TransferSection, string> sections, CancellationToken cancellationToken)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();

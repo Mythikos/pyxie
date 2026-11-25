@@ -53,6 +53,7 @@ internal static class SettingsTransferHost
 		services.AddSingleton<IGateService>(new GateService(database.ContextFactory));
 		services.AddSingleton<ICategoryService>(new CategoryService(database.ContextFactory));
 		services.AddSingleton<ISandboxSettingsService>(new SandboxSettingsService(database.ContextFactory, database.Clock));
+		services.AddSingleton<IInstructionSettingsService>(new InstructionSettingsService(database.ContextFactory));
 		services.AddSingleton<ISandboxes>(new ScriptedSandboxes());
 		services.AddSingleton(provider => new SandboxImageBuilds(provider.GetRequiredService<ISandboxes>(), database.Clock));
 		services.AddSingleton<ISandboxSignIns>(new FixedSignIns(SandboxEditorHost.NoSignIns));

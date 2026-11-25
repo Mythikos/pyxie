@@ -15,7 +15,8 @@
 		</nav>
 		@if (_project is not null)
 		{
-			<SettingsTransfer Project="@_project" Imported="@OnImported" />
+			int importProject = _project.Id;
+			<SettingsTransfer Project="@_project" Imported="@(changed => OnImported(importProject, changed))" />
 		}
 	</div>
 	<div class="settings-panels">
@@ -35,6 +36,7 @@
 				<GateTable @ref="_gates" @key="@KeyOf(TransferSection.Gates)" />
 				<CategoryList @ref="_categories" @key="@KeyOf(TransferSection.Categories)" />
 				<SandboxSettingsEditor @ref="_sandbox" @key="@KeyOf(TransferSection.Sandbox)" />
+				<InstructionSettingsEditor @ref="_instructions" @key="@KeyOf(TransferSection.Instructions)" />
 			</CascadingValue>
 		}
 		<GlobalSettings />
