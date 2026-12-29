@@ -594,9 +594,8 @@ public sealed class GitClient
 	private async Task CheckBundleObjectsAsync(string directory, string bundlePath, CancellationToken cancellationToken)
 	{
 		string objects = Path.GetFullPath((await RunCheckedAsync(directory, ["rev-parse", "--git-path", "objects"], cancellationToken)).Trim(), Path.GetFullPath(directory));
-		string quarantine = $"{Path.GetFullPath(bundlePath)}.objects";
+		string quarantine = $"{Path.GetFullPath(bundlePath)}.{Guid.NewGuid():N}.objects";
 		Dictionary<string, string> environment = new() { ["GIT_OBJECT_DIRECTORY"] = quarantine };
-		Folders.Delete(quarantine);
 		try
 		{
 			Directory.CreateDirectory(Path.Combine(quarantine, "info"));
@@ -609,7 +608,14 @@ public sealed class GitClient
 		}
 		finally
 		{
-			Folders.Delete(quarantine);
+			try
+			{
+				Folders.Delete(quarantine);
+			}
+			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+			{
+				// A virus scanner can hold a new file open for a moment on Windows. The objects have been checked by now, so sound work is not refused for it: what stays goes with the folder the bundle is in.
+			}
 		}
 
 		async Task CheckAsync(IReadOnlyList<string> arguments)
