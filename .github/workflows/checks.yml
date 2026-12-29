@@ -47,3 +47,25 @@ jobs:
         run: test "$(id -u)" != 1000 && dotnet test --no-build
       - name: The Docker tests, as root
         run: sudo --preserve-env=PYXIE_DOCKER_TESTS "$(command -v dotnet)" test --no-build --filter "FullyQualifiedName~Pyxie.Tests.Runtime.Sandboxes"
+
+  # The README's one command, on a runner with the .NET tools out of its path.
+  start:
+    name: One-command start
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start Pyxie on its own repository and open its pages
+        env:
+          PATH: /usr/bin:/bin
+          PYXIE_NO_BROWSER: 1
+        run: |
+          ./start.sh . > start.log 2>&1 &
+          for _ in $(seq 1 300); do
+            if curl --silent --fail --output /dev/null http://localhost:5280/; then break; fi
+            sleep 2
+          done
+          cat start.log
+          for page in / /repository /settings; do
+            curl --silent --show-error --fail --output /dev/null "http://localhost:5280$page"
+          done
