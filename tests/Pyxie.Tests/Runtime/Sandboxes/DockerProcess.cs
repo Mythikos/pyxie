@@ -11,13 +11,21 @@ public sealed class DockerProcess : IDisposable
 	private static readonly TimeSpan s_timeout = TimeSpan.FromMinutes(2);
 
 	private readonly ProcessRunner _runner = new(TimeProvider.System);
+	private readonly IReadOnlyDictionary<string, string> _environment;
+
+	/// <summary>Initializes a new instance of the <see cref="DockerProcess"/> class.</summary>
+	/// <param name="environment">Environment variables for every command, such as <c>DOCKER_HOST</c> for an engine other than the machine's own.</param>
+	public DockerProcess(IReadOnlyDictionary<string, string>? environment = null)
+	{
+		_environment = environment ?? new Dictionary<string, string>();
+	}
 
 	/// <summary>Runs a docker command and returns how it ended, without judging it.</summary>
 	/// <param name="arguments">The arguments after <c>docker</c>.</param>
 	/// <returns>The result.</returns>
 	public Task<ProcessResult> RunAsync(params string[] arguments)
 	{
-		return _runner.RunAsync(new ProcessRequest("docker", arguments, Path.GetTempPath()) { Timeout = s_timeout }, CancellationToken.None);
+		return _runner.RunAsync(new ProcessRequest("docker", arguments, Path.GetTempPath()) { Timeout = s_timeout, Environment = _environment }, CancellationToken.None);
 	}
 
 	/// <summary>Runs a docker command and fails the test when it does not succeed.</summary>
@@ -102,7 +110,7 @@ public sealed class DockerProcess : IDisposable
 		}
 
 		arguments.Add("-");
-		ProcessResult result = await _runner.RunAsync(new ProcessRequest("docker", arguments, Path.GetTempPath()) { Timeout = s_timeout, StandardInput = dockerfile }, CancellationToken.None);
+		ProcessResult result = await _runner.RunAsync(new ProcessRequest("docker", arguments, Path.GetTempPath()) { Timeout = s_timeout, StandardInput = dockerfile, Environment = _environment }, CancellationToken.None);
 
 		Assert.True(result.Succeeded, $"docker build of {tag ?? "an untagged image"} failed ({result.Outcome}, exit code {result.ExitCode}): {result.StartError ?? result.Output}");
 

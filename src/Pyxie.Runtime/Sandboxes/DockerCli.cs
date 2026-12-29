@@ -18,12 +18,15 @@ internal sealed class DockerCli
 	];
 
 	private readonly ProcessRunner _runner;
+	private readonly IReadOnlyDictionary<string, string> _environment;
 
 	/// <summary>Initializes a new instance of the <see cref="DockerCli"/> class.</summary>
 	/// <param name="runner">The process runner.</param>
-	public DockerCli(ProcessRunner runner)
+	/// <param name="environment">Environment variables for every command, such as <c>DOCKER_HOST</c> for an engine other than the one the machine is set up for.</param>
+	public DockerCli(ProcessRunner runner, IReadOnlyDictionary<string, string>? environment = null)
 	{
 		_runner = runner;
+		_environment = environment ?? new Dictionary<string, string>();
 	}
 
 	/// <summary>Gets the message for an engine that cannot be reached.</summary>
@@ -46,6 +49,7 @@ internal sealed class DockerCli
 			StandardInput = standardInput,
 			LogPath = logPath,
 			MaxOutputLength = maxOutputLength,
+			Environment = _environment,
 		};
 
 		ProcessResult result = await _runner.RunAsync(request, cancellationToken);
