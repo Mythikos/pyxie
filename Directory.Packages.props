@@ -2,6 +2,8 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- The SDK adds this package to Blazor projects at its own patch version, which would make the lock files depend on the installed SDK. Directory.Build.targets applies the pin. -->
+    <AspNetCoreInternalAssetsVersion>10.0.16</AspNetCoreInternalAssetsVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
@@ -20,7 +22,7 @@
     <PackageVersion Include="Blazorise.Icons.AntDesign" Version="2.2.2" />
     <PackageVersion Include="Blazorise.Markdown" Version="2.2.2" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
-    <PackageVersion Include="YamlDotNet" Version="16.3.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>

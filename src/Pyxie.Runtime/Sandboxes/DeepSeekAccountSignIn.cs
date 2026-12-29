@@ -46,7 +46,7 @@ internal static class DeepSeekAccountSignIn
 			};
 	}
 
-	/// <summary>Reads a grant for the official platform. Errors from the YAML parser may contain credential text and must never reach logs or the UI.</summary>
+	/// <summary>Reads a grant for the official platform. Errors from the YAML parser may contain credential text and must never reach logs or the UI. The parser reports nesting past its depth limit as an <see cref="InvalidOperationException"/>.</summary>
 	internal static string? ReadToken(string path)
 	{
 		try
@@ -65,7 +65,7 @@ internal static class DeepSeekAccountSignIn
 			string? token = Scalar(payload, "token");
 			return Scalar(root, "version") == "1" && Scalar(grant, "kind") == "grant" && Scalar(payload, "version") == "1" && Scalar(payload, "issuer") == Issuer && !string.IsNullOrWhiteSpace(token) ? token : null;
 		}
-		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or YamlException)
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or YamlException or InvalidOperationException)
 		{
 			return null;
 		}
