@@ -9,6 +9,8 @@ namespace Pyxie.Tests.Runtime.Sandboxes;
 [Collection(DockerSandboxCollection.Name)]
 public sealed class DockerBuildCacheTests
 {
+	private const int MaxBuilds = 10;
+
 	private readonly DockerImageFixture _image;
 
 	public DockerBuildCacheTests(DockerImageFixture image)
@@ -22,10 +24,7 @@ public sealed class DockerBuildCacheTests
 	public async Task UnusedBuildCache_StepsOfAnImageThatIsThere_AreNotPicked()
 	{
 		await using DockerSandboxRig rig = new(_image);
-		string word = $"pyxie-test-cache-in-use-{rig.ProjectKey}";
-		await rig.BuildImageAsync(Dockerfile(word), Token);
-
-		IReadOnlyList<BuildCacheEntry> cache = await CacheAsync(rig, word);
+		(string word, IReadOnlyList<BuildCacheEntry> cache) = await BuildAsync(rig, "in-use", removeImage: false);
 
 		IReadOnlyList<string> steps = StepsOf(cache, word);
 		Assert.Equal(3, steps.Count);
@@ -36,11 +35,7 @@ public sealed class DockerBuildCacheTests
 	public async Task UnusedBuildCache_StepsOfARemovedImage_AreAllPickedAndOnePruneRemovesThem()
 	{
 		await using DockerSandboxRig rig = new(_image);
-		string word = $"pyxie-test-cache-removed-{rig.ProjectKey}";
-		string tag = await rig.BuildImageAsync(Dockerfile(word), Token);
-		await rig.Docker.RunCheckedAsync("image", "rm", tag);
-
-		IReadOnlyList<BuildCacheEntry> cache = await CacheAsync(rig, word);
+		(string word, IReadOnlyList<BuildCacheEntry> cache) = await BuildAsync(rig, "removed", removeImage: true);
 		IReadOnlyList<string> steps = StepsOf(cache, word);
 		IReadOnlyList<string> picked = [.. DockerImages.UnusedBuildCache(cache).Where(steps.Contains)];
 
@@ -51,6 +46,26 @@ public sealed class DockerBuildCacheTests
 		await rig.Docker.RunCheckedAsync("builder", "prune", "--force", "--filter", DockerImages.PruneFilters(picked, int.MaxValue)[0]);
 
 		Assert.Empty(StepsOf(await CacheAsync(rig, word), word));
+	}
+
+	// Builds the test image and lists its steps. An engine with the containerd image store works out which layers a step stands for the first time anything lists the cache, and keeps the answer. When that is during the build, as when Docker Desktop's window is open, the step has no layer yet, and the engine reports it wrongly for good: shared after its image is gone, or not shared while it is there. Such a build shows nothing about Pyxie, so another one is made. An engine that is wrong every time fails the test.
+	private static async Task<(string Word, IReadOnlyList<BuildCacheEntry> Cache)> BuildAsync(DockerSandboxRig rig, string name, bool removeImage)
+	{
+		for (int build = 1; ; build++)
+		{
+			string word = $"pyxie-test-cache-{name}-{rig.ProjectKey}-{build}";
+			string tag = await rig.BuildImageAsync(Dockerfile(word), Token);
+			if (removeImage)
+			{
+				await rig.Docker.RunCheckedAsync("image", "rm", tag);
+			}
+
+			IReadOnlyList<BuildCacheEntry> cache = await CacheAsync(rig, word);
+			if (build == MaxBuilds || cache.All(entry => entry.Shared != removeImage))
+			{
+				return (word, cache);
+			}
+		}
 	}
 
 	// A step with Pyxie's shell, then two that record none: a WORKDIR, and a step run with a shell the image sets itself.
