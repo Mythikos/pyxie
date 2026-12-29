@@ -34,6 +34,8 @@ Each revision goes through the gates again. On the next review, the reviewer get
 | Project repositories | Import a local folder or URL into a project-local bare Git repository called the hub. Clone, pull, or push to the hub, browse branches and history, or download a branch as a ZIP. |
 | Sandboxes and settings | Customize the project Dockerfile and transfer agents, ordered gates, category colors, sandbox settings, and instructions between projects. [Sandboxes](docs/sandboxing.md) · [Settings files](docs/settings-file.md) |
 
+![Settings, with agents, gates, categories, and the sandbox Dockerfile](docs/images/settings.png)
+
 ## Run locally
 
 You need Git, and Docker with Linux containers: Docker Desktop on Windows or macOS, or Docker Engine on Linux (rootless Docker is not supported). On Linux your user must be able to run `docker` without `sudo`.

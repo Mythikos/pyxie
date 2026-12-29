@@ -2,6 +2,7 @@ using System.Globalization;
 
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Processes;
+using Pyxie.Runtime.Workspaces;
 
 namespace Pyxie.Runtime.Git;
 
@@ -416,8 +417,10 @@ public sealed class GitClient
 	/// <param name="refspec">An explicit refspec, such as <c>+refs/heads/pyxie/card-1:refs/pyxie/incoming/card-1</c>.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
 	/// <returns>A task that completes when the ref is written.</returns>
+	/// <exception cref="GitException">An object fails git's checks, or the bundle cannot be fetched. The repository takes nothing.</exception>
 	public async Task FetchBundleAsync(string directory, string bundlePath, string refspec, CancellationToken cancellationToken)
 	{
+		await CheckBundleObjectsAsync(directory, bundlePath, cancellationToken);
 		await RunCheckedAsync(directory, ["-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", bundlePath, refspec], cancellationToken, GitAccess.Change);
 	}
 
@@ -585,6 +588,38 @@ public sealed class GitClient
 		}
 
 		return files;
+	}
+
+	// Git before 2.46 ignores fetch.fsckObjects when it fetches from a bundle, and Ubuntu 24.04 has 2.43. So git unpacks the bundle into a store of its own, which borrows what the repository has, and runs the check a fetch runs on what came out before the repository takes any of it.
+	private async Task CheckBundleObjectsAsync(string directory, string bundlePath, CancellationToken cancellationToken)
+	{
+		string objects = Path.GetFullPath((await RunCheckedAsync(directory, ["rev-parse", "--git-path", "objects"], cancellationToken)).Trim(), Path.GetFullPath(directory));
+		string quarantine = $"{Path.GetFullPath(bundlePath)}.objects";
+		Dictionary<string, string> environment = new() { ["GIT_OBJECT_DIRECTORY"] = quarantine };
+		Folders.Delete(quarantine);
+		try
+		{
+			Directory.CreateDirectory(Path.Combine(quarantine, "info"));
+			await File.WriteAllTextAsync(Path.Combine(quarantine, "info", "alternates"), $"{objects.Replace(Path.DirectorySeparatorChar, '/')}\n", cancellationToken);
+			await CheckAsync(["bundle", "unbundle", Path.GetFullPath(bundlePath)]);
+			foreach (string pack in Directory.GetFiles(Path.Combine(quarantine, "pack"), "*.pack"))
+			{
+				await CheckAsync(["index-pack", "--strict", "-o", Path.Combine(quarantine, "checked.idx"), pack]);
+			}
+		}
+		finally
+		{
+			Folders.Delete(quarantine);
+		}
+
+		async Task CheckAsync(IReadOnlyList<string> arguments)
+		{
+			ProcessResult result = await RunAsync(directory, arguments, cancellationToken, GitAccess.Change, environment: environment);
+			if (!result.Succeeded)
+			{
+				throw Failure("fetch", result);
+			}
+		}
 	}
 
 	private static GitException Failure(string command, ProcessResult result)
