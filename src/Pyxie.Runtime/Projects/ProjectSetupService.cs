@@ -106,7 +106,11 @@ public sealed class ProjectSetupService
 	private static ServiceResult<Repository> RepositoryOf(ServiceResult<ImportedProject> result) =>
 		result.Value is { } imported ? ServiceResult<Repository>.Success(imported.Repository) : ServiceResult<Repository>.Failure(result.Error ?? "The repository could not be imported.");
 
-	private async Task<ServiceResult<string>> FindWorktreeAsync(string path, CancellationToken cancellationToken)
+	/// <summary>Finds the working copy a folder is in and checks that it can be imported.</summary>
+	/// <param name="path">The folder.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The working copy's top folder, or what is wrong with the folder.</returns>
+	internal async Task<ServiceResult<string>> FindWorktreeAsync(string path, CancellationToken cancellationToken)
 	{
 		string folder = path.Trim().Trim('"');
 		if (folder.Length == 0)

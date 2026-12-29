@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 using Pyxie.Data.DependencyInjection;
@@ -78,7 +79,8 @@ public sealed class RuntimeHarness : IAsyncDisposable
 	/// <summary>Initializes a new instance of the <see cref="RuntimeHarness"/> class: builds the services and the machine database, with no project. Nothing runs until <see cref="StartPipelineAsync"/>.</summary>
 	/// <param name="workers">How many cards the pipeline runs at once (<c>Pipeline:Workers</c>, 1 to 32). One keeps rounds in a predictable order and is required for fake agents that use a script.</param>
 	/// <param name="roundTimeoutMinutes">How long an agent may run in one round (<c>Pipeline:RoundTimeoutMinutes</c>, 1 to 1440). It bounds a fake agent that hangs, so keep it small.</param>
-	public RuntimeHarness(int workers = 1, int roundTimeoutMinutes = 5)
+	/// <param name="useDocker">Whether rounds run in the real Docker sandboxes, as they do for people, instead of the local stand-ins. The test then removes what the project left in Docker.</param>
+	public RuntimeHarness(int workers = 1, int roundTimeoutMinutes = 5, bool useDocker = false)
 	{
 		_folder = TempFolder.Create("pyxie-rt");
 		WorkspaceRoot = Path.Combine(_folder, "ws");
@@ -99,7 +101,15 @@ public sealed class RuntimeHarness : IAsyncDisposable
 		services.AddPyxieSqlite(provider => provider.GetRequiredService<WorkspaceLayout>().MachineDatabasePath);
 		services.AddPyxieData();
 		services.AddPyxieRuntime(configuration);
-		services.AddLocalSandboxes(Path.Combine(_folder, "sandboxes"));
+		if (useDocker)
+		{
+			services.Replace(ServiceDescriptor.Singleton<ISandboxSignIns, StandInSignIns>());
+		}
+		else
+		{
+			services.AddLocalSandboxes(Path.Combine(_folder, "sandboxes"));
+		}
+
 		_provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 		Layout = _provider.GetRequiredService<WorkspaceLayout>();
 		Directory.CreateDirectory(Layout.Root);

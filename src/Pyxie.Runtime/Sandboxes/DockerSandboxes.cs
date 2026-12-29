@@ -6,7 +6,7 @@ using Pyxie.Runtime.Processes;
 
 namespace Pyxie.Runtime.Sandboxes;
 
-/// <summary>Makes sandboxes as Linux containers with the <c>docker</c> command line (see <c>docs/sandboxing.md</c>). A container starts as root only to set its firewall, with <c>no-new-privileges</c>, and then idles; commands run in it as the unprivileged <c>node</c> user, which cannot change the firewall or gain privileges. It sees the host only through its input and output folders, its mounts, and its secrets, and its firewall refuses every address of the machine (see <see cref="HostAddresses"/>), so it never reaches Pyxie; the internet and the local network stay open for builds and agents.</summary>
+/// <summary>Makes sandboxes as Linux containers with the <c>docker</c> command line (see <c>docs/sandboxing.md</c>). A container starts as root only to match the <c>node</c> user to the owner of its output folder and set its firewall, with <c>no-new-privileges</c>, and then idles; commands run in it as the unprivileged <c>node</c> user, which cannot change the firewall or gain privileges. It sees the host only through its input and output folders, its mounts, and its secrets, and its firewall refuses every address of the machine (see <see cref="HostAddresses"/>), so it never reaches Pyxie; the internet and the local network stay open for builds and agents.</summary>
 public sealed class DockerSandboxes : ISandboxes
 {
 	private static readonly TimeSpan s_readyTimeout = TimeSpan.FromSeconds(90);
@@ -81,10 +81,10 @@ public sealed class DockerSandboxes : ISandboxes
 		{
 			if (spec.Keep && existing == $"true {specHash}")
 			{
-				// A round Pyxie stopped by dying leaves its agent running inside, so what it still runs is ended first. Host addresses change, so the firewall is set again.
+				// A round Pyxie stopped by dying leaves its agent running inside, so what it still runs is ended first. The round's output folder was emptied, so it is prepared again, and host addresses change, so the firewall is set again.
 				await _docker.RunAsync(["exec", "--user", "root", spec.Name, "pkill", "-KILL", "-u", "node"], cancellationToken);
-				ProcessResult refreshed = await _docker.RunAsync(["exec", "--user", "root", spec.Name, "/usr/local/bin/pyxie-firewall", .. HostAddresses.Get()], cancellationToken);
-				if (refreshed.Succeeded)
+				ProcessResult owned = await _docker.RunAsync(["exec", "--user", "root", spec.Name, "/usr/local/bin/pyxie-owner"], cancellationToken);
+				if (owned.Succeeded && (await _docker.RunAsync(["exec", "--user", "root", spec.Name, "/usr/local/bin/pyxie-firewall", .. HostAddresses.Get()], cancellationToken)).Succeeded)
 				{
 					return new DockerSandbox(_docker, spec);
 				}

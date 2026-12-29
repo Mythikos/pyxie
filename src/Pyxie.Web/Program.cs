@@ -18,6 +18,7 @@ PyxieMcpHosting.Register(builder.Services);
 WebApplication app = builder.Build();
 
 await app.OpenPyxieDatabasesAsync();
+await app.OpenPyxieRepositoryAsync();
 
 if (!app.Environment.IsDevelopment())
 {

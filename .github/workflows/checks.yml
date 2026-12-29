@@ -1,0 +1,49 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build -warnaserror
+      - run: dotnet test --no-build
+      - run: dotnet format --verify-no-changes
+
+  # The runner's user is not uid 1000, the sandbox image's own user, so the two test runs cover both ways a Linux host can own the output folder.
+  docker:
+    name: Docker tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYXIE_DOCKER_TESTS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build -warnaserror
+      - name: Every test, as the runner's user
+        run: test "$(id -u)" != 1000 && dotnet test --no-build
+      - name: The Docker tests, as root
+        run: sudo --preserve-env=PYXIE_DOCKER_TESTS "$(command -v dotnet)" test --no-build --filter "FullyQualifiedName~Pyxie.Tests.Runtime.Sandboxes"

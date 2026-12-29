@@ -50,6 +50,7 @@ public static class PyxieRuntimeServiceCollectionExtensions
 		services.AddScoped<RoundExecutor>();
 		services.AddScoped<ProjectSetupService>();
 		services.AddScoped<ProjectSessions>();
+		services.AddScoped<StartupRepository>();
 		services.AddScoped<RepositoryBrowser>();
 		services.AddHostedService<PipelineOrchestrator>();
 		services.AddHostedService<MediaMaintenance>();

@@ -8,9 +8,9 @@
 <div class="settings" @key="@_project?.Id">
 	<div class="settings-side">
 		<nav class="settings-nav" aria-label="Settings sections">
-			@foreach (SettingsSection section in _project is null ? [SettingsSections.Global] : SettingsSections.All)
+			@foreach (SettingsSection entry in _project is null ? [SettingsSections.Global] : SettingsSections.All)
 			{
-				<a href="@HrefOf(section)" aria-current="@(section == (_project is null ? SettingsSections.Global : _current) ? "true" : null)" @onclick="@(() => Select(section))">@section.Title</a>
+				<a href="@HrefOf(entry)" aria-current="@(entry == (_project is null ? SettingsSections.Global : _current) ? "true" : null)" @onclick="@(() => Select(entry))">@entry.Title</a>
 			}
 		</nav>
 		@if (_project is not null)

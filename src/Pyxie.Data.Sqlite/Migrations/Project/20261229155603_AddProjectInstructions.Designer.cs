@@ -11,8 +11,8 @@ using Pyxie.Data.Persistence;
 namespace Pyxie.Data.Sqlite.Migrations.Project
 {
     [DbContext(typeof(ProjectDbContext))]
-    [Migration("20261121085826_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20261229155603_AddProjectInstructions")]
+    partial class AddProjectInstructions
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

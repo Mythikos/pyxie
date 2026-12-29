@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 using Pyxie.Data.Entities;
 using Pyxie.Data.Persistence;
@@ -59,6 +60,28 @@ internal static partial class PyxieWebApplicationExtensions
 
 		await catalog.RestoreOpenAsync(CancellationToken.None);
 	}
+
+	/// <summary>Opens the project of the repository named in <c>Workspace:Repository</c>, importing it the first time. One that cannot be opened is logged, and Pyxie starts with the project that was open last.</summary>
+	/// <param name="app">The application.</param>
+	/// <returns>A task that completes when the project is open.</returns>
+	public static async Task OpenPyxieRepositoryAsync(this WebApplication app)
+	{
+		string repository = app.Services.GetRequiredService<IOptions<WorkspaceOptions>>().Value.Repository;
+		if (string.IsNullOrWhiteSpace(repository))
+		{
+			return;
+		}
+
+		await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+		ServiceResult opened = await scope.ServiceProvider.GetRequiredService<StartupRepository>().OpenAsync(repository, CancellationToken.None);
+		if (!opened.Succeeded)
+		{
+			LogRepositoryNotOpened(app.Logger, repository, opened.Error);
+		}
+	}
+
+	[LoggerMessage(Level = LogLevel.Warning, Message = "The repository {Repository} was not opened: {Reason}")]
+	private static partial void LogRepositoryNotOpened(ILogger logger, string repository, string? reason);
 
 	[LoggerMessage(Level = LogLevel.Warning, Message = "The open project {Name} was closed because its folder {Folder}, its database, or its hub is gone.")]
 	private static partial void LogOpenProjectGone(ILogger logger, string name, string folder);
