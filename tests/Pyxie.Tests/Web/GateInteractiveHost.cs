@@ -22,6 +22,11 @@ public sealed class GateInteractiveHost : Renderer
 
 	private readonly List<Exception> _failures = [];
 	private readonly List<TaskCompletionSource> _unacknowledged = [];
+
+	// Handlers the test has read, and the renders that replaced some of them while the test was between two interactions. Both are used only on the dispatcher.
+	private readonly HashSet<ulong> _readHandlers = [];
+	private readonly List<TaskCompletionSource> _late = [];
+	private int _interactions;
 	private int _rootComponentId = -1;
 
 	// Read and written only on the dispatcher, where renders happen.
@@ -93,6 +98,7 @@ public sealed class GateInteractiveHost : Renderer
 		{
 			List<GateRenderedElement> elements = [];
 			Collect(_rootComponentId, elements, []);
+			_readHandlers.UnionWith(elements.SelectMany(element => element.EventHandlers.Values));
 
 			return (IReadOnlyList<GateRenderedElement>)elements;
 		});
@@ -427,13 +433,15 @@ public sealed class GateInteractiveHost : Renderer
 	/// <inheritdoc/>
 	protected override Task UpdateDisplayAsync(in RenderBatch renderBatch)
 	{
-		if (!_holdsAcknowledgements)
+		// A component can render on its own between a test's reading an element and pressing it, as a Blazorise modal does when its opening animation ends. A browser would send the press to the element as it shows it, so what such a render replaced keeps working until the next interaction has been sent.
+		bool isLate = !_holdsAcknowledgements && _interactions == 0 && ReplacesReadHandler(renderBatch.DisposedEventHandlerIDs);
+		if (!_holdsAcknowledgements && !isLate)
 		{
 			return Task.CompletedTask;
 		}
 
 		TaskCompletionSource acknowledgement = new();
-		_unacknowledged.Add(acknowledgement);
+		(isLate ? _late : _unacknowledged).Add(acknowledgement);
 
 		return acknowledgement.Task;
 	}
@@ -444,12 +452,13 @@ public sealed class GateInteractiveHost : Renderer
 		// Renders the browser never acknowledged are cancelled, as the application's renderer cancels them when the circuit goes away. The base class runs this again on the dispatcher when it is called from elsewhere.
 		if (Dispatcher.CheckAccess())
 		{
-			foreach (TaskCompletionSource acknowledgement in _unacknowledged)
+			foreach (TaskCompletionSource acknowledgement in _unacknowledged.Concat(_late))
 			{
 				acknowledgement.TrySetCanceled();
 			}
 
 			_unacknowledged.Clear();
+			_late.Clear();
 		}
 
 		base.Dispose(disposing);
@@ -463,9 +472,47 @@ public sealed class GateInteractiveHost : Renderer
 
 	private async Task RaiseAsync(ulong handler, EventArgs arguments)
 	{
-		await Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, null, arguments));
+		await Dispatcher.InvokeAsync(async () =>
+		{
+			_interactions++;
+			try
+			{
+				// The renderer looks the handler up before it returns, so the late renders can be acknowledged while the handler runs.
+				Task handled = DispatchEventAsync(handler, null, arguments);
+				AcknowledgeLateRenders();
+				await handled;
+			}
+			finally
+			{
+				_interactions--;
+			}
+		});
 
 		ThrowIfFailed();
+	}
+
+	private void AcknowledgeLateRenders()
+	{
+		List<TaskCompletionSource> acknowledgements = [.. _late];
+		_late.Clear();
+
+		foreach (TaskCompletionSource acknowledgement in acknowledgements)
+		{
+			acknowledgement.SetResult();
+		}
+	}
+
+	private bool ReplacesReadHandler(ArrayRange<ulong> replaced)
+	{
+		for (int index = 0; index < replaced.Count; index++)
+		{
+			if (_readHandlers.Contains(replaced.Array[index]))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private void ThrowIfFailed()
