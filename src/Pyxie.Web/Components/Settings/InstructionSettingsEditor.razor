@@ -5,12 +5,12 @@
 	<ChildContent>
 		@if (_error is not null)
 		{
-			<Alert Color="Color.Danger" Visible="true">@_error</Alert>
+			<Alert Color="Color.Danger">@_error</Alert>
 		}
 		@if (_saved is not null)
 		{
 			<div class="instruction-roles">
-				<RadioGroup TValue="RoundKind" Name="instruction-role" Buttons Color="Color.Default" @bind-Value="_role" aria-label="Instruction editor">
+				<RadioGroup TValue="RoundKind" Name="instruction-role" @bind-Value="_role" aria-label="Instruction editor">
 					<Radio Value="RoundKind.Work">Worker instructions</Radio>
 					<Radio Value="RoundKind.Review">Reviewer instructions</Radio>
 				</RadioGroup>

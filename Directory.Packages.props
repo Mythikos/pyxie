@@ -17,10 +17,6 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.10" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.10" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.10" />
-    <PackageVersion Include="Blazorise" Version="2.2.2" />
-    <PackageVersion Include="Blazorise.AntDesign" Version="2.2.2" />
-    <PackageVersion Include="Blazorise.Icons.AntDesign" Version="2.2.2" />
-    <PackageVersion Include="Blazorise.Markdown" Version="2.2.2" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />

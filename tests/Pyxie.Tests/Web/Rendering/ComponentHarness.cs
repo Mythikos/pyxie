@@ -1,7 +1,3 @@
-using Blazorise;
-using Blazorise.AntDesign;
-using Blazorise.Icons.AntDesign;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
@@ -14,7 +10,7 @@ using Pyxie.Tests.Support;
 
 namespace Pyxie.Tests.Web.Rendering;
 
-/// <summary>Renders the application's components to HTML on the server, with Blazorise and the Ant Design provider registered as in the application, so tests can check the markup a component produces for a state without a browser. Nothing that runs after the first render (JavaScript, focus, event handlers raised by a click) takes part.</summary>
+/// <summary>Renders the application's components to HTML on the server so tests can check the markup a component produces for a state without a browser. Nothing that runs after the first render (JavaScript, focus, event handlers raised by a click) takes part.</summary>
 internal sealed class ComponentHarness : IAsyncDisposable
 {
 	private readonly ServiceProvider _provider;
@@ -28,7 +24,6 @@ internal sealed class ComponentHarness : IAsyncDisposable
 		services.AddLogging();
 		services.AddSingleton<IJSRuntime, UnavailableJSRuntime>();
 		services.AddSingleton<NavigationManager>(Navigation);
-		services.AddBlazorise().AddAntDesignProviders().AddAntDesignIcons();
 		services.AddSingleton(StandInProject.Open());
 		services.AddSingleton<PipelineController>();
 		configure(services);

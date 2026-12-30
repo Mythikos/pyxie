@@ -1,9 +1,8 @@
-using Blazorise;
-
 using Microsoft.AspNetCore.Components;
 
 using Pyxie.Runtime.Git;
 using Pyxie.Runtime.Repositories;
+using Pyxie.Web.Components.Controls;
 using Pyxie.Web.Components.Repository.Display;
 using Pyxie.Web.Components.Repository.Loading;
 using Pyxie.Web.Components.Repository.Navigation;

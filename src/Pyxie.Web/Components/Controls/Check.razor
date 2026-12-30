@@ -1,0 +1,2 @@
+@inherits ValueControlBase<bool>
+<span class="@Classes("ant-checkbox-root", Class)"><label class="@Classes("ant-checkbox-wrapper", Disabled ? "ant-checkbox-wrapper-disabled" : null)"><span class="@Classes("ant-checkbox", Value ? "ant-checkbox-checked" : null, Disabled ? "ant-checkbox-disabled" : null)"><input id="@ElementId" type="checkbox" name="@Name" class="ant-checkbox-input" disabled="@Disabled" @bind:get="Value" @bind:set="ReportAsync" @attributes="Attributes" /></span><span class="ant-checkbox-label">@ChildContent</span></label></span>

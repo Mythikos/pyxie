@@ -4,7 +4,7 @@ using Microsoft.JSInterop;
 
 namespace Pyxie.Tests.Web;
 
-/// <summary>A JavaScript runtime that does nothing, so Blazorise components can run without a browser, and remembers what it was asked to do, so a test can see what a component asked the browser for. Importing a script module yields a module that does nothing too.</summary>
+/// <summary>A JavaScript runtime that does nothing, so components can run without a browser, and remembers what it was asked to do, so a test can see what a component asked the browser for. Importing a script module yields a module that does nothing too.</summary>
 public sealed class GateStubJsRuntime : IJSRuntime
 {
 	/// <summary>The function the framework calls to give an element the focus.</summary>

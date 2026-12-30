@@ -2,10 +2,10 @@ using Microsoft.JSInterop;
 
 namespace Pyxie.Tests.Web.Rendering;
 
-/// <summary>The script runtime of a browser, as far as a file input's picker goes: it counts the times the page asks it to open the picker (Blazorise's <c>showPicker</c>), and can refuse each one with a <see cref="JSException"/>, as a browser does when the request does not come from the person's own press. Every other call does nothing, and importing a script module yields this runtime again, as the module whose functions behave the same way.</summary>
+/// <summary>The script runtime of a browser, as far as a file input's picker goes: it counts the times the page asks it to open the picker (<c>showPicker</c>), and can refuse each one with a <see cref="JSException"/>, as a browser does when the request does not come from the person's own press. Every other call does nothing, and importing a script module yields this runtime again, as the module whose functions behave the same way.</summary>
 internal sealed class FilePickerJsRuntime : IJSRuntime, IJSObjectReference
 {
-	/// <summary>The function of Blazorise's utilities module that opens a file input's picker.</summary>
+	/// <summary>The function of <c>file-picker.js</c> that opens a file input's picker.</summary>
 	public const string ShowPickerIdentifier = "showPicker";
 
 	private readonly bool _refuses;

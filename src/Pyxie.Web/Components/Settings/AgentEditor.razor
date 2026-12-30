@@ -1,5 +1,5 @@
 @inherits Pyxie.Web.Components.Projects.ProjectEditorComponent
-<Modal Visible="@Visible" VisibleChanged="@OnModalVisibleChangedAsync" Centered>
+<Modal Visible="@Visible" VisibleChanged="@OnModalVisibleChangedAsync">
 	<ModalContent>
 		<ModalHeader>
 			<ModalTitle>@(_opening.Subject is null ? "Add agent" : "Edit agent")</ModalTitle>
@@ -49,17 +49,17 @@
 				}
 			</Field>
 			<Field>
-				<Check TValue="bool" @bind-Value="_model.CanWork">Can work</Check>
+				<Check @bind-Value="_model.CanWork">Can work</Check>
 			</Field>
 			<Field>
-				<Check TValue="bool" @bind-Value="_model.CanReview">Can review</Check>
+				<Check @bind-Value="_model.CanReview">Can review</Check>
 			</Field>
 			<Field>
-				<Check TValue="bool" @bind-Value="_model.CanMerge">Resolves merge conflicts</Check>
+				<Check @bind-Value="_model.CanMerge">Resolves merge conflicts</Check>
 			</Field>
 			@if (_serviceError is not null)
 			{
-				<Alert Color="Color.Danger" Visible="true">@_serviceError</Alert>
+				<Alert Color="Color.Danger">@_serviceError</Alert>
 			}
 		</ModalBody>
 		<EditorFooter Subject="@(_opening.Subject?.Name ?? string.Empty)" Visible="@Visible" Deletable="@(_opening.Subject is not null)" Busy="@_busy" SaveRequested="@SaveAsync" CancelRequested="@CancelAsync" DeleteRequested="@DeleteAsync" />

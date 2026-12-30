@@ -1,7 +1,5 @@
 using System.Reflection;
 
-using Blazorise;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 
@@ -10,7 +8,7 @@ using Pyxie.Web.Components.Settings;
 namespace Pyxie.Tests.Support;
 
 /// <summary>Resolves the components used in Razor markup and checks their attributes against the parameters they really declare.</summary>
-/// <remarks>Blazorise components accept arbitrary unmatched attributes, so a parameter that was renamed, moved, or removed between releases still compiles. It then does nothing at run time. This catalog turns that silent failure into a test failure.</remarks>
+/// <remarks>The controls accept arbitrary unmatched attributes, so a parameter that was renamed or removed still compiles. It then does nothing at run time. This catalog turns that silent failure into a test failure.</remarks>
 public static class RazorComponentCatalog
 {
 	private const string BindPrefix = "@bind-";
@@ -92,8 +90,6 @@ public static class RazorComponentCatalog
 		Assembly[] assemblies =
 		[
 			typeof(AgentEditor).Assembly,
-			typeof(Button).Assembly,
-			typeof(Blazorise.Markdown.Markdown).Assembly,
 			typeof(ComponentBase).Assembly,
 			typeof(NavLink).Assembly,
 		];

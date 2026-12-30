@@ -1,16 +1,8 @@
-@using Blazorise.Markdown
 @using Pyxie.Data.Instructions
 
 <div class="instruction-editor">
 	<pyx-instruction-input data-limit="@PyxieLimits.MaxInstructionTemplateLength">
-		<Markdown Value="@InstructionEditorText.ForBrowser(Template)" ValueChanged="@OnTemplateEditedAsync" aria-label="@RoleLabel" Status="@s_counts" MaxHeight="320px" LineWrapping AutoDownloadFontAwesome="false" SpellChecker="false" PreviewRender="@SafePreviewAsync">
-			<Toolbar>
-				<MarkdownToolbarButton Action="MarkdownAction.Bold" Icon="instruction-bold" Text="B" Title="Bold" />
-				<MarkdownToolbarButton Action="MarkdownAction.Italic" Icon="instruction-italic" Text="I" Title="Italic" />
-				<MarkdownToolbarButton Action="MarkdownAction.Heading" Icon="instruction-heading" Text="H" Title="Heading" />
-				<MarkdownToolbarButton Action="MarkdownAction.Code" Icon="instruction-code" Text="&lt;/&gt;" Title="Code block" />
-			</Toolbar>
-		</Markdown>
+		<Markdown Value="@InstructionEditorText.ForBrowser(Template)" ValueChanged="@OnTemplateEditedAsync" aria-label="@RoleLabel" Status="@s_counts" MaxHeight="320px" PreviewRender="@SafePreviewAsync" />
 		<div class="field-error" role="alert" data-length-error hidden>That edit exceeds the @PyxieLimits.MaxInstructionTemplateLength-character limit.</div>
 	</pyx-instruction-input>
 	<div class="instruction-options">

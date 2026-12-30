@@ -26,7 +26,7 @@
 			@foreach (TransferSection section in _pending)
 			{
 				int shownRevision = _imports.GetValueOrDefault(section);
-				<Alert @key="section" Color="Color.Warning" Visible="true">
+				<Alert @key="section" Color="Color.Warning">
 					@SettingsSections.Of(section).Title changed externally. Reloading discards edits in this section.
 					<span @onclick="@(press => ReloadDraft(press, shownProject, section, shownRevision))"><Button Color="Color.Default">Reload @SettingsSections.Of(section).Title</Button></span>
 				</Alert>

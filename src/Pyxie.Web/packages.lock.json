@@ -2,42 +2,6 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
-      "Blazorise": {
-        "type": "Direct",
-        "requested": "[2.2.2, )",
-        "resolved": "2.2.2",
-        "contentHash": "crqKboQKb1w5ZQLt+sCxi2g7BmLnEzDtur4Z5nXP3DbvZqS/yYgZFL+Fjny5tY5hFfMrImQyaybBdKvNA9gWgQ==",
-        "dependencies": {
-          "Blazorise.Licensing": "1.3.0"
-        }
-      },
-      "Blazorise.AntDesign": {
-        "type": "Direct",
-        "requested": "[2.2.2, )",
-        "resolved": "2.2.2",
-        "contentHash": "w7ChdZ1RR2KG1iqcC2HP9bX44fEsnLpZ3pEJ5OUlp3EnfqtUoMLlcPzWc0v5/Qi2938Cpg+3a0648LRwDnGY3w==",
-        "dependencies": {
-          "Blazorise": "2.2.2"
-        }
-      },
-      "Blazorise.Icons.AntDesign": {
-        "type": "Direct",
-        "requested": "[2.2.2, )",
-        "resolved": "2.2.2",
-        "contentHash": "rf/LcwbOgoCdngMvTqEIxlm8dIkKd6JAChZffXMmXKrlblLCmB38P1GXru1iwS3m+6TktUZX1jE1Z+wIOx/uNw==",
-        "dependencies": {
-          "Blazorise": "2.2.2"
-        }
-      },
-      "Blazorise.Markdown": {
-        "type": "Direct",
-        "requested": "[2.2.2, )",
-        "resolved": "2.2.2",
-        "contentHash": "a637EW2PEH35U5Ku2sHYBAHhADjgb1R+I7SePrVXVKKzf6NgDiMd8U3A2cx4b9gxKHMITjwwD4+n+MhUkcCeSw==",
-        "dependencies": {
-          "Blazorise": "2.2.2"
-        }
-      },
       "Microsoft.AspNetCore.App.Internal.Assets": {
         "type": "Direct",
         "requested": "[10.0.16, )",
@@ -61,11 +25,6 @@
         "dependencies": {
           "ModelContextProtocol": "[2.4.0]"
         }
-      },
-      "Blazorise.Licensing": {
-        "type": "Transitive",
-        "resolved": "1.3.0",
-        "contentHash": "NvQlbUgd6jY/ZfkJPlhHLaMVyvfp24OMehFV8Y6mrqLHqC0CfcoE+6+YP9FZMZKNAWmcNZ85WXmYFWVl0UXGfw=="
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",

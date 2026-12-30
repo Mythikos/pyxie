@@ -1,0 +1,2 @@
+@inherits ValueControlBase<bool>
+<span class="@Classes("ant-switch-wrapper", Disabled ? "ant-switch-wrapper-disabled" : null, Class)"><button id="@SwitchId" type="button" name="@Name" role="switch" aria-checked="@(Value ? "true" : "false")" class="@Classes("ant-switch", Value ? "ant-switch-checked" : null)" disabled="@Disabled" @onclick="@(() => ReportAsync(!Value))" @attributes="Attributes"><span class="ant-switch-handle"></span></button>@if (ChildContent is not null){<label for="@SwitchId" class="ant-switch-label">@ChildContent</label>}</span>

@@ -1,9 +1,9 @@
 <div class="commit">
 	<div class="commit-head">
-		<a class="commit-back" href="@BackHref"><Icon Name="@IconName.ArrowLeft" /> History</a>
+		<a class="commit-back" href="@BackHref"><Icon Name="IconName.ArrowLeft" /> History</a>
 		@if (_error is not null)
 		{
-			<Alert Color="Color.Danger" Visible="true">@_error</Alert>
+			<Alert Color="Color.Danger">@_error</Alert>
 		}
 		else if (_missing)
 		{
@@ -45,19 +45,19 @@
 	{
 		@if (loaded.Files.Count > 0)
 		{
-			<Table Narrow>
-				<TableHeader>
-					<TableRow>
-						<TableHeaderCell>Changed files</TableHeaderCell>
-						<TableHeaderCell Class="commit-count-cell"></TableHeaderCell>
-					</TableRow>
-				</TableHeader>
-				<TableBody>
+			<table class="pyx-table">
+				<thead>
+					<tr>
+						<th>Changed files</th>
+						<th class="commit-count-cell"></th>
+					</tr>
+				</thead>
+				<tbody>
 					@foreach (GitChangedFile file in loaded.Files)
 					{
-						<TableRow @key="file.Path">
-							<TableRowCell Class="commit-file-cell">@(file.OldPath is null ? file.Path : $"{file.OldPath} → {file.Path}")</TableRowCell>
-							<TableRowCell Class="commit-count-cell">
+						<tr @key="file.Path">
+							<td class="commit-file-cell">@(file.OldPath is null ? file.Path : $"{file.OldPath} → {file.Path}")</td>
+							<td class="commit-count-cell">
 								@if (file.Additions is int additions && file.Deletions is int deletions)
 								{
 									<span class="commit-added">+@additions</span>
@@ -67,11 +67,11 @@
 								{
 									<span class="commit-binary">binary</span>
 								}
-							</TableRowCell>
-						</TableRow>
+							</td>
+						</tr>
 					}
-				</TableBody>
-			</Table>
+				</tbody>
+			</table>
 		}
 		<DiffView Patch="@loaded.Patch" />
 	}

@@ -1,0 +1,2 @@
+@inherits ValueControlBase<string>
+<input @ref="ElementRef" id="@LabelledId" type="text" name="@Name" class="@Classes("ant-input", Class)" placeholder="@Placeholder" maxlength="@MaxLength" readonly="@ReadOnly" disabled="@Disabled" @bind:get="Value" @bind:set="@(text => ReportAsync(text ?? string.Empty))" @bind:event="oninput" @attributes="Attributes" />
