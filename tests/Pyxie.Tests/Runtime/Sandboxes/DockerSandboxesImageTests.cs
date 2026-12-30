@@ -214,7 +214,7 @@ public sealed class DockerSandboxesImageTests
 			agy --version
 			cd "$HOME/.gemini/antigravity-cli"
 			grep -q '"modelProvider":"gemini"' settings.json
-			test ! -e antigravity-oauth-token
+			test -z "$(ls | grep oauth-token)"
 			""";
 		ProcessResult keyRound = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", KeyCheck], sandbox.WorkPath), Token);
 		Assert.True(keyRound.Succeeded, $"A key round must select the Gemini provider and hold no account: {keyRound.Output}");
@@ -223,14 +223,20 @@ public sealed class DockerSandboxesImageTests
 		const string AccountCheck = """
 			set -eu
 			cd "$HOME/.gemini/antigravity-cli"
-			test "$(cat antigravity-oauth-token)" = "$1"
-			test "$(stat -c %a antigravity-oauth-token)" = 600
+			test "$(cat antigravity-oauth-token-unified)" = "$1"
+			test "$(stat -c %a antigravity-oauth-token-unified)" = 600
+			test -f antigravity-oauth-token-unified-session
+			test ! -s antigravity-oauth-token-unified-session
 			test ! -e settings.json
 			test -z "${GEMINI_API_KEY:-}${AGY_ADC_AUTH:-}"
 			""";
 		ProcessResult accountRound = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", AccountCheck, "sh", Login], sandbox.WorkPath), Token);
 		Assert.True(accountRound.Succeeded, $"An account round must hold only the account sign-in: {accountRound.Output}");
 		Assert.Equal(Login, await File.ReadAllTextAsync(accountPath, Token));
+
+		await key.PrepareAsync(sandbox, Token);
+		ProcessResult nextKeyRound = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", KeyCheck], sandbox.WorkPath), Token);
+		Assert.True(nextKeyRound.Succeeded, $"A key round after an account round must hold no account: {nextKeyRound.Output}");
 	}
 
 	private static string ReadLog(string path)

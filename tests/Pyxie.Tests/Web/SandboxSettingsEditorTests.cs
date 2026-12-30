@@ -199,7 +199,7 @@ public sealed class SandboxSettingsEditorTests
 				("Codex API key", "Not found", (string?)$"Save your OpenAI API key in {missing.CodexApiKey.Path}."),
 				("DeepSeek account", "Not found", (string?)$"Sign in with dsh web. Pyxie looks in {missing.DeepSeekAccount.Path}."),
 				("DeepSeek API key", "Not found", (string?)$"Save your DeepSeek API key in {missing.DeepSeekApiKey.Path}."),
-				("Antigravity account", "Not found", (string?)$"Run agy login --no-browser in Pyxie's base image and keep the antigravity-oauth-token file it writes (docs/sandboxing.md). Pyxie looks in {missing.AntigravityAccount.Path}."),
+				("Antigravity account", "Not found", (string?)$"Run agy login --no-browser in Pyxie's base image and keep the sign-in file it writes (docs/sandboxing.md). Pyxie looks in {missing.AntigravityAccount.Path}."),
 				("Antigravity API key", "Not found", (string?)$"Save your Gemini API key in {missing.AntigravityApiKey.Path}."),
 			],
 			SandboxEditorHost.ReadSignIns(html));

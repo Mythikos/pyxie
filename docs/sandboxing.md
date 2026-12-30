@@ -76,7 +76,7 @@ Antigravity uses a Gemini API key only when its settings select the Gemini provi
 The Antigravity CLI keeps its sign-in in the system keyring, and in a file only where there is no keyring, as in a container. Sign in once in Pyxie's base image, which gives Pyxie a sign-in of its own and leaves yours alone. Take the image's tag from `docker images pyxie-base`, open the link it prints, and paste the code back:
 
 ```
-docker run --rm -it --entrypoint sh -v "<Workspace:Root>/secrets:/secrets" pyxie-base:<tag> -c 'agy login --no-browser && cp "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" /secrets/'
+docker run --rm -it --entrypoint sh -v "<Workspace:Root>/secrets:/secrets" pyxie-base:<tag> -c 'agy login --no-browser && cp "$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified" /secrets/antigravity-oauth-token'
 ```
 
 On Linux, add `--user "$(id -u):$(id -g)" -e HOME=/tmp` after `-it`, so the file is yours. Google's [Antigravity terms](https://antigravity.google/terms/) allow running the unmodified CLI in headless mode from another harness, and do not allow using its sign-in in other software.
