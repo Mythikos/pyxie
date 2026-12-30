@@ -38,5 +38,5 @@
 /* Ant spaces footer buttons only when they are siblings; Import is wrapped for its press handling, so the wrapper takes the same space. */
 .import-action {
 	display: inline-flex;
-	margin-inline-start: var(--ant-margin-xs);
+	margin-inline-start: 8px;
 }

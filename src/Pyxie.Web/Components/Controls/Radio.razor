@@ -1,0 +1,3 @@
+@typeparam TValue
+@inherits ControlBase
+<label class="@Classes("ant-segmented-item", IsChosen ? "ant-segmented-item-selected" : null, Group.Disabled ? "ant-segmented-item-disabled" : null, Class)"><input type="radio" class="ant-segmented-item-input" name="@Group.Name" value="@Value" checked="@IsChosen" disabled="@Group.Disabled" @onchange="@(() => Group.ChooseAsync(Value))" @attributes="Attributes" /><span class="ant-segmented-item-label">@ChildContent</span></label>

@@ -5,7 +5,7 @@ Pyxie ("Pyx") is a locally run web app that manages a software-factory pipeline 
 ## Required guidance
 
 - Follow [coding standards](docs/coding-standards.md), including one type per file and folders that mirror namespaces.
-- Use Context7 for current library documentation (Blazorise v2, EF Core 10, xUnit v3) instead of relying on memory.
+- Use Context7 for current library documentation (Blazor, EF Core 10, xUnit v3) instead of relying on memory.
 
 ## Layout
 
@@ -14,7 +14,7 @@ Pyxie ("Pyx") is a locally run web app that manages a software-factory pipeline 
 | `src/Pyxie.Data/` | Entities, `ProjectDbContext` and `MachineDbContext` and their configuration, service interfaces and implementations, result and input types, and the settings file contract and its import (`Transfer/`). Depends on EF Core only |
 | `src/Pyxie.Data.Sqlite/` | SQLite provider registration, the open project's context factory, design-time factories, and EF migrations. Each provider gets its own assembly |
 | `src/Pyxie.Runtime/` | Everything that touches the machine: processes, git, the sandboxes rounds run in (`Sandboxes/`, with Pyxie's base image), card rounds in them (`Workspaces/`), the harness, gate, and merge runners, repository setup and browsing, and the hosted pipeline (`Orchestration/`) |
-| `src/Pyxie.Web/` | Blazor Server composition root (`Hosting/`) and Blazorise Ant Design UI (`Components/`) |
+| `src/Pyxie.Web/` | Blazor Server composition root (`Hosting/`) and UI (`Components/`), built from its own controls (`Components/Controls/`) |
 | `tests/Pyxie.Tests/` | xUnit v3 tests: services, persistence, runtime, and convention checks |
 | `tests/Pyxie.FakeHarness/` | A stand-in agent harness the runtime tests run instead of a real agent |
 | `start.sh`, `start.cmd`, `build/` | The one-command start: builds Pyxie in Docker for the machine and runs it there, so the machine needs only Git and Docker. Pyxie itself never runs in a container, because its sandboxes are kept away from the machine it runs on |
@@ -52,7 +52,6 @@ Pyxie ("Pyx") is a locally run web app that manages a software-factory pipeline 
 - One type per file; folders and namespaces mirror each other. Nested helper types are not allowed. The convention tests enforce this; do not exempt files to make them pass.
 - Expected failures return `ServiceResult` / `ServiceResult<T>`, not exceptions.
 - Do not initialize Git, commit, or push without explicit authorization. Do not add attribution or generated-by text anywhere.
-- Never hardcode the Blazorise product token; it comes from `Blazorise:ProductToken` configuration.
 - Before handoff run `dotnet build -warnaserror`, `dotnet test`, and `dotnet format --verify-no-changes`, and report exactly what passed, failed, or could not run. After a change to sandboxes, run `dotnet test` with `PYXIE_DOCKER_TESTS=1` too, so the real Docker tests run.
 - v1.0.0 is published, so people have projects made by it. A model change adds a migration (`dotnet ef migrations add <Name> --context ProjectDbContext --project src/Pyxie.Data.Sqlite --startup-project src/Pyxie.Data.Sqlite --output-dir Migrations/Project`, and the same for `MachineDbContext` and `Migrations/Machine`); a migration that was released is never regenerated, renamed, or removed, and generated migrations are never hand-edited. `SqliteProjectDatabase` copies a project's database to `backups` in its folder before it updates it. `ReleasedProjectUpgradeTests` opens a database the published v1.0.0 made (`tests/Pyxie.Tests/Persistence/Fixtures`), which is never regenerated; add one for each release that changes the schema.
 - The settings file is a contract ([settings file](docs/settings-file.md)): a field added to an agent, gate, category, sandbox setting, or project instruction is decided for the file in the same change (`SettingsFileCoverageTests`), and a change to the file's shape or vocabulary is a new file version read beside the old ones; the version 1 fixture is never edited.

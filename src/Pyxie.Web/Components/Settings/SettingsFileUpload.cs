@@ -1,4 +1,4 @@
-using Blazorise;
+using Microsoft.AspNetCore.Components.Forms;
 
 using Pyxie.Data.Services.Results;
 using Pyxie.Data.Transfer;
@@ -13,7 +13,7 @@ public static class SettingsFileUpload
 	/// <param name="file">The file as the browser reports it.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
 	/// <returns>The settings, or why the file was refused.</returns>
-	public static async Task<ServiceResult<ProjectSettings>> ReadAsync(IFileEntry file, CancellationToken cancellationToken)
+	public static async Task<ServiceResult<ProjectSettings>> ReadAsync(IBrowserFile file, CancellationToken cancellationToken)
 	{
 		if (file.Size > SettingsFileFormat.MaxBytes)
 		{

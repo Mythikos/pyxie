@@ -1,6 +1,3 @@
-using Blazorise;
-using Blazorise.Markdown;
-
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Entities;
@@ -10,6 +7,7 @@ using Pyxie.Data.Projects;
 using Pyxie.Data.Services;
 using Pyxie.Tests.Support;
 using Pyxie.Tests.Web.Rendering;
+using Pyxie.Web.Components.Controls;
 using Pyxie.Web.Components.Pages;
 
 using Xunit;

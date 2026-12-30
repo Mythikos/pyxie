@@ -1,5 +1,3 @@
-using Blazorise;
-
 using Microsoft.AspNetCore.Components;
 
 using Pyxie.Data.Entities;
@@ -10,6 +8,7 @@ using Pyxie.Data.Services.ReadModels;
 using Pyxie.Data.Services.Results;
 using Pyxie.Data.Services.Rules;
 using Pyxie.Web.Components.Board.Models;
+using Pyxie.Web.Components.Controls;
 
 namespace Pyxie.Web.Components.Board;
 
@@ -21,7 +20,8 @@ public partial class CardEditor : IDisposable
 	private readonly CancellationTokenSource _disposeCts = new();
 
 	// Every footer button has the same width, so the Back button of a confirmation sits exactly where the button that opened it was, and the confirming button where Back was. A second click at the pointer's position then cancels the confirmation instead of confirming it.
-	private readonly IFluentSizingStyle _actionWidth = Width.Px().Min(104);
+	private const int ActionWidth = 104;
+
 	private WorkCard? _card;
 	private IReadOnlyList<CardRound> _rounds = [];
 	private CardHistorySummary _summary = CardHistorySummary.Empty;
@@ -126,12 +126,12 @@ public partial class CardEditor : IDisposable
 		if (_focusConfirmBack && _confirmBack is not null)
 		{
 			_focusConfirmBack = false;
-			await _confirmBack.Focus(scrollToElement: false);
+			await _confirmBack.ElementRef.FocusAsync(preventScroll: true);
 		}
 		else if (_focusConfirmOpener && _confirmOpener is not null)
 		{
 			_focusConfirmOpener = false;
-			await _confirmOpener.Focus(scrollToElement: false);
+			await _confirmOpener.ElementRef.FocusAsync(preventScroll: true);
 		}
 	}
 
@@ -239,7 +239,7 @@ public partial class CardEditor : IDisposable
 		return Task.CompletedTask;
 	}
 
-	// The modal reports a close the person made, with Escape or the backdrop. It also repeats the dialog's own opening once its animation has ended, 150 ms later, when the dialog may already have done its work and closed: taken as an opening, that would make a closed dialog accept a second save. Only the dialog opens itself. A close the dialog made itself is repeated late as well, and closes the dialog again if it was opened again within those 150 ms.
+	// The modal reports a close the person made, with Escape or the backdrop. Only the dialog opens itself.
 	private void OnModalVisibleChanged(bool visible)
 	{
 		if (!visible)
@@ -250,7 +250,7 @@ public partial class CardEditor : IDisposable
 
 	private Task OnModalClosing(ModalClosingEventArgs args)
 	{
-		args.Cancel = _busy || (args.CloseReason == CloseReason.EscapeClosing && _media?.DismissPreview() == true);
+		args.Cancel = _busy || (args.ByEscape && _media?.DismissPreview() == true);
 		return Task.CompletedTask;
 	}
 

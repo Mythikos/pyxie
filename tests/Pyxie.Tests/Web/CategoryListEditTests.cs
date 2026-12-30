@@ -328,6 +328,7 @@ public sealed class CategoryListEditTests
 		await using GateInteractiveHost host = new(services);
 		await host.StartAsync<CategoryList>();
 		await host.ClickAsync(await host.FindButtonAsync("Edit Bug"));
+		string? field = (await NameFieldAsync(host, "Bug")).ReferenceId;
 		await host.TypeAsync(await NameFieldAsync(host, "Bug"), "Defect");
 		await host.SetCheckedAsync(await host.FindRadioAsync("Green for Bug"), true);
 
@@ -337,8 +338,7 @@ public sealed class CategoryListEditTests
 		Assert.Equal("Bug", chip.Text);
 		Category stored = (await ReadAsync(database)).Single(category => category.Id == PyxieSeedData.BugCategoryId);
 		Assert.Equal(("Bug", CategoryColors.Pink), (stored.Name, stored.Color));
-		(string Identifier, object?[] Arguments) focus = Assert.Single(browser.Calls, call => call.Identifier == GateStubJsRuntime.FocusIdentifier);
-		Assert.Equal(chip.ReferenceId, Assert.IsType<ElementReference>(focus.Arguments[0]).Id);
+		Assert.Equal([field, chip.ReferenceId], browser.Calls.Where(call => call.Identifier == GateStubJsRuntime.FocusIdentifier).Select(call => Assert.IsType<ElementReference>(call.Arguments[0]).Id));
 	}
 
 	[Fact]
@@ -350,13 +350,13 @@ public sealed class CategoryListEditTests
 		await using GateInteractiveHost host = new(services);
 		await host.StartAsync<CategoryList>();
 		await host.ClickAsync(await host.FindButtonAsync("Edit Bug"));
+		string? field = (await NameFieldAsync(host, "Bug")).ReferenceId;
 		await host.TypeAsync(await NameFieldAsync(host, "Bug"), "Defect");
 
 		await host.SubmitAsync(await EditorAsync(host));
 
 		GateRenderedElement chip = await host.FindButtonAsync("Edit Defect");
-		(string Identifier, object?[] Arguments) focus = Assert.Single(browser.Calls, call => call.Identifier == GateStubJsRuntime.FocusIdentifier);
-		Assert.Equal(chip.ReferenceId, Assert.IsType<ElementReference>(focus.Arguments[0]).Id);
+		Assert.Equal([field, chip.ReferenceId], browser.Calls.Where(call => call.Identifier == GateStubJsRuntime.FocusIdentifier).Select(call => Assert.IsType<ElementReference>(call.Arguments[0]).Id));
 	}
 
 	[Fact]

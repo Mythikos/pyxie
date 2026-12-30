@@ -1,0 +1,2 @@
+@inherits ControlBase
+<span class="@Classes("anticon", NameClass, Class)" @attributes="Attributes"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="currentColor" fill-rule="evenodd" focusable="false" aria-hidden="true" width="1em" height="1em">@foreach (string path in IconPaths.Of(Name)) {<path d="@path"></path>}</svg></span>

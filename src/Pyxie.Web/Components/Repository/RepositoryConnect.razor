@@ -1,5 +1,5 @@
 <form class="connect" @onsubmit="@Submit">
-	<RadioGroup TValue="RepositorySource" Name="import-source" Buttons Color="Color.Default" Value="@_mode" ValueChanged="@OnModeChanged" Disabled="@Running" aria-label="Import from">
+	<RadioGroup TValue="RepositorySource" Name="import-source" Value="@_mode" ValueChanged="@OnModeChanged" Disabled="@Running" aria-label="Import from">
 		<Radio Value="RepositorySource.Folder">Folder</Radio>
 		<Radio Value="RepositorySource.Url">URL</Radio>
 	</RadioGroup>

@@ -175,7 +175,7 @@ public partial class AgentEditor : IDisposable
 		await FinishAsync();
 	}
 
-	// The modal reports a close the person made, with Escape or the backdrop. It also repeats the showing and hiding the parent asked for once its animation has ended, 150 ms later, when that may be out of date: an editor that saved within that time would be shown again, ready to save again. Only a close is passed on, and only while the editor is open, so the parent alone shows the editor; a close repeated late still closes an editor shown again within those 150 ms.
+	// The modal reports a close the person made, with Escape or the backdrop. Only a close is passed on, and only while the editor is open, so the parent alone shows the editor.
 	private async Task OnModalVisibleChangedAsync(bool visible)
 	{
 		if (!visible && _opening.IsOpen)

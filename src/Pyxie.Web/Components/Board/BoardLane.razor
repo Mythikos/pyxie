@@ -8,7 +8,7 @@
 		<span class="lane-count">@Cards.Count</span>
 		@if (CardLifecycleRules.CanAdd(Lane))
 		{
-			<Button Color="Color.Default" Size="Size.Small" Class="lane-add" Clicked="@AddClicked"><Icon Name="@("plus")" />Add</Button>
+			<Button Color="Color.Default" Size="Size.Small" Class="lane-add" Clicked="@AddClicked"><Icon Name="IconName.Plus" />Add</Button>
 		}
 	</header>
 	@foreach (BoardCard card in Cards)

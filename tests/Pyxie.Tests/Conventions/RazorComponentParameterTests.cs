@@ -27,8 +27,8 @@ public sealed class RazorComponentParameterTests
 	}
 
 	[Theory]
-	[InlineData("<Check TValue=\"bool\" @bind-Checked=\"value\">Label</Check>", "Checked")]
-	[InlineData("<Check TValue=\"bool\" Checked=\"@value\" CheckedChanged=\"@Changed\" />", "Checked")]
+	[InlineData("<Check @bind-Checked=\"value\">Label</Check>", "Checked")]
+	[InlineData("<Check Checked=\"@value\" CheckedChanged=\"@Changed\" />", "Checked")]
 	[InlineData("<ModalContent Centered>", "Centered")]
 	[InlineData("<Button Colour=\"Color.Primary\" />", "Colour")]
 	public void FindParameterProblems_FlagsParametersTheComponentDoesNotDeclare(string markup, string parameter)
@@ -39,10 +39,10 @@ public sealed class RazorComponentParameterTests
 	}
 
 	[Theory]
-	[InlineData("<Check TValue=\"bool\" @bind-Value=\"value\">Label</Check>")]
-	[InlineData("<Modal @bind-Visible=\"visible\" Centered><ModalContent><ModalBody /></ModalContent></Modal>")]
+	[InlineData("<Check @bind-Value=\"value\">Label</Check>")]
+	[InlineData("<Modal @bind-Visible=\"visible\" Scrollable><ModalContent><ModalBody /></ModalContent></Modal>")]
 	[InlineData("<Select TValue=\"int?\" Value=\"@id\" ValueChanged=\"@Changed\" class=\"wide\" data-id=\"1\" />")]
-	[InlineData("<Alert Color=\"Color.Danger\" Dismisable Visible=\"@(error is not null)\" VisibleChanged=\"@Changed\" />")]
+	[InlineData("<Modal Size=\"ModalSize.Large\" Visible=\"@(error is not null)\" VisibleChanged=\"@Changed\" />")]
 	public void FindParameterProblems_AcceptsDeclaredParameters(string markup)
 	{
 		IReadOnlyList<string> problems = RazorMarkupScanner.FindComponents(markup).SelectMany(RazorComponentCatalog.FindParameterProblems).ToList();

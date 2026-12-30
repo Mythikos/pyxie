@@ -1,5 +1,5 @@
 @inherits Pyxie.Web.Components.Projects.ProjectEditorComponent
-<Modal Visible="@Visible" VisibleChanged="@OnModalVisibleChangedAsync" Centered>
+<Modal Visible="@Visible" VisibleChanged="@OnModalVisibleChangedAsync">
 	<ModalContent>
 		<ModalHeader>
 			<ModalTitle>@(_opening.Subject is null ? "Add gate" : "Edit gate")</ModalTitle>
@@ -31,18 +31,18 @@
 			</Field>
 			<Field>
 				<FieldLabel>Timeout (minutes)</FieldLabel>
-				<NumericPicker TValue="int" @bind-Value="_model.TimeoutMinutes" Min="1" Max="@PyxieLimits.MaxGateTimeoutMinutes" />
+				<NumericPicker @bind-Value="_model.TimeoutMinutes" Min="1" Max="@PyxieLimits.MaxGateTimeoutMinutes" />
 				@if (TimeoutError is not null)
 				{
 					<div class="field-error">@TimeoutError</div>
 				}
 			</Field>
 			<Field>
-				<Switch TValue="bool" @bind-Value="_model.IsEnabled" aria-label="Enabled">Enabled</Switch>
+				<Switch @bind-Value="_model.IsEnabled" aria-label="Enabled">Enabled</Switch>
 			</Field>
 			@if (_serviceError is not null)
 			{
-				<Alert Color="Color.Danger" Visible="true">@_serviceError</Alert>
+				<Alert Color="Color.Danger">@_serviceError</Alert>
 			}
 		</ModalBody>
 		<EditorFooter Subject="@(_opening.Subject?.Name ?? string.Empty)" Visible="@Visible" Deletable="@(_opening.Subject is not null)" Busy="@_busy" SaveRequested="@SaveAsync" CancelRequested="@CancelAsync" DeleteRequested="@DeleteAsync" />

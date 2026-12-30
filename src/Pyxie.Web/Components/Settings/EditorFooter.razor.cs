@@ -1,7 +1,7 @@
-using Blazorise;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+
+using Pyxie.Web.Components.Controls;
 
 namespace Pyxie.Web.Components.Settings;
 

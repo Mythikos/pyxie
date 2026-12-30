@@ -4,8 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
-    <!-- A Linux machine without ICU runs Pyxie in invariant mode, where Blazorise still has to create the cultures of its texts. -->
-    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,10 +12,6 @@
 
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
-    <PackageReference Include="Blazorise" />
-    <PackageReference Include="Blazorise.AntDesign" />
-    <PackageReference Include="Blazorise.Icons.AntDesign" />
-    <PackageReference Include="Blazorise.Markdown" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
 

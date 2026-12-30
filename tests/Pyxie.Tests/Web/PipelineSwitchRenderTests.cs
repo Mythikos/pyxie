@@ -256,7 +256,7 @@ public sealed class PipelineSwitchRenderTests
 		Assert.False(header.Controller.IsRunning, "Stop should stop the pipeline.");
 	}
 
-	// The identifier Blazorise gives a button when it creates it: the same value means the same button, and so the same element in the browser, which keeps the keyboard focus.
+	// The identifier a button has from its creation: the same value means the same button, and so the same element in the browser, which keeps the keyboard focus.
 	private static string ButtonId(string html)
 	{
 		Match button = Regex.Match(html, @"<button\b[^>]*\bid=""([^""]+)""");

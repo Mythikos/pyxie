@@ -5,19 +5,19 @@
 	}
 	else
 	{
-		<Table Hoverable Narrow>
-			<TableHeader>
-				<TableRow>
-					<TableHeaderCell>Branch</TableHeaderCell>
-					<TableHeaderCell>Last commit</TableHeaderCell>
-					<TableHeaderCell Class="branch-date-cell">Date</TableHeaderCell>
-				</TableRow>
-			</TableHeader>
-			<TableBody>
+		<table class="pyx-table pyx-table-hover">
+			<thead>
+				<tr>
+					<th>Branch</th>
+					<th>Last commit</th>
+					<th class="branch-date-cell">Date</th>
+				</tr>
+			</thead>
+			<tbody>
 				@foreach (GitBranch branch in Overview.Branches)
 				{
-					<TableRow @key="branch.Name">
-						<TableRowCell>
+					<tr @key="branch.Name">
+						<td>
 							<a class="branch-name" href="@Href(branch)">@branch.Name</a>
 							@if (branch.Name == Overview.Repository.TargetBranch)
 							{
@@ -31,12 +31,12 @@
 									<span class="branch-card">@cardName</span>
 								}
 							}
-						</TableRowCell>
-						<TableRowCell Class="branch-subject-cell">@branch.Subject</TableRowCell>
-						<TableRowCell Class="branch-date-cell">@RepositoryDates.Format(branch.CommittedUtc)</TableRowCell>
-					</TableRow>
+						</td>
+						<td class="branch-subject-cell">@branch.Subject</td>
+						<td class="branch-date-cell">@RepositoryDates.Format(branch.CommittedUtc)</td>
+					</tr>
 				}
-			</TableBody>
-		</Table>
+			</tbody>
+		</table>
 	}
 </div>

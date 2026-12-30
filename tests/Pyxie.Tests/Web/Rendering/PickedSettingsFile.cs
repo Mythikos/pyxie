@@ -1,12 +1,12 @@
-using Blazorise;
+using Microsoft.AspNetCore.Components.Forms;
 
 using Pyxie.Data.Transfer;
 using Pyxie.Data.Transfer.Files;
 
 namespace Pyxie.Tests.Web.Rendering;
 
-/// <summary>A file a person picked in the browser's file picker, as Blazorise reports it to the server: the size the browser reported and a stream of its content. It records each time it is opened and the most it was opened to read, so a test can tell a file that was refused unread from one that was read.</summary>
-internal sealed class PickedSettingsFile : IFileEntry
+/// <summary>A file a person picked in the browser's file picker, as Blazor reports it to the server: the size the browser reported and a stream of its content. It records each time it is opened and the most it was opened to read, so a test can tell a file that was refused unread from one that was read.</summary>
+internal sealed class PickedSettingsFile : IBrowserFile
 {
 	private readonly Func<Stream> _open;
 	private int _opens;
@@ -35,34 +35,16 @@ internal sealed class PickedSettingsFile : IFileEntry
 	public long MaxAllowedSize => Interlocked.Read(ref _maxAllowedSize);
 
 	/// <inheritdoc/>
-	public int Id => 1;
-
-	/// <inheritdoc/>
-	public DateTime LastModified { get; } = new(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+	public DateTimeOffset LastModified { get; } = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
 	/// <inheritdoc/>
 	public string Name => $"stand-in{SettingsFileFormat.FileNameSuffix}";
 
 	/// <inheritdoc/>
-	public string RelativePath => string.Empty;
-
-	/// <inheritdoc/>
 	public long Size { get; }
 
 	/// <inheritdoc/>
-	public string Type => SettingsFileFormat.MediaType;
-
-	/// <inheritdoc/>
-	public string UploadUrl { get; set; } = string.Empty;
-
-	/// <inheritdoc/>
-	public string ErrorMessage { get; set; } = string.Empty;
-
-	/// <inheritdoc/>
-	public FileEntryStatus Status { get; set; } = FileEntryStatus.Ready;
-
-	/// <inheritdoc/>
-	public TaskCompletionSource FileUploadEndedCallback { get; set; } = new();
+	public string ContentType => SettingsFileFormat.MediaType;
 
 	/// <summary>Creates the file Export would have downloaded for settings.</summary>
 	/// <param name="settings">The settings the file holds.</param>
@@ -73,23 +55,11 @@ internal sealed class PickedSettingsFile : IFileEntry
 	}
 
 	/// <inheritdoc/>
-	public Stream OpenReadStream(long maxAllowedSize, CancellationToken cancellationToken)
+	public Stream OpenReadStream(long maxAllowedSize = 500 * 1024, CancellationToken cancellationToken = default)
 	{
 		Interlocked.Increment(ref _opens);
 		Interlocked.Exchange(ref _maxAllowedSize, maxAllowedSize);
 
 		return _open();
-	}
-
-	/// <inheritdoc/>
-	public Task WriteToStreamAsync(Stream stream, CancellationToken cancellationToken)
-	{
-		throw new NotSupportedException("A picked settings file is read through OpenReadStream, which holds the read to the size limit.");
-	}
-
-	/// <inheritdoc/>
-	public Task Cancel()
-	{
-		return Task.CompletedTask;
 	}
 }

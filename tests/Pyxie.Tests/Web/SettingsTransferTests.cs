@@ -1,8 +1,7 @@
 using System.Text;
 
-using Blazorise;
-
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Transfer;
@@ -64,7 +63,7 @@ public sealed class SettingsTransferTests
 
 		await host.ClickAsync(await host.FindButtonAsync("Import"));
 
-		Assert.False(await host.IsModalOpenAsync(), "Blazorise swallows a refused picker, so the page stays as it was.");
+		Assert.False(await host.IsModalOpenAsync(), "A refused picker leaves the page as it was.");
 		Assert.Empty(await host.AlertsAsync());
 		await host.ClickAsync(await host.FindButtonAsync("Import"));
 		Assert.Equal(2, browser.PickerRequests);
@@ -155,7 +154,7 @@ public sealed class SettingsTransferTests
 		await using GateInteractiveHost host = new(services);
 		await StartAsync(host);
 
-		// Resetting the input after each read raises a change with no files.
+		// A browser reports a change with no files when the person cancels the picker after an earlier pick.
 		await PickAsync(host);
 
 		Assert.False(await host.IsModalOpenAsync(), "A change with no files should open nothing.");
@@ -256,8 +255,8 @@ public sealed class SettingsTransferTests
 	}
 
 	// The browser reports a pick to the file input's script, which tells the input, which raises Changed with the files.
-	private static Task PickAsync(GateInteractiveHost host, params IFileEntry[] files)
+	private static Task PickAsync(GateInteractiveHost host, params IBrowserFile[] files)
 	{
-		return host.RaiseComponentEventAsync<FileInput, FileChangedEventArgs>(input => input.Changed, new FileChangedEventArgs(files));
+		return host.RaiseComponentEventAsync<InputFile, InputFileChangeEventArgs>(input => input.OnChange, new InputFileChangeEventArgs(files));
 	}
 }

@@ -1,4 +1,4 @@
-// Blazorise sends the entire CodeMirror value on each edit. Reject oversized pastes in the editor
+// The Markdown editor sends its entire text on each edit. Reject oversized pastes in the editor
 // before they reach SignalR, keeping the previous draft and the circuit available.
 customElements.define("pyx-instruction-input", class extends HTMLElement {
 	connectedCallback() {

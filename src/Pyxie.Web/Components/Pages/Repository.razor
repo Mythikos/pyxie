@@ -24,7 +24,7 @@
 				<RepositoryHeader ProjectName="@project.Name" Repository="@repository" />
 				@if (_state.Error is not null)
 				{
-					<Alert Color="Color.Danger" Visible="true">@_state.Error</Alert>
+					<Alert Color="Color.Danger">@_state.Error</Alert>
 				}
 				else if (_state.Overview is RepositoryOverview overview)
 				{
@@ -50,7 +50,7 @@
 								@if (_branchMissing)
 								{
 									<div class="repository-notice">
-										<Alert Color="Color.Warning" Visible="true">The branch @_requested.Branch does not exist.</Alert>
+										<Alert Color="Color.Warning">The branch @_requested.Branch does not exist.</Alert>
 									</div>
 								}
 								@if (_location.Tab == RepositoryTab.History && _location.Commit.Length > 0)

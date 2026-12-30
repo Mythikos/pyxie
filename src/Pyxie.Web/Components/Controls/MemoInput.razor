@@ -1,0 +1,2 @@
+@inherits ValueControlBase<string>
+<textarea id="@LabelledId" name="@Name" class="@Classes("ant-input", Class)" rows="@Rows" readonly="@ReadOnly" disabled="@Disabled" @bind:get="Value" @bind:set="@(text => ReportAsync(text ?? string.Empty))" @bind:event="oninput" @attributes="Attributes"></textarea>

@@ -1,6 +1,6 @@
 namespace Pyxie.Web.Components.Settings.Models;
 
-/// <summary>An opening of an editor dialog that its parent shows through a <c>Visible</c> parameter: the item it was opened for, and whether it can still act. The dialog acts once per opening, and on what it was opened for. A closed Blazorise modal keeps its buttons, so a second click on Save that the person made while the first save ran still reaches the dialog after it has closed, and an Edit click on another row that arrives while it is open changes the parameter it was opened from: neither may make the dialog write again or write another item.</summary>
+/// <summary>An opening of an editor dialog that its parent shows through a <c>Visible</c> parameter: the item it was opened for, and whether it can still act. The dialog acts once per opening, and on what it was opened for. A closed modal keeps its buttons, so a second click on Save that the person made while the first save ran still reaches the dialog after it has closed, and an Edit click on another row that arrives while it is open changes the parameter it was opened from: neither may make the dialog write again or write another item.</summary>
 /// <typeparam name="TSubject">The kind of item the dialog edits.</typeparam>
 public sealed class EditorOpening<TSubject>
 	where TSubject : class

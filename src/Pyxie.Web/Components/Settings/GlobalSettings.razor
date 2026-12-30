@@ -1,8 +1,8 @@
 <SettingsPanel Section="SettingsSections.Global">
-	<Check @key="_switchRevision" TValue="bool" Value="@Access.Enabled" ValueChanged="@SetEnabled" ElementId="mcp-enabled">Enable MCP access</Check>
+	<Check @key="_switchRevision" Value="@Access.Enabled" ValueChanged="@SetEnabled" ElementId="mcp-enabled">Enable MCP access</Check>
 	@if (_error is not null)
 	{
-		<Alert Color="Color.Danger" Visible="true">@_error</Alert>
+		<Alert Color="Color.Danger">@_error</Alert>
 	}
 	@if (Access.Enabled)
 	{

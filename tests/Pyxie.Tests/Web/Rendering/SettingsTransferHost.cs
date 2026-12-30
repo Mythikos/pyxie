@@ -1,7 +1,3 @@
-using Blazorise;
-using Blazorise.AntDesign;
-using Blazorise.Icons.AntDesign;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -41,7 +37,6 @@ internal static class SettingsTransferHost
 		services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
 		services.AddSingleton(jsRuntime ?? new GateStubJsRuntime());
 		services.AddSingleton<NavigationManager>(new TestNavigationManager());
-		services.AddBlazorise().AddAntDesignProviders().AddAntDesignIcons();
 		OpenProject openProject = StandInProject.Open();
 		services.AddSingleton(openProject);
 		services.AddSingleton<PipelineController>();

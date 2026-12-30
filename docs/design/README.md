@@ -1,15 +1,15 @@
 # Pyxie visual design
 
-This folder is the design for Pyxie's three screens (Board, Repository, Settings) and its mark. Implement it in `Pyxie.Web` with Blazorise v2 Ant Design components, following [AGENTS.md](../../AGENTS.md) and the [coding standards](../coding-standards.md). Those documents win over anything here.
+This folder is the design for Pyxie's three screens (Board, Repository, Settings) and its mark. Implement it in `Pyxie.Web` with the controls in `Components/Controls`, following [AGENTS.md](../../AGENTS.md) and the [coding standards](../coding-standards.md). Those documents win over anything here.
 
-- `screens/board.html`, `screens/repository.html`, `screens/settings.html`, `screens/mark.html`: static reference pages. Open them in a browser to see the target. They are a visual spec, not code to paste: every value they use is listed below, and the markup is hand-built HTML, not Blazorise.
+- `screens/board.html`, `screens/repository.html`, `screens/settings.html`, `screens/mark.html`: static reference pages. Open them in a browser to see the target. They are a visual spec, not code to paste: every value they use is listed below, and the markup is not the controls' own.
 - `assets/pyxie-mark.svg` (eyes open), `assets/pyxie-mark-asleep.svg` (eyes closed), `assets/pyxie-mark-small.svg` (16 px and favicon; no inner ears, wider blaze and solid eyes so it reads at that size).
 
 The app is named for Pyxie, a gray-and-white cat. The palette and mark come from her: gray coat, a white blaze up her face, green eyes, pink nose. Keep the mark exactly as drawn; do not redraw it, add expressions, or use it as decoration beyond the places listed under **The mark**.
 
 ## Tokens
 
-Put these in one place as CSS custom properties (for example a `:root` block in the app's stylesheet) and map the Blazorise theme onto them. Look up the Blazorise v2 theming API with Context7 rather than from memory.
+Put these in one place as CSS custom properties (for example a `:root` block in the app's stylesheet). The controls read them too (`wwwroot/controls.css`).
 
 ### Colors
 
@@ -42,6 +42,7 @@ Put these in one place as CSS custom properties (for example a `:root` block in 
 | `--pyx-error-border` | `#E8AFAC` | Error card border |
 | `--pyx-amber` | `#D19A2E` | Gates lane dot, running gate outline |
 | `--pyx-amber-text` | `#B7791F` | Running gate spinner arc |
+| `--pyx-amber-tint`, `--pyx-amber-border` | `#FBF4E6`, `#EBD3A2` | Warning background and border |
 | `--pyx-switch-off` | `#CFCFCA` | Switch off, skipped round |
 
 Lane dots: Queue `#8A8C94`, In Progress `#6FA34A`, Gates `#D19A2E`, Review `#D17F8F`, Complete `#3D7336`.
@@ -55,7 +56,7 @@ Lane dots: Queue `#8A8C94`, In Progress `#6FA34A`, Gates `#D19A2E`, Review `#D17
 ### Shape and spacing
 
 - Radius: chips and pills 999 px; buttons and inputs 7–8 px; cards 10 px; lanes and panels 12–14 px.
-- Card: 1 px `--pyx-border`, padding 12, inner gap 8–9. Running cards add `box-shadow: 0 1px 2px rgba(20,20,25,0.05)`. No other shadows.
+- Card: 1 px `--pyx-border`, padding 12, inner gap 8–9. Running cards add `box-shadow: 0 1px 2px rgba(20,20,25,0.05)`. No other shadows, except `--pyx-shadow-segment` (`0 1px 2px rgba(20,20,25,0.08)`) under the chosen half of a segmented control, and those of dialogs and dropdown lists.
 - Page padding 20–24; gaps between lanes 14, between panels 16–20.
 - Heights: header controls 36, lane and card buttons 28–30, table row inputs 18×18.
 
@@ -122,6 +123,6 @@ One header bar in `--pyx-coat`, wrapping on narrow screens: mark and wordmark, n
 ## Done means
 
 - `dotnet build -warnaserror`, `dotnet test` and `dotnet format --verify-no-changes` pass. Report exactly what passed, failed, or could not run.
-- No Blazorise parameter is named that v2 does not declare (`RazorComponentParameterTests`).
+- No parameter is named that its component does not declare (`RazorComponentParameterTests`).
 - The running app was checked against the reference pages at desktop width and at about 400 px wide, and the report says what was and was not verified visually.
 - Text contrast is at least 4.5:1. Icon-only buttons have `aria-label`s. Controls are real buttons, inputs and links.

@@ -19,12 +19,12 @@
 	{
 		@if (History.StopReason is not null)
 		{
-			<div class="card-reason"><Icon Name="@("exclamation-circle")" /><span class="card-reason-text" title="@History.StopReason">@History.StopReason</span></div>
+			<div class="card-reason"><Icon Name="IconName.ExclamationCircle" /><span class="card-reason-text" title="@History.StopReason">@History.StopReason</span></div>
 		}
 		<div class="card-actions" @onclick:stopPropagation="true">
 			@if (CanRetry)
 			{
-				<Button Color="Color.Primary" Size="Size.Small" Class="card-retry" Clicked="@RetryAsync"><Icon Name="@("reload")" />Retry</Button>
+				<Button Color="Color.Primary" Size="Size.Small" Class="card-retry" Clicked="@RetryAsync"><Icon Name="IconName.Reload" />Retry</Button>
 			}
 			<Button Color="Color.Default" Size="Size.Small" Class="card-edit" Clicked="@OpenAsync">Edit</Button>
 		</div>
@@ -57,7 +57,7 @@
 	else if (IsComplete)
 	{
 		<div class="card-footer-complete">
-			<span class="card-merged"><Icon Name="@("check")" />Merged</span>
+			<span class="card-merged"><Icon Name="IconName.Check" />Merged</span>
 			@if (CanClose)
 			{
 				<span class="card-action" @onclick:stopPropagation="true">

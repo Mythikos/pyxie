@@ -1,5 +1,3 @@
-using Blazorise;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
@@ -10,6 +8,7 @@ using Pyxie.Runtime.Git;
 using Pyxie.Runtime.Orchestration;
 using Pyxie.Runtime.Projects;
 using Pyxie.Runtime.Repositories;
+using Pyxie.Web.Components.Controls;
 
 namespace Pyxie.Web.Components.Projects;
 
@@ -183,7 +182,7 @@ public partial class ProjectList : ComponentBase, IDisposable
 		StateHasChanged();
 	}
 
-	// The button of a project that is open closes it, and the button of one that is not opens it, as the button showed when the person pressed it. The wrapper handles the press, not the Blazorise button: that runs the Clicked it has when the press arrives, which is drawn for the project's state now, while the wrapper's handler is drawn anew with each render, so a press the browser sent before it showed a change reaches the handler drawn with what it showed. That press, a press the browser counts as part of a double click, and a press while the button is disabled, which reaches the wrapper, do nothing.
+	// The button of a project that is open closes it, and the button of one that is not opens it, as the button showed when the person pressed it. The wrapper handles the press, not the button: that runs the Clicked it has when the press arrives, which is drawn for the project's state now, while the wrapper's handler is drawn anew with each render, so a press the browser sent before it showed a change reaches the handler drawn with what it showed. That press, a press the browser counts as part of a double click, and a press while the button is disabled, which reaches the wrapper, do nothing.
 	private Task PressAsync(MouseEventArgs press, ProjectEntry entry, bool shownOpen)
 	{
 		bool showsNow = Projects.FirstOrDefault(listed => listed.Project.Id == entry.Project.Id)?.Project.IsOpen == shownOpen;

@@ -3,7 +3,7 @@
 @using Pyxie.Data.Limits
 @using Pyxie.Web.Components.Board.Models
 
-<Modal Visible="@_visible" VisibleChanged="@OnModalVisibleChanged" Closing="OnModalClosing" Centered Scrollable Size="@(_rounds.Count > 0 || _media?.HasFiles == true ? ModalSize.Large : ModalSize.Default)">
+<Modal Visible="@_visible" VisibleChanged="@OnModalVisibleChanged" Closing="OnModalClosing" Scrollable Size="@(_rounds.Count > 0 || _media?.HasFiles == true ? ModalSize.Large : ModalSize.Default)">
 	<ModalContent>
 		<ModalHeader>
 			<ModalTitle>
@@ -18,7 +18,7 @@
 		<ModalBody>
 			@if (StopReason is not null)
 			{
-				<Alert Color="Color.Danger" Visible="true" Margin="Margin.Is3.FromBottom">@StopReason</Alert>
+				<Alert Color="Color.Danger">@StopReason</Alert>
 			}
 			<Field>
 				<FieldLabel RequiredIndicator="@(!ReadOnly)">Name</FieldLabel>
@@ -95,7 +95,7 @@
 				}
 				else
 				{
-					<NumericPicker TValue="int" @bind-Value="@_form.AttemptLimit" Min="1" Max="@PyxieLimits.MaxAttemptLimit" />
+					<NumericPicker @bind-Value="@_form.AttemptLimit" Min="1" Max="@PyxieLimits.MaxAttemptLimit" />
 				}
 				@if (AttemptLimitError is not null)
 				{
@@ -131,44 +131,44 @@
 			@if (_needsReload)
 			{
 				int opening = _opening;
-				<Button Width="@_actionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@HideAsync">Cancel</Button>
+				<Button MinWidth="ActionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@HideAsync">Cancel</Button>
 				<span @onclick="@(() => ReloadDraftAsync(opening))">
-					<Button Width="@_actionWidth" Color="Color.Primary" Disabled="@_busy">Reload card</Button>
+					<Button MinWidth="ActionWidth" Color="Color.Primary" Disabled="@_busy">Reload card</Button>
 				</span>
 			}
 			else if (_confirming)
 			{
 				<span class="confirm-prompt">@(ReadOnly ? "Remove this card from the board?" : "Delete this card?")</span>
-				<Button @ref="@_confirmBack" Width="@_actionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@CancelConfirmation">Back</Button>
+				<Button @ref="@_confirmBack" MinWidth="ActionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@CancelConfirmation">Back</Button>
 				@if (ReadOnly)
 				{
-					<Button Width="@_actionWidth" Color="Color.Primary" Disabled="@_busy" Clicked="@CloseCardAsync">Close card</Button>
+					<Button MinWidth="ActionWidth" Color="Color.Primary" Disabled="@_busy" Clicked="@CloseCardAsync">Close card</Button>
 				}
 				else
 				{
-					<Button Width="@_actionWidth" Color="Color.Danger" Disabled="@_busy" Clicked="@DeleteAsync">Delete</Button>
+					<Button MinWidth="ActionWidth" Color="Color.Danger" Disabled="@_busy" Clicked="@DeleteAsync">Delete</Button>
 				}
 			}
 			else if (ReadOnly)
 			{
 				@if (CanCloseCard)
 				{
-					<Button @ref="@_confirmOpener" Width="@_actionWidth" Color="Color.Primary" Outline Disabled="@_busy" Clicked="@BeginConfirmation">Close card</Button>
+					<Button @ref="@_confirmOpener" MinWidth="ActionWidth" Color="Color.Primary" Outline Disabled="@_busy" Clicked="@BeginConfirmation">Close card</Button>
 				}
-				<Button Width="@_actionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@HideAsync">Back</Button>
+				<Button MinWidth="ActionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@HideAsync">Back</Button>
 			}
 			else
 			{
 				@if (_card is not null)
 				{
-					<Button @ref="@_confirmOpener" Width="@_actionWidth" Color="Color.Danger" Outline Disabled="@_busy" Clicked="@BeginConfirmation">Delete</Button>
+					<Button @ref="@_confirmOpener" MinWidth="ActionWidth" Color="Color.Danger" Outline Disabled="@_busy" Clicked="@BeginConfirmation">Delete</Button>
 				}
-				<Button Width="@_actionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@HideAsync">Cancel</Button>
+				<Button MinWidth="ActionWidth" Color="Color.Default" Disabled="@_busy" Clicked="@HideAsync">Cancel</Button>
 				@if (CanRetry)
 				{
-					<Button Width="@_actionWidth" Color="Color.Primary" Outline Disabled="@(_busy || !MediaReady)" Clicked="@RetryAsync">Retry</Button>
+					<Button MinWidth="ActionWidth" Color="Color.Primary" Outline Disabled="@(_busy || !MediaReady)" Clicked="@RetryAsync">Retry</Button>
 				}
-				<Button Width="@_actionWidth" Color="Color.Primary" Disabled="@(_busy || !MediaReady)" Clicked="@SaveAsync">Save</Button>
+				<Button MinWidth="ActionWidth" Color="Color.Primary" Disabled="@(_busy || !MediaReady)" Clicked="@SaveAsync">Save</Button>
 			}
 		</ModalFooter>
 	</ModalContent>

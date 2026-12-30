@@ -27,7 +27,7 @@
 	@if (_error is not null)
 	{
 		<div class="file-alert">
-			<Alert Color="Color.Danger" Visible="true">@_error</Alert>
+			<Alert Color="Color.Danger">@_error</Alert>
 		</div>
 	}
 	else if (_notFound)
@@ -42,32 +42,32 @@
 		}
 		else
 		{
-			<Table Hoverable Narrow>
-				<TableHeader>
-					<TableRow>
-						<TableHeaderCell>Name</TableHeaderCell>
-						<TableHeaderCell Class="entry-size">Size</TableHeaderCell>
-					</TableRow>
-				</TableHeader>
-				<TableBody>
+			<table class="pyx-table pyx-table-hover">
+				<thead>
+					<tr>
+						<th>Name</th>
+						<th class="entry-size">Size</th>
+					</tr>
+				</thead>
+				<tbody>
 					@foreach (GitTreeEntry entry in _entries)
 					{
-						<TableRow @key="entry.Path">
-							<TableRowCell>
+						<tr @key="entry.Path">
+							<td>
 								@if (entry.Kind == GitTreeEntryKind.Submodule)
 								{
-									<span class="entry entry-inert" title="Submodule"><Icon Name="@IconName.Link" /> @entry.Name</span>
+									<span class="entry entry-inert" title="Submodule"><Icon Name="IconName.Link" /> @entry.Name</span>
 								}
 								else
 								{
 									<a class="entry" href="@Href(entry.Path)"><Icon Name="@IconFor(entry)" /> @entry.Name</a>
 								}
-							</TableRowCell>
-							<TableRowCell Class="entry-size">@(entry.Size is long size ? FileSize.Format(size) : string.Empty)</TableRowCell>
-						</TableRow>
+							</td>
+							<td class="entry-size">@(entry.Size is long size ? FileSize.Format(size) : string.Empty)</td>
+						</tr>
 					}
-				</TableBody>
-			</Table>
+				</tbody>
+			</table>
 		}
 	}
 	else if (_file is not null)

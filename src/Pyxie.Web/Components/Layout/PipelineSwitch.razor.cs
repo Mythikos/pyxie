@@ -86,7 +86,7 @@ public partial class PipelineSwitch : IDisposable
 		}
 	}
 
-	// What a press does is what the button showed when the person pressed it. The wrapper handles the press, not the Blazorise button: that runs the Clicked it has when the press arrives, which is drawn for the pipeline's state now, while the wrapper's handler is drawn anew with each render, so a press the browser sent before it showed the change reaches the handler drawn with what it showed. That press, a press the browser counts as part of a double click, and a press while Start is disabled, which reaches the wrapper, do nothing.
+	// What a press does is what the button showed when the person pressed it. The wrapper handles the press, not the button: that runs the Clicked it has when the press arrives, which is drawn for the pipeline's state now, while the wrapper's handler is drawn anew with each render, so a press the browser sent before it showed the change reaches the handler drawn with what it showed. That press, a press the browser counts as part of a double click, and a press while Start is disabled, which reaches the wrapper, do nothing.
 	private void Press(MouseEventArgs press, bool shownRunning)
 	{
 		if (press.Detail > 1 || shownRunning != IsRunning)

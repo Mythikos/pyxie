@@ -1,4 +1,4 @@
-<Modal Visible="@Visible" VisibleChanged="@OnModalVisibleChangedAsync" Centered Scrollable>
+<Modal Visible="@Visible" VisibleChanged="@OnModalVisibleChangedAsync" Scrollable>
 	<ModalContent>
 		<ModalHeader>
 			<ModalTitle>Import settings</ModalTitle>
@@ -6,7 +6,7 @@
 		<ModalBody>
 			@if (_opening.Subject is { Succeeded: false } refused)
 			{
-				<Alert Color="Color.Danger" Visible="true"><span class="import-message">@refused.Error</span></Alert>
+				<Alert Color="Color.Danger"><span class="import-message">@refused.Error</span></Alert>
 			}
 			else if (_preview is SettingsImportPreview preview)
 			{
@@ -14,7 +14,7 @@
 					@foreach (SectionPreview section in preview.Sections)
 					{
 						<li @key="section.Section" class="import-section">
-							<Check TValue="bool" Value="@_picked.Contains(section.Section)" ValueChanged="@((bool picked) => SetPicked(section.Section, picked))" Disabled="@_busy">@SettingsSections.Of(section.Section).Title</Check>
+							<Check Value="@_picked.Contains(section.Section)" ValueChanged="@((bool picked) => SetPicked(section.Section, picked))" Disabled="@_busy">@SettingsSections.Of(section.Section).Title</Check>
 							@if (!section.CanImport)
 							{
 								<ul class="import-problems">
@@ -34,7 +34,7 @@
 			}
 			@if (_error is not null)
 			{
-				<Alert Color="Color.Danger" Visible="true"><span class="import-message">@_error</span></Alert>
+				<Alert Color="Color.Danger"><span class="import-message">@_error</span></Alert>
 			}
 		</ModalBody>
 		<ModalFooter>

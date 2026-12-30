@@ -27,10 +27,6 @@
 	overflow-wrap: anywhere;
 }
 
-.branch-list ::deep .ant-table-cell {
-	padding: 10px 18px;
-}
-
 .branch-list ::deep .branch-subject-cell {
 	overflow-wrap: anywhere;
 }

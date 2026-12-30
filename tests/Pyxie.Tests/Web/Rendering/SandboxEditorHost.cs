@@ -1,10 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
 
-using Blazorise;
-using Blazorise.AntDesign;
-using Blazorise.Icons.AntDesign;
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -86,7 +82,6 @@ internal sealed class SandboxEditorHost : IAsyncDisposable
 		ServiceCollection services = new();
 		services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
 		services.AddSingleton<IJSRuntime, GateStubJsRuntime>();
-		services.AddBlazorise().AddAntDesignProviders().AddAntDesignIcons();
 		services.AddSingleton(openProject);
 		services.AddSingleton<PipelineController>();
 		services.AddSingleton<ISandboxSettingsService>(new SandboxSettingsService(database.ContextFactory, database.Clock));

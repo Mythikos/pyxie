@@ -7,6 +7,7 @@ using Pyxie.Data.Entities;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Results;
+using Pyxie.Web.Components.Controls;
 
 namespace Pyxie.Web.Components.Settings;
 
@@ -18,8 +19,8 @@ public partial class CategoryList : IDisposable
 	// The chips' names by category, so the focus can go back to the chip that was edited.
 	private readonly Dictionary<int, ElementReference> _chips = [];
 	private IReadOnlyList<Category> _categories = [];
-	private Blazorise.TextInput? _editInput;
-	private Blazorise.TextInput? _newInput;
+	private TextInput? _editInput;
+	private TextInput? _newInput;
 	private string _newName = string.Empty;
 	private HexColor _newColor = CategoryColors.Neutral;
 
@@ -64,7 +65,7 @@ public partial class CategoryList : IDisposable
 			if (_focusEditInput && _editInput is not null)
 			{
 				_focusEditInput = false;
-				await _editInput.Focus();
+				await _editInput.ElementRef.FocusAsync();
 			}
 
 			if (_focusChipId is int id && _chips.TryGetValue(id, out ElementReference chip))
@@ -76,7 +77,7 @@ public partial class CategoryList : IDisposable
 			if (_focusNewInput && _newInput is not null)
 			{
 				_focusNewInput = false;
-				await _newInput.Focus();
+				await _newInput.ElementRef.FocusAsync();
 			}
 		}
 		catch (JSDisconnectedException)

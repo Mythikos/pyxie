@@ -1,5 +1,3 @@
-using Blazorise;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -8,14 +6,12 @@ namespace Pyxie.Web.Components.Repository;
 /// <summary>Copies a repository location, with its own temporary confirmation and timer lifetime.</summary>
 public partial class RepositoryCopyButton : ComponentBase, IDisposable
 {
-	private const int CopyWidthPixels = 92;
+	// The Copy button keeps its width while it says Copied, so the line does not move.
+	private const int CopyWidth = 92;
 
 	private static readonly TimeSpan s_copiedFor = TimeSpan.FromSeconds(2);
 
 	private readonly CancellationTokenSource _cts = new();
-
-	// The Copy button keeps its width while it says Copied, so the line does not move.
-	private readonly IFluentSizingStyle _copyWidth = Width.Px().Min(CopyWidthPixels);
 	private ITimer? _copiedTimer;
 	private bool _copied;
 	private bool _disposed;
