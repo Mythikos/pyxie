@@ -204,7 +204,7 @@ public sealed class SettingsPageTests
 
 		Assert.Contains("FROM ${PYXIE_BASE}", open, StringComparison.Ordinal);
 		Assert.Matches(@"<h3 class=""sandbox-side-title""[^>]*>Sign-ins</h3>", open);
-		Assert.Equal([("Claude Code account", "Not found"), ("Claude Code API key", "Not found"), ("Codex account", "Not found"), ("Codex API key", "Not found"), ("DeepSeek account", "Not found"), ("DeepSeek API key", "Not found")], SandboxEditorHost.ReadSignIns(open).Select(row => (row.Name, row.Status)));
+		Assert.Equal([("Claude Code account", "Not found"), ("Claude Code API key", "Not found"), ("Codex account", "Not found"), ("Codex API key", "Not found"), ("DeepSeek account", "Not found"), ("DeepSeek API key", "Not found"), ("Antigravity account", "Not found"), ("Antigravity API key", "Not found")], SandboxEditorHost.ReadSignIns(open).Select(row => (row.Name, row.Status)));
 		Assert.Matches(@"<button\b[^>]*sandbox-save[^>]*>Save</button>", open);
 	}
 

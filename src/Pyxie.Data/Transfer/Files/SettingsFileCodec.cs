@@ -129,7 +129,7 @@ internal static class SettingsFileCodec
 			HarnessKind harness = default;
 			if (entry.Harness is string token && !HarnessTokens.TryRead(token, version, out harness))
 			{
-				problems.Add($"{label} has harness \"{token}\", which this Pyxie does not know. The harnesses are {EnglishLists.JoinWithAnd(version switch { 1 => HarnessTokens.Version1, 2 => HarnessTokens.Version2, _ => HarnessTokens.All })}.");
+				problems.Add($"{label} has harness \"{token}\", which this Pyxie does not know. The harnesses are {EnglishLists.JoinWithAnd(version switch { 1 => HarnessTokens.Version1, 2 => HarnessTokens.Version2, <= 5 => HarnessTokens.Version3, _ => HarnessTokens.All })}.");
 			}
 
 			AgentAuthentication authentication;

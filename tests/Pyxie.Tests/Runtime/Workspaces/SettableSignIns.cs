@@ -32,6 +32,6 @@ public sealed class SettableSignIns : ISandboxSignIns
 	/// <inheritdoc/>
 	public SandboxSignInStatus GetStatus()
 	{
-		return new SandboxSignInStatus(new("claude-oauth-token", false), new("anthropic-api-key", false), new("auth.json", false), new("openai-api-key", false), new(".credentials.yaml", false), new("deepseek-api-key", false));
+		return new SandboxSignInStatus(new("claude-oauth-token", false), new("anthropic-api-key", false), new("auth.json", false), new("openai-api-key", false), new(".credentials.yaml", false), new("deepseek-api-key", false), new("antigravity-oauth-token", false), new("gemini-api-key", false));
 	}
 }

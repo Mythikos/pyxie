@@ -44,6 +44,7 @@ public sealed class AgentServiceTests
 	[InlineData(HarnessKind.ClaudeCode)]
 	[InlineData(HarnessKind.Codex)]
 	[InlineData(HarnessKind.DeepSeek)]
+	[InlineData(HarnessKind.Antigravity)]
 	[InlineData(HarnessKind.Other)]
 	public async Task CreateAsync_PersistsEveryField(HarnessKind harness)
 	{

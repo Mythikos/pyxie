@@ -20,6 +20,7 @@ public static class SandboxDefaults
 		# RUN npm install -g @anthropic-ai/claude-code@latest && npm cache clean --force
 		# RUN npm install -g @openai/codex@latest && npm cache clean --force
 		# RUN npm install -g @deepseek-ai/dsh@0.2.2-rc.5 && npm cache clean --force
+		# RUN rm -f /usr/local/bin/agy && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
 
 		""";
 }

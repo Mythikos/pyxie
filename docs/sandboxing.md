@@ -34,7 +34,7 @@ The project's `worktrees` folder went away, and so did the hub's `pre-push` hook
 
 ## Images
 
-- `pyxie-base` ships with Pyxie: a Debian-based image with git, Node, Python, the Claude Code, Codex, and DeepSeek Harness command lines, Pyxie's runner, and the firewall setup. Agents run as a non-root user; Claude Code refuses to skip permissions as root.
+- `pyxie-base` ships with Pyxie: a Debian-based image with git, Node, Python, the Claude Code, Codex, DeepSeek Harness, and Antigravity command lines, Pyxie's runner, and the firewall setup. Agents run as a non-root user; Claude Code refuses to skip permissions as root.
 - On a Linux host a mounted folder keeps its real owner, and the image's `node` user is uid 1000. As a sandbox starts, `pyxie-owner` gives `node` the uid and gid of whoever owns the output folder, which is whoever runs Pyxie, along with what `/home/node`, `/work`, and `/pyxie/auth` hold, volumes included. Agents can then write their output, and Pyxie can read and delete it whatever its mode. When Pyxie runs as root, `node` keeps its own id and is given the output folder instead, because no agent runs as root. A sandbox that still cannot use its folders stops with the reason instead of failing the card's attempts. Docker Desktop hides owners and needs none of this. Rootless Docker maps `node` to an id Pyxie can neither become nor clean up after, so it is not supported.
 - Each project has its own Dockerfile, `FROM pyxie-base`, that adds the project's build tools. Pyxie keeps it in the project folder and people edit it on a Pyxie page; it is never read from the repository, so agents cannot change what their sandbox is built from. Pyxie rebuilds the image when the Dockerfile or the base changes.
 - Builds run one at a time, and `SandboxImageBuilds` owns them. A round whose image is not there builds it, and stopping the pipeline stops that build. Build in Settings rebuilds from scratch in the background, which also brings the agents' command lines up to date. Leaving the page does not stop it, and the page shows it again when the person comes back. It is refused while another build runs or waits. The person can cancel it, which stops the build in the engine and leaves the image as it was.
@@ -65,8 +65,21 @@ Choose **Account** or **API key** for each built-in harness in Settings → Agen
 | Claude Code | Save the token from `claude setup-token` in `secrets\claude-oauth-token` under the workspace root | `anthropic-api-key` |
 | Codex | Use `codex login` with ChatGPT and file storage. Pyxie reads `auth.json` from `CODEX_HOME` or `~/.codex` | `openai-api-key` |
 | DeepSeek Harness | Use `dsh web`. Pyxie reads the official account grant from `DSH_HOME/.credentials.yaml` (default `~/.dsh/.credentials.yaml`) | `deepseek-api-key` |
+| Antigravity | [Sign in once in a container](#antigravity-account) and keep the file in `secrets\antigravity-oauth-token` under the workspace root | `gemini-api-key` |
 
-Pyxie reads the selected credential again for each round and delivers it over standard input during sandbox setup. For key authentication the runner exports `ANTHROPIC_API_KEY`, `CODEX_API_KEY`, or `DEEPSEEK_API_KEY`. Claude account rounds use `CLAUDE_CODE_OAUTH_TOKEN`. Codex and DeepSeek account rounds receive private copies of their account credentials. An API-key login saved by Codex does not count as a ChatGPT account sign-in. DeepSeek describes account usage as prepaid in its [Harness terms](https://www.deepseek.com/harness/terms-of-use/).
+Pyxie reads the selected credential again for each round and delivers it over standard input during sandbox setup. For key authentication the runner exports `ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `DEEPSEEK_API_KEY`, or `GEMINI_API_KEY`. Claude account rounds use `CLAUDE_CODE_OAUTH_TOKEN`. Codex and DeepSeek account rounds receive private copies of their account credentials. An API-key login saved by Codex does not count as a ChatGPT account sign-in. DeepSeek describes account usage as prepaid in its [Harness terms](https://www.deepseek.com/harness/terms-of-use/).
+
+Antigravity uses a Gemini API key only when its settings select the Gemini provider, and reads its settings and sign-in only from `~/.gemini/antigravity-cli`. Pyxie rewrites `settings.json` and the sign-in there for every round, so set its other options, such as `--model`, in the agent's arguments.
+
+### Antigravity account
+
+The Antigravity CLI keeps its sign-in in the system keyring, and in a file only where there is no keyring, as in a container. Sign in once in Pyxie's base image, which gives Pyxie a sign-in of its own and leaves yours alone. Take the image's tag from `docker images pyxie-base`, open the link it prints, and paste the code back:
+
+```
+docker run --rm -it --entrypoint sh -v "<Workspace:Root>/secrets:/secrets" pyxie-base:<tag> -c 'agy login --no-browser && cp "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" /secrets/'
+```
+
+On Linux, add `--user "$(id -u):$(id -g)" -e HOME=/tmp` after `-it`, so the file is yours. Google's [Antigravity terms](https://antigravity.google/terms/) allow running the unmodified CLI in headless mode from another harness, and do not allow using its sign-in in other software.
 
 - An agent can read the credentials in its own sandbox. No git credentials or SSH keys ever enter a sandbox.
 
@@ -100,7 +113,7 @@ What replaced what, in `Pyxie.Runtime` unless named:
 - `HubHooks` loses the `pre-push` hook; `SetUpHubAsync` stops pointing `core.hooksPath` at a folder card worktrees share, though the hub still names its own hooks folder.
 - Each round receives the credential selected in its agent snapshot. Other harnesses and gates receive no managed sign-in.
 - `Pyxie.Data`: a `SandboxSettings` row per project database holds the project image's Dockerfile, with conditional writes like the other services. The Dockerfile travels with a project's exported settings ([settings file](settings-file.md)); an import checks it as a save does and writes it only when it differs.
-- Web: Settings gets a Sandbox section for the open project (the Dockerfile, and a Build action that keeps running when the person leaves, can be cancelled, and shows the end of its log when it fails) and shows whether the Claude, Codex and DeepSeek credentials were found. The agent editor's defaults become the unattended ones, since the sandbox is the boundary: `claude -p --dangerously-skip-permissions` and `codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check`. The editor also has a third role next to Can work and Can review, "Resolves merge conflicts", which marks the project's merge agent; at most one agent can have it.
+- Web: Settings gets a Sandbox section for the open project (the Dockerfile, and a Build action that keeps running when the person leaves, can be cancelled, and shows the end of its log when it fails) and shows whether the Claude, Codex, DeepSeek and Antigravity credentials were found. The agent editor's defaults become the unattended ones, since the sandbox is the boundary: `claude -p --dangerously-skip-permissions` and `codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check`. The editor also has a third role next to Can work and Can review, "Resolves merge conflicts", which marks the project's merge agent; at most one agent can have it.
 - The pipeline needs Docker: Start is refused, with a message saying so, when Docker cannot be reached. There is no fallback that runs agents on the host.
 - Tests: the runtime tests run sandboxes through a local stand-in in the test project, which runs the same commands as host processes in temporary folders, with `tests/Pyxie.FakeHarness` as the agent. Bundles, take-back, and merges are tested for real. A smaller set of tests drives real Docker: the base image, a round with a stand-in agent, a resolve round, and the firewall. The build cache tests start an engine of their own in a privileged container (`PrivateDockerEngine`), because an engine others use can misreport its cache for good. They all run only when the environment variable `PYXIE_DOCKER_TESTS` is `1`, and are skipped with a reason otherwise.
 

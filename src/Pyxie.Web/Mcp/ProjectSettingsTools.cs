@@ -45,7 +45,7 @@ internal sealed class ProjectSettingsTools(PipelineController pipeline, Pipeline
 		return saved;
 	}
 
-	[McpServerTool, Description("Create an agent or replace the definition by supplying agentId and its expectedRevision from get_project_settings. Choose DeepSeek and ApiKey to use the machine's DeepSeek API key. Omitted command and arguments use the harness defaults. Use get_harness_setup for credential instructions.")]
+	[McpServerTool, Description("Create an agent or replace the definition by supplying agentId and its expectedRevision from get_project_settings. Choose DeepSeek and ApiKey to use the machine's DeepSeek API key, or Antigravity and ApiKey to use its Gemini API key. Omitted command and arguments use the harness defaults. Use get_harness_setup for credential instructions.")]
 	public async Task<object> SaveAgentAsync(int projectId, string name, HarnessKind harness, AgentAuthentication authentication, bool canWork, bool canReview, CancellationToken cancellationToken, int? agentId = null, string? command = null, string? arguments = null, bool canMerge = false, string? expectedRevision = null)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();

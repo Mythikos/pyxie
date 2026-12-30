@@ -15,6 +15,7 @@ public sealed class CardRoundPersistenceTests
 	[InlineData(HarnessKind.ClaudeCode)]
 	[InlineData(HarnessKind.Codex)]
 	[InlineData(HarnessKind.DeepSeek)]
+	[InlineData(HarnessKind.Antigravity)]
 	[InlineData(HarnessKind.Other)]
 	public async Task Round_StoresTheAgentSnapshotInItsOwnRowAndReadsItBack(HarnessKind harness)
 	{

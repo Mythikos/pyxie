@@ -7,4 +7,6 @@ public sealed record SandboxSignInStatus(
 	SandboxCredentialStatus CodexAccount,
 	SandboxCredentialStatus CodexApiKey,
 	SandboxCredentialStatus DeepSeekAccount,
-	SandboxCredentialStatus DeepSeekApiKey);
+	SandboxCredentialStatus DeepSeekApiKey,
+	SandboxCredentialStatus AntigravityAccount,
+	SandboxCredentialStatus AntigravityApiKey);

@@ -54,6 +54,12 @@ public sealed class WorkspaceLayout
 	/// <summary>Gets the DeepSeek API key file.</summary>
 	public string DeepSeekApiKeyPath => Path.Combine(SecretsFolder, "deepseek-api-key");
 
+	/// <summary>Gets the Antigravity account sign-in file, as the Antigravity CLI writes it where there is no system keyring.</summary>
+	public string AntigravityAccountPath => Path.Combine(SecretsFolder, "antigravity-oauth-token");
+
+	/// <summary>Gets the Gemini API key file.</summary>
+	public string AntigravityApiKeyPath => Path.Combine(SecretsFolder, "gemini-api-key");
+
 	/// <summary>Gets a project's hub: the bare repository the pipeline writes to and people clone, pull from, and push to.</summary>
 	/// <param name="projectFolder">The project's folder.</param>
 	/// <returns>The full path.</returns>

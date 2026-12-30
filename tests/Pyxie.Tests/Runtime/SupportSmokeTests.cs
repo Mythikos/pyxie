@@ -40,6 +40,7 @@ public sealed class SupportSmokeTests
 	[InlineData(HarnessKind.ClaudeCode)]
 	[InlineData(HarnessKind.Codex)]
 	[InlineData(HarnessKind.DeepSeek)]
+	[InlineData(HarnessKind.Antigravity)]
 	[InlineData(HarnessKind.Other)]
 	public async Task FakeHarnessAgent_Snapshot_RunsThroughTheHarnessRunnerAndWritesItsResultAndFiles(HarnessKind harness)
 	{
@@ -60,6 +61,7 @@ public sealed class SupportSmokeTests
 	[InlineData(HarnessKind.ClaudeCode)]
 	[InlineData(HarnessKind.Codex)]
 	[InlineData(HarnessKind.DeepSeek)]
+	[InlineData(HarnessKind.Antigravity)]
 	[InlineData(HarnessKind.Other)]
 	public async Task FakeHarnessAgent_Snapshot_ForStandardInputHarnesses_ReceivesThePromptOnStandardInput(HarnessKind harness)
 	{

@@ -14,4 +14,7 @@ public enum HarnessKind
 
 	/// <summary>DeepSeek Harness.</summary>
 	DeepSeek = 4,
+
+	/// <summary>Google Antigravity CLI.</summary>
+	Antigravity = 5,
 }

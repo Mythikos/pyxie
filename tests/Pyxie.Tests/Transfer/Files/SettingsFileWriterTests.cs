@@ -19,7 +19,7 @@ public sealed class SettingsFileWriterTests
 	private const string Golden = """
 		{
 		  "format": "pyxie.project-settings",
-		  "version": 5,
+		  "version": 6,
 		  "agents": [
 		    {
 		      "authentication": "account",
@@ -49,6 +49,16 @@ public sealed class SettingsFileWriterTests
 		      "arguments": "--profile headless",
 		      "canWork": false,
 		      "canReview": true,
+		      "canMerge": false
+		    },
+		    {
+		      "authentication": "apiKey",
+		      "name": "Antigravity",
+		      "harness": "antigravity",
+		      "command": "agy",
+		      "arguments": "--dangerously-skip-permissions",
+		      "canWork": true,
+		      "canReview": false,
 		      "canMerge": false
 		    },
 		    {
@@ -116,6 +126,7 @@ public sealed class SettingsFileWriterTests
 			new AgentInput("Claude", HarnessKind.ClaudeCode, "claude", "-p --dangerously-skip-permissions --name \"{CARD_NAME}\"", CanWork: true, CanReview: true, CanMerge: false),
 			new AgentInput("Codex", HarnessKind.Codex, "codex", "exec --yolo -c 'model_reasoning_effort=high'", CanWork: true, CanReview: false, CanMerge: true),
 			new AgentInput("DeepSeek", HarnessKind.DeepSeek, "dsh", "--profile headless", CanWork: false, CanReview: true, CanMerge: false) { Authentication = AgentAuthentication.ApiKey },
+			new AgentInput("Antigravity", HarnessKind.Antigravity, "agy", "--dangerously-skip-permissions", CanWork: true, CanReview: false, CanMerge: false) { Authentication = AgentAuthentication.ApiKey },
 			new AgentInput("Script <local>", HarnessKind.Other, "/usr/local/bin/agent", "", CanWork: false, CanReview: false, CanMerge: false),
 		],
 		[
@@ -184,7 +195,7 @@ public sealed class SettingsFileWriterTests
 	{
 		byte[] written = SettingsFileWriter.Write(new ProjectSettings([], [], [], null));
 
-		Assert.Equal("{\n  \"format\": \"pyxie.project-settings\",\n  \"version\": 5,\n  \"agents\": [],\n  \"gates\": [],\n  \"categories\": []\n}\n", Encoding.UTF8.GetString(written));
+		Assert.Equal("{\n  \"format\": \"pyxie.project-settings\",\n  \"version\": 6,\n  \"agents\": [],\n  \"gates\": [],\n  \"categories\": []\n}\n", Encoding.UTF8.GetString(written));
 	}
 
 	[Fact]
@@ -229,7 +240,7 @@ public sealed class SettingsFileWriterTests
 		byte[] written = SettingsFileWriter.Write(settings);
 
 		Assert.Contains("\"harness\": \"42\"", Encoding.UTF8.GetString(written), StringComparison.Ordinal);
-		Assert.Equal("Agent 'Future' has harness \"42\", which this Pyxie does not know. The harnesses are claudeCode, codex, deepSeek, and other.", ResultAssert.Failed(SettingsFileReader.Read(written)));
+		Assert.Equal("Agent 'Future' has harness \"42\", which this Pyxie does not know. The harnesses are claudeCode, codex, deepSeek, antigravity, and other.", ResultAssert.Failed(SettingsFileReader.Read(written)));
 	}
 
 	private static List<string> RootMembers(byte[] written)
