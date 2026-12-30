@@ -28,7 +28,7 @@ public sealed class NoDragAndDropTests
 	[Theory]
 	[InlineData("<DropContainer TItem=\"WorkCard\" Items=\"@cards\"><ChildContent /></DropContainer>", "DropContainer")]
 	[InlineData("<div><DropZone TItem=\"WorkCard\" Name=\"Queue\" /></div>", "DropZone")]
-	public void FindDragAndDropComponents_FlagsBlazoriseDragAndDrop(string markup, string component)
+	public void FindDragAndDropComponents_FlagsDragAndDrop(string markup, string component)
 	{
 		Assert.Equal([component], FindDragAndDropComponents(markup));
 	}

@@ -1,7 +1,3 @@
-using Blazorise;
-using Blazorise.AntDesign;
-using Blazorise.Icons.AntDesign;
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -66,7 +62,6 @@ internal sealed class ConnectCard : IAsyncDisposable
 		ServiceCollection services = new();
 		services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
 		services.AddSingleton<IJSRuntime, GateStubJsRuntime>();
-		services.AddBlazorise().AddAntDesignProviders().AddAntDesignIcons();
 		services.AddSingleton(imports.Imports);
 		ServiceProvider provider = services.BuildServiceProvider();
 		GateInteractiveHost host = new(provider);

@@ -2,7 +2,7 @@
 <SettingsPanel Section="SettingsSections.Categories">
 	@if (_error is not null)
 	{
-		<Alert Color="Color.Danger" Visible="true">@_error</Alert>
+		<Alert Color="Color.Danger">@_error</Alert>
 	}
 	<div class="category-row">
 		@foreach (Category category in _categories)
@@ -22,7 +22,7 @@
 				CategoryChipAppearance chip = CategoryChipAppearance.Of(category.Color);
 				<span @key="category.Id" class="@($"category-chip {chip.Classes}")" style="@chip.Style">
 					<button type="button" class="category-name" @ref="_chips[category.Id]" disabled="@_busy" aria-label="@($"Edit {category.Name}")" @onclick="@(() => BeginEdit(category))">@category.Name</button>
-					<button type="button" class="category-remove" disabled="@_busy" aria-label="@($"Delete {category.Name}")" @onclick="@(press => DeleteAsync(press, category))"><Icon Name="IconName.Times" /></button>
+					<button type="button" class="category-remove" disabled="@_busy" aria-label="@($"Delete {category.Name}")" @onclick="@(press => DeleteAsync(press, category))"><Icon Name="IconName.Close" /></button>
 				</span>
 			}
 		}

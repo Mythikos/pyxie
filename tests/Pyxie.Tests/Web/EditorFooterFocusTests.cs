@@ -1,7 +1,3 @@
-using Blazorise;
-using Blazorise.AntDesign;
-using Blazorise.Icons.AntDesign;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -131,7 +127,6 @@ public sealed class EditorFooterFocusTests
 		ServiceCollection services = new();
 		services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
 		services.AddSingleton(jsRuntime);
-		services.AddBlazorise().AddAntDesignProviders().AddAntDesignIcons();
 
 		return services.BuildServiceProvider();
 	}

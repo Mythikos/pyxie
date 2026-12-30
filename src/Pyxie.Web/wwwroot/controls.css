@@ -1,0 +1,856 @@
+/* The controls in Components/Controls. They follow Ant Design 5 (MIT; the license is in lib/ant-design), drawn from the tokens in app.css. Class names are Ant's. */
+
+/* Reset. */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	-webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+[tabindex="-1"]:focus {
+	outline: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	margin: 0 0 0.5em;
+	font-weight: 500;
+}
+
+p,
+ol,
+ul,
+dl,
+pre {
+	margin: 0 0 1em;
+}
+
+pre {
+	overflow: auto;
+}
+
+dt {
+	font-weight: 500;
+}
+
+dd {
+	margin: 0 0 0.5em;
+}
+
+code,
+kbd,
+pre,
+samp {
+	font-size: 1em;
+}
+
+a {
+	text-decoration: none;
+	transition: color 0.3s;
+}
+
+img,
+svg {
+	vertical-align: middle;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+input,
+button,
+select,
+textarea {
+	margin: 0;
+	color: inherit;
+	font: inherit;
+}
+
+a,
+button,
+input,
+label,
+summary,
+textarea {
+	touch-action: manipulation;
+}
+
+textarea {
+	overflow: auto;
+	resize: vertical;
+}
+
+input::placeholder,
+textarea::placeholder {
+	color: var(--pyx-text-muted);
+	opacity: 1;
+}
+
+/* Icons. */
+
+.anticon {
+	display: inline-flex;
+	align-items: center;
+	line-height: 0;
+	text-align: center;
+	vertical-align: -0.125em;
+}
+
+.anticon-spin {
+	animation: ant-spin 1s infinite linear;
+}
+
+@keyframes ant-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Buttons. Each color sets the variables; how it is drawn is the same for all. */
+
+.ant-btn {
+	--btn-text: var(--pyx-text);
+	--btn-text-hover: var(--btn-text);
+	--btn-text-active: var(--btn-text-hover);
+	--btn-bg: var(--pyx-surface);
+	--btn-bg-hover: var(--btn-bg);
+	--btn-bg-active: var(--btn-bg-hover);
+	--ant-btn-border-color: transparent;
+	--btn-border-hover: var(--ant-btn-border-color);
+	--btn-border-active: var(--btn-border-hover);
+
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	height: 36px;
+	padding: 0 15px;
+	border: 1px solid var(--ant-btn-border-color);
+	border-radius: var(--pyx-radius-control);
+	background: var(--btn-bg);
+	color: var(--btn-text);
+	font-size: 14px;
+	font-weight: 500;
+	text-align: center;
+	vertical-align: middle;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+	transition: all 0.2s cubic-bezier(0.645, 0.045, 0.355, 1), outline 0s, outline-offset 0s;
+}
+
+.ant-btn:hover {
+	border-color: var(--btn-border-hover);
+	background: var(--btn-bg-hover);
+	color: var(--btn-text-hover);
+}
+
+.ant-btn:active {
+	border-color: var(--btn-border-active);
+	background: var(--btn-bg-active);
+	color: var(--btn-text-active);
+}
+
+.ant-btn-sm {
+	height: 28px;
+	padding: 0 7px;
+	border-radius: var(--pyx-radius-control-sm);
+	font-size: 12px;
+}
+
+.ant-btn-color-default {
+	--btn-bg-hover: var(--pyx-ground);
+	--btn-bg-active: var(--pyx-lane);
+	--ant-btn-border-color: var(--pyx-border-strong);
+	--btn-border-hover: var(--pyx-handle);
+}
+
+.ant-btn-color-primary {
+	--btn-text: var(--pyx-on-coat);
+	--btn-bg: var(--pyx-primary);
+	--btn-bg-hover: var(--pyx-primary-hover);
+}
+
+.ant-btn-color-primary.ant-btn-variant-outlined {
+	--btn-text: var(--pyx-primary);
+	--btn-text-hover: var(--pyx-primary-hover);
+	--btn-bg: var(--pyx-surface);
+	--btn-bg-hover: var(--pyx-surface);
+	--ant-btn-border-color: var(--pyx-primary);
+	--btn-border-hover: var(--pyx-primary-hover);
+}
+
+.ant-btn-color-dangerous {
+	--btn-text: var(--pyx-on-coat);
+	--btn-bg: var(--pyx-error);
+	--btn-bg-active: var(--pyx-error-text);
+}
+
+.ant-btn-color-dangerous.ant-btn-variant-outlined {
+	--btn-text: var(--pyx-error);
+	--btn-text-active: var(--pyx-error-text);
+	--btn-bg: var(--pyx-surface);
+	--btn-bg-active: var(--pyx-surface);
+	--ant-btn-border-color: var(--pyx-error);
+	--btn-border-active: var(--pyx-error-text);
+}
+
+.ant-btn-dark {
+	--btn-text: var(--pyx-on-coat);
+	--btn-bg: var(--pyx-coat);
+	--btn-bg-hover: color-mix(in srgb, var(--pyx-coat) 85%, var(--pyx-on-coat));
+	--btn-bg-active: color-mix(in srgb, var(--pyx-coat) 85%, black);
+	--ant-btn-border-color: var(--btn-bg);
+	--btn-border-hover: var(--btn-bg-hover);
+	--btn-border-active: var(--btn-bg-active);
+	box-shadow: 0 2px 0 color-mix(in srgb, var(--pyx-coat) 12%, transparent);
+}
+
+.ant-btn.ant-btn-disabled {
+	--btn-text: var(--pyx-handle);
+	--btn-text-hover: var(--pyx-handle);
+	--btn-text-active: var(--pyx-handle);
+	--btn-bg: var(--pyx-ground);
+	--btn-bg-hover: var(--pyx-ground);
+	--btn-bg-active: var(--pyx-ground);
+	--ant-btn-border-color: var(--pyx-border-strong);
+	--btn-border-hover: var(--pyx-border-strong);
+	--btn-border-active: var(--pyx-border-strong);
+	box-shadow: none;
+	cursor: not-allowed;
+}
+
+.ant-btn-loading {
+	opacity: 0.65;
+	cursor: default;
+}
+
+/* Text fields. */
+
+.ant-input,
+.ant-input-number,
+.ant-select {
+	border: 1px solid var(--pyx-border-strong);
+	border-radius: var(--pyx-radius-control);
+	background: var(--pyx-surface);
+	color: var(--pyx-text);
+	font-size: 14px;
+	font-weight: 400;
+	line-height: 22px;
+	transition: all 0.2s, outline 0s, outline-offset 0s;
+}
+
+.ant-input {
+	position: relative;
+	display: inline-block;
+	width: 100%;
+	min-width: 0;
+	height: 36px;
+	padding: 4px 11px;
+	appearance: none;
+}
+
+textarea.ant-input {
+	height: auto;
+	min-height: 36px;
+	vertical-align: bottom;
+	transition: all 0.3s, height 0s;
+}
+
+.ant-input:hover,
+.ant-input-number:hover,
+.ant-select:hover {
+	border-color: var(--pyx-primary-hover);
+}
+
+.ant-input:focus,
+.ant-input-number:focus-within,
+.ant-select:focus-within {
+	outline: 0;
+	border-color: var(--pyx-primary);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pyx-primary) 20%, transparent);
+}
+
+.ant-input:disabled {
+	border-color: var(--pyx-border-strong);
+	background: var(--pyx-ground);
+	color: var(--pyx-handle);
+	text-overflow: ellipsis;
+	cursor: not-allowed;
+}
+
+.ant-form-item {
+	margin-bottom: 24px;
+	line-height: calc(22 / 14);
+	vertical-align: top;
+}
+
+.ant-form-item-label {
+	padding-bottom: 8px;
+	overflow: hidden;
+	white-space: normal;
+}
+
+.ant-form-item-label > label {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	cursor: default;
+}
+
+.ant-form-item-required::before {
+	margin-inline-end: 4px;
+	color: var(--pyx-error);
+	content: "*";
+}
+
+/* A number and its arrows, which show while the pointer or the focus is on the field. */
+
+.ant-input-number {
+	position: relative;
+	display: inline-flex;
+	width: 100%;
+	overflow: hidden;
+}
+
+.ant-input-number .ant-input-number-input {
+	flex: 1;
+	min-width: 0;
+	height: 30px;
+	padding: 4px 11px;
+	border: 0;
+	border-radius: inherit;
+	outline: 0;
+	background: transparent;
+	transition: all 0.2s;
+}
+
+.ant-input-number-actions {
+	position: absolute;
+	inset: 0 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	width: 0;
+	overflow: hidden;
+	background: var(--pyx-surface);
+	opacity: 0;
+	transition: all 0.2s;
+}
+
+.ant-input-number:is(:hover, :focus-within) .ant-input-number-actions {
+	width: 26px;
+	opacity: 1;
+}
+
+.ant-input-number-action {
+	display: flex;
+	flex: auto;
+	align-items: center;
+	justify-content: center;
+	height: 50%;
+	overflow: hidden;
+	border-inline-start: 1px solid var(--pyx-border-strong);
+	color: var(--pyx-text-muted);
+	font-size: 7px;
+	line-height: 0;
+	cursor: pointer;
+	user-select: none;
+	transition: all 0.2s;
+}
+
+.ant-input-number-action + .ant-input-number-action {
+	border-top: 1px solid var(--pyx-border-strong);
+}
+
+.ant-input-number-action:hover {
+	height: 60%;
+	color: var(--pyx-primary);
+}
+
+.ant-input-number-actions:hover .ant-input-number-action:not(:hover) {
+	height: 40%;
+}
+
+/* A select. The field that takes the focus lies over the whole box, unseen, under the chosen item. */
+
+.ant-select-root {
+	display: block;
+}
+
+.ant-select {
+	position: relative;
+	display: flex;
+	align-items: center;
+	height: 36px;
+	padding: 0 11px;
+	cursor: pointer;
+	user-select: none;
+	transition: all 0.3s;
+}
+
+.ant-select-input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	border: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.ant-select-selection-item {
+	flex: 1;
+	min-width: 0;
+	padding-inline-end: 18px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.ant-select-arrow {
+	position: absolute;
+	inset-inline-end: 11px;
+	width: 12px;
+	height: 12px;
+	color: var(--pyx-switch-off);
+	pointer-events: none;
+}
+
+.ant-select-dropdown {
+	position: absolute;
+	z-index: 1050;
+	display: none;
+	max-height: 264px;
+	padding: 4px;
+	overflow-y: auto;
+	border-radius: var(--pyx-radius-card);
+	background: var(--pyx-surface);
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05);
+	font-size: 14px;
+	line-height: calc(22 / 14);
+}
+
+.ant-select:has([aria-expanded="true"]) + .ant-select-dropdown {
+	display: block;
+}
+
+.ant-select-item-option {
+	min-height: 36px;
+	padding: 5px 12px;
+	border-radius: var(--pyx-radius-control-sm);
+	color: var(--pyx-text);
+	font-weight: 400;
+	line-height: 26px;
+	cursor: pointer;
+	transition: background 0.3s;
+}
+
+.ant-select-item-option-content {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ant-select-item-option[data-active] {
+	background: var(--pyx-lane);
+}
+
+.ant-select-item-option-selected,
+.ant-select-item-option-selected[data-active] {
+	background: var(--pyx-success-tint);
+	font-weight: 600;
+}
+
+/* Checkboxes. --ant-control-interactive-size is the side of the box. The design's are the browser's own: square-cornered, and unchecked as dark as muted text, like the radios beside them; the control border is too faint to find a box by (WCAG 1.4.11 wants 3:1). */
+
+.ant-checkbox-root {
+	display: inline-flex;
+	align-items: flex-start;
+}
+
+.ant-checkbox-wrapper {
+	display: flex;
+	align-items: baseline;
+	line-height: calc(22 / 14);
+	cursor: pointer;
+}
+
+/* Holds the line of a checkbox without a label. */
+.ant-checkbox-wrapper::after {
+	width: 0;
+	overflow: hidden;
+	content: "\a0";
+}
+
+.ant-checkbox {
+	--ant-control-interactive-size: 16px;
+
+	position: relative;
+	flex: none;
+	align-self: center;
+	width: var(--ant-control-interactive-size);
+	height: var(--ant-control-interactive-size);
+	border: 1px solid var(--pyx-text-muted);
+	border-radius: 4px;
+	background: var(--pyx-surface);
+	transition: all 0.3s, outline 0s, outline-offset 0s;
+}
+
+/* The tick: two sides of a box, turned. */
+.ant-checkbox::after {
+	position: absolute;
+	top: 50%;
+	left: 25%;
+	width: calc(var(--ant-control-interactive-size) / 14 * 5);
+	height: calc(var(--ant-control-interactive-size) / 14 * 8);
+	border: 2px solid var(--pyx-on-coat);
+	border-top: 0;
+	border-inline-start: 0;
+	transform: rotate(45deg) scale(0) translate(-50%, -50%);
+	opacity: 0;
+	content: "";
+	transition: all 0.1s cubic-bezier(0.71, -0.46, 0.88, 0.6), opacity 0.1s;
+}
+
+.ant-checkbox-checked::after {
+	transform: rotate(45deg) scale(1) translate(-50%, -50%);
+	opacity: 1;
+	transition: all 0.2s cubic-bezier(0.12, 0.4, 0.29, 1.46) 0.1s;
+}
+
+.ant-checkbox-checked {
+	border-color: transparent;
+	background: var(--pyx-primary);
+}
+
+.ant-checkbox-wrapper:hover .ant-checkbox {
+	border-color: var(--pyx-primary);
+}
+
+.ant-checkbox-wrapper:hover .ant-checkbox-checked {
+	border-color: transparent;
+	background: var(--pyx-primary-hover);
+}
+
+.ant-checkbox-input {
+	position: absolute;
+	inset: -1px;
+	z-index: 1;
+	width: var(--ant-control-interactive-size);
+	height: var(--ant-control-interactive-size);
+	opacity: 0;
+	cursor: inherit;
+}
+
+.ant-checkbox-label {
+	padding-inline: 8px;
+}
+
+.ant-checkbox-wrapper-disabled {
+	color: var(--pyx-handle);
+	cursor: not-allowed;
+}
+
+.ant-checkbox-wrapper .ant-checkbox-disabled,
+.ant-checkbox-wrapper:hover .ant-checkbox-disabled {
+	border-color: var(--pyx-border-strong);
+	background: var(--pyx-ground);
+}
+
+.ant-checkbox-disabled::after {
+	border-color: var(--pyx-handle);
+}
+
+/* Switches. */
+
+.ant-switch-wrapper {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	vertical-align: middle;
+}
+
+.ant-switch {
+	position: relative;
+	flex: none;
+	width: 40px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--pyx-radius-pill);
+	background: var(--pyx-switch-off);
+	cursor: pointer;
+	transition: all 0.2s, outline 0s, outline-offset 0s;
+}
+
+.ant-switch-handle {
+	position: absolute;
+	top: 3px;
+	inset-inline-start: 3px;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--pyx-radius-pill);
+	background: var(--pyx-surface);
+	transition: all 0.2s ease-in-out;
+}
+
+.ant-switch:hover {
+	background: var(--pyx-text-muted);
+}
+
+.ant-switch-checked {
+	background: var(--pyx-primary);
+}
+
+.ant-switch-checked:hover {
+	background: var(--pyx-primary-hover);
+}
+
+.ant-switch-checked .ant-switch-handle {
+	inset-inline-start: 19px;
+}
+
+/* The handle stretches towards the middle while the switch is held down. */
+.ant-switch:active:not(:disabled) .ant-switch-handle {
+	width: 23px;
+}
+
+.ant-switch-checked:active:not(:disabled) .ant-switch-handle {
+	inset-inline-start: 14px;
+}
+
+.ant-switch-label {
+	cursor: pointer;
+}
+
+.ant-switch-wrapper-disabled,
+.ant-switch-wrapper-disabled > * {
+	color: var(--pyx-handle);
+	cursor: not-allowed;
+}
+
+/* The segmented control: choices on a grey track. --ant-control-height is the height of a choice. */
+
+.ant-segmented {
+	--ant-control-height: 36px;
+
+	display: inline-block;
+	padding: 2px;
+	border-radius: var(--pyx-radius-control);
+	background: var(--pyx-segmented-track);
+	color: var(--pyx-text-2);
+	line-height: calc(22 / 14);
+}
+
+.ant-segmented-group {
+	display: flex;
+}
+
+.ant-segmented-item {
+	position: relative;
+	display: flex;
+	flex: 1 0 auto;
+	min-height: var(--ant-control-height);
+	border-radius: var(--pyx-radius-control-sm);
+	cursor: pointer;
+	transition: color 0.2s, background 0.2s;
+}
+
+.ant-segmented-item:hover {
+	color: var(--pyx-text);
+}
+
+.ant-segmented-item-selected {
+	background: var(--pyx-surface);
+	box-shadow: var(--pyx-shadow-segment);
+	color: var(--pyx-text);
+}
+
+.ant-segmented-item-disabled {
+	color: var(--pyx-handle);
+	cursor: not-allowed;
+}
+
+.ant-segmented-item:has(:focus-visible) {
+	outline: 2px solid var(--pyx-primary);
+}
+
+.ant-segmented-item-input {
+	position: absolute;
+	width: 0;
+	height: 0;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.ant-segmented-item-label {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	padding: 0 15px;
+	overflow: hidden;
+	line-height: var(--ant-control-height);
+	white-space: nowrap;
+}
+
+/* Alerts. */
+
+.ant-alert {
+	display: flex;
+	align-items: center;
+	margin-bottom: 16px;
+	padding: 8px 12px;
+	border: 1px solid;
+	border-radius: var(--pyx-radius-card);
+	color: var(--pyx-text);
+	font-size: 14px;
+	line-height: calc(22 / 14);
+	overflow-wrap: break-word;
+}
+
+.ant-alert-error {
+	border-color: var(--pyx-error-border);
+	background: var(--pyx-error-tint);
+}
+
+.ant-alert-warning {
+	border-color: var(--pyx-amber-border);
+	background: var(--pyx-amber-tint);
+}
+
+.ant-alert-section {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Dialogs. A dialog fades in and out; the browser takes a closed one off the page once it has faded, where it can animate display. */
+
+.ant-modal-root {
+	display: contents;
+}
+
+.ant-modal-wrap {
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+	display: flex;
+	overflow: auto;
+	background: rgba(0, 0, 0, 0.45);
+	transition: opacity 150ms linear, display 150ms allow-discrete;
+}
+
+.ant-modal-root:not([data-open]) .ant-modal-wrap {
+	opacity: 0;
+	pointer-events: none;
+}
+
+@starting-style {
+	.ant-modal-root[data-open] .ant-modal-wrap {
+		opacity: 0;
+	}
+}
+
+.ant-modal {
+	width: 520px;
+	max-width: calc(100vw - 32px);
+	margin: auto;
+	font-size: 14px;
+	line-height: calc(22 / 14);
+}
+
+.ant-modal-lg {
+	width: 800px;
+}
+
+.ant-modal-container {
+	position: relative;
+	padding: 20px 24px;
+	border-radius: var(--pyx-radius-card);
+	background: var(--pyx-surface);
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05);
+}
+
+.ant-modal-header {
+	margin-bottom: 8px;
+}
+
+.ant-modal-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.5;
+	overflow-wrap: break-word;
+}
+
+.ant-modal-body {
+	line-height: calc(22 / 14);
+	overflow-wrap: break-word;
+}
+
+.ant-modal-scrollable .ant-modal-body {
+	max-height: calc(100vh - 216px);
+	overflow: auto;
+}
+
+.ant-modal-footer {
+	margin-top: 12px;
+	text-align: end;
+}
+
+.ant-modal-footer > .ant-btn + .ant-btn {
+	margin-inline-start: 8px;
+}
+
+/* Tables on the repository's pages. */
+
+.pyx-table {
+	width: 100%;
+	margin-bottom: 16px;
+	border-collapse: separate;
+	border-spacing: 0;
+	line-height: calc(22 / 14);
+	text-align: start;
+}
+
+.pyx-table th,
+.pyx-table td {
+	padding: 8px;
+	border-bottom: 1px solid var(--pyx-lane);
+	overflow-wrap: break-word;
+	transition: background 0.2s;
+}
+
+.pyx-table th {
+	background: var(--pyx-ground);
+	color: var(--pyx-text-2);
+	font-weight: 600;
+	text-align: start;
+}
+
+.pyx-table th:first-child {
+	border-start-start-radius: var(--pyx-radius-card);
+}
+
+.pyx-table th:last-child {
+	border-start-end-radius: var(--pyx-radius-card);
+}
+
+.pyx-table-hover tbody tr:hover td {
+	background: var(--pyx-ground);
+}

@@ -1,7 +1,3 @@
-using Blazorise;
-using Blazorise.AntDesign;
-using Blazorise.Icons.AntDesign;
-
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
@@ -153,7 +149,6 @@ internal sealed class ProjectListHost : IAsyncDisposable
 		services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
 		GateStubJsRuntime browser = new();
 		services.AddSingleton<IJSRuntime>(browser);
-		services.AddBlazorise().AddAntDesignProviders().AddAntDesignIcons();
 		services.AddSingleton(sessions);
 		services.AddSingleton(controller);
 		services.AddSingleton(imports.Imports);

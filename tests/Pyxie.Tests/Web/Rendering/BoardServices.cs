@@ -1,7 +1,3 @@
-using Blazorise;
-using Blazorise.AntDesign;
-using Blazorise.Icons.AntDesign;
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,7 +22,6 @@ internal static class BoardServices
 		ServiceCollection services = new();
 		services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
 		services.AddSingleton(jsRuntime);
-		services.AddBlazorise().AddAntDesignProviders().AddAntDesignIcons();
 		services.AddSingleton(database.ContextFactory);
 		services.AddSingleton<Pyxie.Data.Persistence.IProjectDbContextSource>(database.ContextSource);
 		services.AddSingleton<TimeProvider>(database.Clock);

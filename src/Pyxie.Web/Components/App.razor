@@ -7,10 +7,8 @@
 	<base href="/" />
 	<link rel="icon" type="image/svg+xml" href="@Assets["brand/pyxie-mark-small.svg"]" />
 	<ResourcePreloader />
-	<link rel="stylesheet" href="_content/Blazorise.AntDesign/antd.css" />
-	<link rel="stylesheet" href="_content/Blazorise.Icons.AntDesign/blazorise.icons.antdesign.css" />
-	<link rel="stylesheet" href="_content/Blazorise/blazorise.css" />
-	<link rel="stylesheet" href="_content/Blazorise.AntDesign/blazorise.antdesign.css" />
+	<link rel="stylesheet" href="@Assets["lib/easymde/easymde.min.css"]" />
+	<link rel="stylesheet" href="@Assets["controls.css"]" />
 	<link rel="stylesheet" href="@Assets["app.css"]" />
 	<link rel="stylesheet" href="@Assets["Pyxie.Web.styles.css"]" />
 	<ImportMap />
@@ -21,6 +19,7 @@
 	<Routes @rendermode="InteractiveServer" />
 	<ReconnectModal />
 	<script type="module" src="@Assets["instruction-input.js"]"></script>
+	<script type="module" src="@Assets["controls.js"]"></script>
 	<script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 

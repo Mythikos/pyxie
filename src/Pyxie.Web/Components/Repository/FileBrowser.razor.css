@@ -56,10 +56,6 @@ a.entry:hover {
 	color: var(--pyx-text-muted);
 }
 
-.file-browser ::deep .ant-table-cell {
-	padding: 10px 18px;
-}
-
 .file-browser ::deep .entry-size {
 	width: 120px;
 	text-align: right;

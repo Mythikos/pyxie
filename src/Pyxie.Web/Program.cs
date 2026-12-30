@@ -12,7 +12,6 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents()
 builder.Services.AddPyxieDatabase(builder.Configuration);
 builder.Services.AddPyxieData();
 builder.Services.AddPyxieRuntime(builder.Configuration);
-builder.Services.AddPyxieBlazorise(builder.Configuration);
 PyxieMcpHosting.Register(builder.Services);
 
 WebApplication app = builder.Build();

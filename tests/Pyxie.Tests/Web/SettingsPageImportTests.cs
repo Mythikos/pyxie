@@ -1,7 +1,5 @@
-using Blazorise;
-using Blazorise.Markdown;
-
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Colors;
@@ -15,6 +13,7 @@ using Pyxie.Data.Transfer.Files;
 using Pyxie.Runtime.Orchestration;
 using Pyxie.Tests.Support;
 using Pyxie.Tests.Web.Rendering;
+using Pyxie.Web.Components.Controls;
 using Pyxie.Web.Components.Pages;
 using Pyxie.Web.Components.Settings;
 
@@ -53,7 +52,7 @@ public sealed class SettingsPageImportTests
 			TransferSection.Instructions => exported with { Instructions = InstructionTemplates.Default with { Worker = "Imported worker standard" } },
 			_ => exported with { Sandbox = new SandboxSettingsInput(ImportedDockerfile) },
 		};
-		await page.RaiseComponentEventAsync<FileInput, FileChangedEventArgs>(input => input.Changed, new FileChangedEventArgs([new PickedSettingsFile(SettingsFileWriter.Write(file))]));
+		await page.RaiseComponentEventAsync<InputFile, InputFileChangeEventArgs>(input => input.OnChange, new InputFileChangeEventArgs([new PickedSettingsFile(SettingsFileWriter.Write(file))]));
 
 		await page.ClickAsync(await SettingsImportDialogUnderTest.FindImportButtonAsync(page));
 

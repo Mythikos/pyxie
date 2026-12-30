@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 
+using Pyxie.Web.Components.Controls;
+
 using Xunit;
 
 // A renderer cannot be written without the render tree types: it must override UpdateDisplayAsync, and finding what a person can press means reading the frames. The analyzer's warning is about application code depending on types that may change, which is what a test host of the framework does on purpose, as bUnit does.
@@ -263,6 +265,17 @@ public sealed class GateInteractiveHost : Renderer
 		return !(wrap.Attribute("style") ?? string.Empty).Contains("display: none", StringComparison.Ordinal);
 	}
 
+	/// <summary>Asks to close the open modal, as the browser does when a person presses Escape or the backdrop.</summary>
+	/// <param name="modal">The modal's root, read from this host after the last interaction.</param>
+	/// <param name="byEscape">Whether the person pressed Escape; otherwise they pressed the backdrop.</param>
+	/// <returns>A task that completes when the components have handled the request and rendered.</returns>
+	public async Task DismissModalAsync(GateRenderedElement modal, bool byEscape)
+	{
+		Assert.True(modal.EventHandlers.TryGetValue("onmodaldismiss", out ulong handler), $"The <{modal.Name}> has no handler for a request to close it.");
+
+		await RaiseAsync(handler, new ModalDismissEventArgs { ByEscape = byEscape });
+	}
+
 	/// <summary>Reads the text of every element that has a class.</summary>
 	/// <param name="cssClass">The class to look for.</param>
 	/// <returns>The text of each element, in document order.</returns>
@@ -331,6 +344,16 @@ public sealed class GateInteractiveHost : Renderer
 		Assert.True(element.EventHandlers.TryGetValue(eventName, out ulong handler), $"The <{element.Name}> has no input handler.");
 
 		await RaiseAsync(handler, new ChangeEventArgs { Value = value });
+	}
+
+	/// <summary>Leaves a text field, which makes the browser report a change to its text.</summary>
+	/// <param name="element">The field, read from this host after the last interaction.</param>
+	/// <returns>A task that completes when the component has handled the change and rendered.</returns>
+	public async Task LeaveAsync(GateRenderedElement element)
+	{
+		Assert.True(element.EventHandlers.TryGetValue("onchange", out ulong handler), $"The <{element.Name}> has no change handler.");
+
+		await RaiseAsync(handler, new ChangeEventArgs { Value = element.Attribute("value") ?? string.Empty });
 	}
 
 	/// <summary>Presses a key while an element has the focus.</summary>
@@ -433,7 +456,7 @@ public sealed class GateInteractiveHost : Renderer
 	/// <inheritdoc/>
 	protected override Task UpdateDisplayAsync(in RenderBatch renderBatch)
 	{
-		// A component can render on its own between a test's reading an element and pressing it, as a Blazorise modal does when its opening animation ends. A browser would send the press to the element as it shows it, so what such a render replaced keeps working until the next interaction has been sent.
+		// A component can render on its own between a test's reading an element and pressing it, as one does when the work it started ends. A browser would send the press to the element as it shows it, so what such a render replaced keeps working until the next interaction has been sent.
 		bool isLate = !_holdsAcknowledgements && _interactions == 0 && ReplacesReadHandler(renderBatch.DisposedEventHandlerIDs);
 		if (!_holdsAcknowledgements && !isLate)
 		{

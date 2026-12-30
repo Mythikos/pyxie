@@ -2,7 +2,9 @@
 	padding: 0 20px 14px;
 }
 
+/* Positioned, so the headings only a screen reader gets scroll with the table and do not widen the page. */
 .agent-scroll {
+	position: relative;
 	overflow-x: auto;
 }
 

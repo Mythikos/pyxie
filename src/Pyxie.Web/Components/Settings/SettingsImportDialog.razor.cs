@@ -146,7 +146,7 @@ public partial class SettingsImportDialog : ComponentBase, IDisposable
 		await FinishAsync();
 	}
 
-	// The modal reports a close the person made, with Escape or the backdrop, and repeats late, 150 ms after its animation, the showing and hiding its parent asked for. Only a close made while the dialog is open is passed on.
+	// The modal reports a close the person made, with Escape or the backdrop. Only one made while the dialog is open is passed on.
 	private async Task OnModalVisibleChangedAsync(bool visible)
 	{
 		if (!visible && _opening.IsOpen && !_busy)

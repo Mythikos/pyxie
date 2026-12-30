@@ -5,12 +5,12 @@
 <SettingsPanel Section="SettingsSections.Sandbox" style="--settings-panel-gap: 16px; --settings-panel-bottom: 20px">
 	@if (_error is not null)
 	{
-		<Alert Color="Color.Danger" Visible="true">@_error</Alert>
+		<Alert Color="Color.Danger">@_error</Alert>
 	}
 	@* A failed build's error goes with its log below, so a refused save never leaves the log without it. *@
 	@if (FailedBuild is SandboxImageBuild failed)
 	{
-		<Alert Color="Color.Danger" Visible="true">@failed.Error</Alert>
+		<Alert Color="Color.Danger">@failed.Error</Alert>
 	}
 	<div class="sandbox-columns">
 		<div class="sandbox-editor">
@@ -19,7 +19,7 @@
 			<div class="sandbox-actions">
 				@if (BuiltTag is string tag)
 				{
-					<span class="sandbox-built"><Icon Name="IconName.CheckCircle" IconStyle="IconStyle.Solid" />Built</span>
+					<span class="sandbox-built"><Icon Name="IconName.CheckCircle" />Built</span>
 					<code class="sandbox-tag">@tag</code>
 				}
 				<div class="sandbox-buttons">

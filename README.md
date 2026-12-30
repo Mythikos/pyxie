@@ -94,7 +94,6 @@ Set in `src/Pyxie.Web/appsettings.json`, an environment-specific file, or enviro
 | `Workspace:Root` | `%LOCALAPPDATA%\Pyxie` | Where Pyxie keeps its data: the machine database (`pyxie.db`, the list of projects), the sign-ins agents' sandboxes get (`secrets`), and one folder per project under `projects` (its database, hub, the host side of its card sandboxes, and round logs). Keep it outside every repository |
 | `Workspace:Repository` | empty | The full path of a local Git repository whose project is open at startup, imported the first time |
 | `AllowedHosts` | `localhost;127.0.0.1;[::1]` | Host names the app answers to. Pyxie has no sign-in and runs commands, so it only answers local names, which stops other web pages reaching it through DNS rebinding |
-| `Blazorise:ProductToken` | empty | Optional Blazorise product token; keep it in user secrets or an environment variable, not source control |
 
 ## Develop
 

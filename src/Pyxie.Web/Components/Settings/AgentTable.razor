@@ -7,7 +7,7 @@
 		@if (_error is not null)
 		{
 			<div class="agent-error">
-				<Alert Color="Color.Danger" Visible="true">@_error</Alert>
+				<Alert Color="Color.Danger">@_error</Alert>
 			</div>
 		}
 		@if (_agents.Count > 0)
@@ -35,10 +35,10 @@
 								<td>@(agent.Harness == HarnessKind.Other ? "—" : HarnessInfo.AuthenticationName(agent.Authentication))</td>
 								<td><code class="agent-command"><TokenizedText Text="@CommandLine(agent)" /></code></td>
 								<td class="agent-role">
-									<Check TValue="bool" Value="@agent.CanWork" ValueChanged="@((bool canWork) => SetWorkAsync(agent, canWork))" Disabled="@_busy" aria-label="@($"{agent.Name} can work")" />
+									<Check Value="@agent.CanWork" ValueChanged="@((bool canWork) => SetWorkAsync(agent, canWork))" Disabled="@_busy" aria-label="@($"{agent.Name} can work")" />
 								</td>
 								<td class="agent-role">
-									<Check TValue="bool" Value="@agent.CanReview" ValueChanged="@((bool canReview) => SetReviewAsync(agent, canReview))" Disabled="@_busy" aria-label="@($"{agent.Name} can review")" />
+									<Check Value="@agent.CanReview" ValueChanged="@((bool canReview) => SetReviewAsync(agent, canReview))" Disabled="@_busy" aria-label="@($"{agent.Name} can review")" />
 								</td>
 								<td class="agent-role">
 									<input type="radio" name="merge-agent" class="agent-radio" checked="@agent.CanMerge" disabled="@_busy" aria-label="@($"{agent.Name} resolves merge conflicts")" @onchange="@(() => SetMergeAgentAsync(agent.Id))" />

@@ -1,0 +1,9 @@
+@inherits ControlBase
+@if (Type == ButtonType.Link)
+{
+	<a @ref="ElementRef" id="@_id" class="@ButtonClasses" style="@Style" role="button" href="@To" @attributes="Attributes">@ChildContent</a>
+}
+else
+{
+	<button @ref="ElementRef" id="@_id" type="@(Type == ButtonType.Submit ? "submit" : "button")" class="@ButtonClasses" style="@Style" disabled="@Disabled" @onclick="@OnClickAsync" @attributes="Attributes">@if (Loading){<span class="ant-btn-loading-icon"><Icon Name="IconName.Loading" Class="anticon-spin" /></span><span>@ChildContent</span>}else{@ChildContent}</button>
+}

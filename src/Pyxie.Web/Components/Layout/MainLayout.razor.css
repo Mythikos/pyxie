@@ -7,24 +7,20 @@
 	background: var(--pyx-ground);
 }
 
-/* Blazorise makes the root layout exactly the viewport's height and hides what overflows it, for a layout whose content scrolls inside; here the document scrolls, so the root grows with the page. */
-.app-shell ::deep .app-layout {
+.app-layout {
 	display: flex;
 	flex-direction: column;
 	flex: 1 0 auto;
-	height: auto;
 	min-width: 0;
-	overflow: visible;
 	background: var(--pyx-ground);
 }
 
-.app-shell ::deep .app-header {
+.app-header {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px 28px;
 	flex: none;
-	height: auto;
 	min-height: 56px;
 	padding: 10px 24px;
 	background: var(--pyx-coat);
@@ -37,22 +33,21 @@
 	min-width: 0;
 }
 
-.app-shell ::deep .app-content {
+.app-content {
 	display: flex;
 	flex-direction: column;
 	flex: 1 0 auto;
 	min-width: 0;
-	overflow: visible;
 	padding: 20px 24px 28px;
 }
 
 @media (max-width: 600px) {
-	.app-shell ::deep .app-header {
+	.app-header {
 		gap: 10px 16px;
 		padding: 10px 16px;
 	}
 
-	.app-shell ::deep .app-content {
+	.app-content {
 		padding: 16px 16px 24px;
 	}
 }

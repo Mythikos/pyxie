@@ -74,7 +74,7 @@
 	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* Tokens. :root outranks the html block where Blazorise.AntDesign defines its defaults, so the mapping below wins regardless of stylesheet order. */
+/* Tokens. */
 
 :root {
 	/* Colors (docs/design/README.md). */
@@ -134,6 +134,8 @@
 	--pyx-stopped-pill-text: #D9DAE0;
 	/* Amber is too light for text on white; this keeps warnings at 4.5:1. */
 	--pyx-amber-strong: #8F6214;
+	--pyx-amber-tint: #FBF4E6;
+	--pyx-amber-border: #EBD3A2;
 
 	/* Type. */
 	--pyx-font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
@@ -148,134 +150,7 @@
 	--pyx-radius-lane: 12px;
 	--pyx-radius-panel: 14px;
 	--pyx-shadow-running: 0 1px 2px rgba(20, 20, 25, 0.05);
-
-	/* Ant Design palette, mapped onto the tokens. */
-	--ant-primary-color: var(--pyx-primary);
-	--ant-primary-color-hover: var(--pyx-primary-hover);
-	--ant-primary-color-active: var(--pyx-primary-hover);
-	--ant-primary-1: var(--pyx-success-tint);
-	--ant-primary-2: var(--pyx-open-chip);
-	--ant-primary-3: #B5D19F;
-	--ant-primary-4: #7FA870;
-	--ant-primary-5: var(--pyx-primary-hover);
-	--ant-color-primary: var(--pyx-primary);
-	--ant-color-primary-hover: var(--pyx-primary-hover);
-	--ant-color-primary-active: var(--pyx-primary-hover);
-	--ant-color-primary-bg: var(--pyx-success-tint);
-	--ant-color-primary-bg-hover: var(--pyx-open-chip);
-	--ant-color-primary-border: #B5D19F;
-	--ant-color-primary-border-hover: #7FA870;
-	--ant-control-outline: rgba(61, 115, 54, 0.2);
-	--ant-color-link: var(--pyx-primary);
-	--ant-color-link-hover: var(--pyx-primary-hover);
-	--ant-color-link-active: var(--pyx-primary-hover);
-
-	--ant-success-color: var(--pyx-success);
-	--ant-success-color-hover: var(--pyx-success);
-	--ant-success-color-active: var(--pyx-primary-hover);
-	--ant-success-color-outline: rgba(78, 138, 52, 0.2);
-	--ant-success-color-deprecated-bg: var(--pyx-success-tint);
-	--ant-success-color-deprecated-border: #B5D19F;
-	--ant-color-success-text: var(--pyx-primary-hover);
-
-	--ant-error-color: var(--pyx-error);
-	--ant-error-color-hover: var(--pyx-error);
-	--ant-error-color-active: var(--pyx-error-text);
-	--ant-error-color-outline: rgba(194, 59, 59, 0.2);
-	--ant-error-color-deprecated-bg: var(--pyx-error-tint);
-	--ant-error-color-deprecated-border: var(--pyx-error-border);
-	--ant-color-error-text: var(--pyx-error-text);
-	--ant-color-error-border-hover: var(--pyx-error-border);
-
-	--ant-warning-color: var(--pyx-amber);
-	--ant-warning-color-hover: var(--pyx-amber);
-	--ant-warning-color-active: var(--pyx-amber-text);
-	--ant-warning-color-deprecated-bg: #FBF4E6;
-	--ant-warning-color-deprecated-border: #EBD3A2;
-	--ant-color-warning-text: var(--pyx-amber-strong);
-
-	--ant-info-color: var(--pyx-primary);
-	--ant-info-color-deprecated-bg: var(--pyx-success-tint);
-	--ant-info-color-deprecated-border: #B5D19F;
-
-	/* Ant Design text, surfaces, borders, and fills. */
-	--ant-color-text: var(--pyx-text);
-	--ant-color-text-heading: var(--pyx-text);
-	--ant-color-text-secondary: var(--pyx-text-2);
-	--ant-color-text-label: var(--pyx-text-2);
-	--ant-color-text-tertiary: var(--pyx-text-muted);
-	--ant-color-text-description: var(--pyx-text-muted);
-	--ant-color-text-quaternary: var(--pyx-switch-off);
-	--ant-color-text-placeholder: var(--pyx-text-muted);
-	--ant-color-text-disabled: var(--pyx-handle);
-	--ant-color-bg-base: var(--pyx-surface);
-	--ant-color-bg-layout: var(--pyx-ground);
-	--ant-color-bg-container: var(--pyx-surface);
-	--ant-color-bg-elevated: var(--pyx-surface);
-	--ant-color-bg-container-disabled: var(--pyx-ground);
-	--ant-color-border: var(--pyx-border-strong);
-	--ant-color-border-secondary: var(--pyx-border);
-	--ant-color-split: var(--pyx-lane);
-	--ant-color-fill: var(--pyx-border-strong);
-	--ant-color-fill-secondary: var(--pyx-lane);
-	--ant-color-fill-tertiary: var(--pyx-lane);
-	--ant-color-fill-quaternary: var(--pyx-ground);
-	--ant-color-fill-alter: var(--pyx-ground);
-	--ant-color-fill-content: var(--pyx-lane);
-
-	/* Ant Design type, shape, and sizes. */
-	--ant-font-family: var(--pyx-font-ui);
-	--ant-font-family-code: var(--pyx-font-mono);
-	--ant-border-radius-xs: 4px;
-	--ant-border-radius-sm: var(--pyx-radius-control-sm);
-	--ant-border-radius: var(--pyx-radius-control);
-	--ant-border-radius-lg: var(--pyx-radius-card);
-	--ant-control-height: 36px;
-	--ant-control-height-sm: 28px;
-	--ant-control-height-lg: 40px;
-
-	/* The design allows one shadow, on running cards; Ant's elevation shadows are off. */
-	--ant-box-shadow-tertiary: none;
-	--ant-button-default-shadow: none;
-	--ant-button-primary-shadow: none;
-	--ant-button-danger-shadow: none;
-
-	/* Ant Design components. */
-	--ant-button-font-weight: 500;
-	--ant-button-default-color: var(--pyx-text);
-	--ant-button-default-border-color: var(--pyx-border-strong);
-	--ant-button-default-hover-bg: var(--pyx-ground);
-	--ant-button-default-hover-color: var(--pyx-text);
-	--ant-button-default-hover-border-color: var(--pyx-handle);
-	--ant-button-default-active-bg: var(--pyx-lane);
-	--ant-button-default-active-color: var(--pyx-text);
-	--ant-button-default-active-border-color: var(--pyx-handle);
-	--ant-switch-track-height: 24px;
-	--ant-switch-track-min-width: 40px;
-	--ant-switch-track-padding: 3px;
-	--ant-switch-handle-size: 18px;
-	--ant-switch-handle-shadow: none;
-	--ant-tabs-ink-bar-color: var(--pyx-primary);
-	--ant-tabs-item-color: var(--pyx-text-2);
-	--ant-tabs-item-hover-color: var(--pyx-text);
-	--ant-tabs-item-selected-color: var(--pyx-text);
-	--ant-tabs-item-active-color: var(--pyx-text);
-	--ant-table-header-bg: var(--pyx-ground);
-	--ant-table-header-color: var(--pyx-text-2);
-	--ant-table-header-split-color: transparent;
-	--ant-table-border-color: var(--pyx-lane);
-	--ant-table-row-hover-bg: var(--pyx-ground);
-	--ant-segmented-bg: var(--pyx-segmented-track);
-	--ant-segmented-thumb-box-shadow: 0 1px 2px rgba(20, 20, 25, 0.08);
-	--ant-segmented-item-color: var(--pyx-text-2);
-	--ant-segmented-item-selected-color: var(--pyx-text);
-	--ant-tag-default-bg: var(--pyx-lane);
-	--ant-tag-default-color: var(--pyx-text-2);
-	--ant-progress-default-color: var(--pyx-eye);
-	--ant-progress-remaining-color: var(--pyx-lane);
-
-	/* Blazorise's static Ant styles read these first: Color.Dark is the coat (the Import button). */
-	--b-theme-dark: var(--pyx-coat);
+	--pyx-shadow-segment: 0 1px 2px rgba(20, 20, 25, 0.08);
 }
 
 /* Base. */
@@ -302,16 +177,6 @@ samp {
 	font-family: var(--pyx-font-mono);
 }
 
-/* Blazorise's Ant stylesheet draws a tinted box around every code element; Pyxie shows code as plain mono text and boxes only where a component asks for it. */
-code {
-	margin: 0;
-	padding: 0;
-	border: 0;
-	border-radius: 0;
-	background: none;
-	font-size: inherit;
-}
-
 a {
 	color: var(--pyx-primary);
 }
@@ -325,32 +190,19 @@ a:hover {
 	outline-offset: 2px;
 }
 
-/* Ant's own focus rules would otherwise win: antd.css drops the outline of every focused link (a:focus), and rings buttons, switches and checkboxes in the pale primary border, about 1.5:1 on the ground. Same specificity as Ant's, and this sheet loads after it. */
-a:focus-visible,
-.ant-btn:not(:disabled):focus-visible,
-.ant-switch:focus-visible,
+/* A checkbox's own element is unseen, so the ring goes around the box that is drawn for it. */
 .ant-checkbox:has(.ant-checkbox-input:focus-visible) {
 	outline: 2px solid var(--pyx-primary);
 	outline-offset: 2px;
 }
 
 /* On the coat the primary green is too dark to see (2.7:1); the header's controls ring in the eye green, as its links do. */
-.app-header .ant-btn:not(:disabled):focus-visible {
+.app-header .ant-btn:focus-visible {
 	outline-color: var(--pyx-eye);
 }
 
 h1:focus {
 	outline: none;
-}
-
-/* The design's checkboxes are the browser's own: square-cornered, unlike Ant's, which take the small control radius and read as round. */
-.ant-checkbox {
-	border-radius: var(--ant-border-radius-xs);
-}
-
-/* Ant draws an unchecked checkbox with the control border, too faint to find a box by (WCAG 1.4.11 wants 3:1); the browser's own box is as dark as muted text, like the radios beside it. */
-.ant-checkbox:not(.ant-checkbox-checked):not(.ant-checkbox-disabled) {
-	border-color: var(--pyx-text-muted);
 }
 
 /* Shared classes. */
@@ -399,11 +251,11 @@ h1:focus {
 
 /* On a category's own color the primary green can vanish (1.3:1 on a mid gray), so the focus rings inside the chip, and inside an editor in that color, are drawn in the chip's text color, which reads on it at 4.5:1 or more. */
 .pyx-chip-custom :focus-visible,
-.pyx-chip-custom .ant-btn:not(:disabled):focus-visible {
+.pyx-chip-custom .ant-btn:focus-visible {
 	outline-color: var(--chip-ink);
 }
 
-/* Ant marks a focused text field only by turning its border primary green, which can vanish on a category's own color, so a field in an editor in that color gets the ring too. */
+/* A focused text field is marked only by turning its border primary green, which can vanish on a category's own color, so a field in an editor in that color gets the ring too. */
 .pyx-chip-custom .ant-input:focus-visible {
 	outline: 2px solid var(--chip-ink);
 	outline-offset: 2px;
