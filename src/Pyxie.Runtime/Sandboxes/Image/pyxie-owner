@@ -1,0 +1,40 @@
+#!/bin/sh
+# Lets the node user, which runs every command, and Pyxie on the host use each other's files in the output folder. On a Linux host a mounted
+# folder keeps its real owner, so node takes the user and group id of whoever made the folder, which is whoever runs Pyxie: node can write
+# there, and Pyxie can read and delete what node made, whatever its mode. Pyxie running as root needs no such match, and no agent may be root,
+# so node keeps its own id and is given the folder instead. Runs as root when the sandbox starts, and again before a kept sandbox's next round.
+set -eu
+
+out=/pyxie/out
+owner="$(stat -c %u "$out")"
+group="$(stat -c %g "$out")"
+
+if [ "$owner" = 0 ]; then
+	# Docker Desktop shows the host's folders as root's and lets every user write to them, so the test below decides, not this.
+	chown node: "$out" 2>/dev/null || true
+elif [ "$owner" != "$(id -u node)" ]; then
+	[ "$group" != 0 ] || group="$(id -g node)"
+	sed -i "s/^node:\([^:]*\):[0-9]*:/node:\1:$group:/" /etc/group
+	sed -i "s/^node:\([^:]*\):[0-9]*:[0-9]*:/node:\1:$owner:$group:/" /etc/passwd
+fi
+
+# What the image, or a volume from before node had this id, holds as the old id's. The folder itself goes last, so a change cut short is
+# picked up again.
+for folder in /home/node /work /pyxie/auth; do
+	[ -d "$folder" ] || continue
+	was="$(stat -c %u "$folder")"
+	if [ "$was" != 0 ] && [ "$was" != "$(id -u node)" ]; then
+		find "$folder" -xdev -mindepth 1 -uid "$was" -exec chown -h node: {} +
+		chown node: "$folder"
+	fi
+done
+
+# Made here, as node, so that Pyxie never makes them as a user node is not.
+if ! setpriv --reuid node --regid node --clear-groups sh -c 'umask 022; mkdir -p "$1/media/files" && test -w "$1" && test -w "$1/media/files"' sh "$out"; then
+	echo "pyxie-owner: the sandbox cannot write to its output folder. Check who owns Pyxie's workspace folder and that it is on a local disk." >&2
+	exit 1
+fi
+if ! setpriv --reuid node --regid node --clear-groups test -r /pyxie/in -a -x /pyxie/in; then
+	echo "pyxie-owner: the sandbox cannot read its input folder. Start Pyxie with a umask that lets other users read, such as 022." >&2
+	exit 1
+fi

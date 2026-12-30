@@ -21,3 +21,6 @@ appsettings.*.local.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# A project database a published release made, which the upgrade tests open.
+!tests/Pyxie.Tests/Persistence/Fixtures/*.db

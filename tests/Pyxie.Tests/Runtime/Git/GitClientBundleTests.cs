@@ -122,6 +122,26 @@ public sealed class GitClientBundleTests
 	}
 
 	[Fact]
+	public async Task FetchBundleAsync_WhileAnotherProgramHoldsTheUnpackedObjectsOpen_StillTakesTheBranch()
+	{
+		await using ScratchFolder scratch = ScratchFolder.Create("pyxie-bundle");
+		await using TempGitRepository sandbox = await TempGitRepository.CreateAsync();
+		await using BareRepository hub = await BareRepository.CloneAsync(sandbox);
+		string baseCommit = await sandbox.GetHashAsync();
+		await sandbox.RunGitAsync("commit", "--quiet", "--allow-empty", "-m", "Work");
+		string bundle = scratch.Combine("hand-out.bundle");
+		await sandbox.Git.CreateBundleAsync(sandbox.Folder, bundle, ["refs/heads/main", $"^{baseCommit}"], Token);
+		using CancellationTokenSource fetched = CancellationTokenSource.CreateLinkedTokenSource(Token);
+		Task<FileStream?> scanner = Task.Factory.StartNew(() => HoldFirstPack(scratch.Folder, fetched.Token), Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+		await hub.Repository.Git.FetchBundleAsync(hub.Folder, bundle, $"+refs/heads/main:{Incoming}", Token);
+		await fetched.CancelAsync();
+		await using FileStream? held = await scanner;
+
+		Assert.Equal(await sandbox.GetHashAsync(), await hub.Repository.GetHashAsync(Incoming));
+	}
+
+	[Fact]
 	public async Task FetchBundleAsync_ForAnObjectThatFailsGitsChecks_ThrowsAndTakesNothing()
 	{
 		await using ScratchFolder scratch = ScratchFolder.Create("pyxie-bundle");
@@ -197,5 +217,26 @@ public sealed class GitClientBundleTests
 		ProcessResult result = await repository.Repository.TryRunGitAsync("cat-file", "-e", sha);
 
 		return result.Succeeded;
+	}
+
+	// Opens the first pack that appears the way a virus scanner does: others may read it, but not delete it on Windows.
+	private static FileStream? HoldFirstPack(string folder, CancellationToken cancellationToken)
+	{
+		while (!cancellationToken.IsCancellationRequested)
+		{
+			try
+			{
+				if (Directory.EnumerateFiles(folder, "pack-*.pack", SearchOption.AllDirectories).FirstOrDefault() is string pack)
+				{
+					return new FileStream(pack, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+				}
+			}
+			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+			{
+				// The folder is changing under the search.
+			}
+		}
+
+		return null;
 	}
 }

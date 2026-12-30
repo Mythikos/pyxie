@@ -2,6 +2,8 @@
 
 Pyxie is a local kanban board for coding agents. Queue a card, choose its worker and optional reviewer, and start the pipeline. Pyxie runs the work in Docker, checks the resulting commit, and merges it into the project's target branch.
 
+![The board, with cards in the Queue, In Progress, Gates, Review, and Complete lanes](docs/images/board.png)
+
 ## How the agent loop works
 
 ```mermaid
@@ -32,24 +34,42 @@ Each revision goes through the gates again. On the next review, the reviewer get
 | Project repositories | Import a local folder or URL into a project-local bare Git repository called the hub. Clone, pull, or push to the hub, browse branches and history, or download a branch as a ZIP. |
 | Sandboxes and settings | Customize the project Dockerfile and transfer agents, ordered gates, category colors, sandbox settings, and instructions between projects. [Sandboxes](docs/sandboxing.md) · [Settings files](docs/settings-file.md) |
 
+![Settings, with agents, gates, categories, and the sandbox Dockerfile](docs/images/settings.png)
+
 ## Run locally
 
-### Install a release
+You need Git, and Docker with Linux containers: Docker Desktop on Windows or macOS, or Docker Engine on Linux (rootless Docker is not supported). On Linux your user must be able to run `docker` without `sudo`.
 
-1. Install Git and confirm that `git --version` works in your terminal.
-2. For the pipeline, install and start Docker Desktop on Windows or macOS, or Docker Engine with the Docker CLI on Linux. On Windows, select Linux containers. Run `docker info --format '{{.OSType}}'` as the user who will run Pyxie and check that it prints `linux`.
-3. Download the ZIP for your operating system and processor from [GitHub Releases](https://github.com/Mythikos/pyxie/releases) and extract it. The ZIP includes the .NET runtime.
-4. Open a terminal in the extracted folder. Run `.\Pyxie.Web.exe` on Windows or `./Pyxie.Web` on macOS and Linux. Open the URL printed at startup.
+One command downloads Pyxie, builds it in Docker for your machine, starts it, and opens the board in your browser:
 
-### Run from source
+| System | Command |
+| --- | --- |
+| Linux, macOS | `git clone https://github.com/Mythikos/pyxie.git && ./pyxie/start.sh ./pyxie` |
+| Windows (PowerShell) | `git clone https://github.com/Mythikos/pyxie.git; .\pyxie\start.cmd .\pyxie` |
+
+The last word is the Git repository the board opens on. The command uses Pyxie's own as an example; give the folder of yours instead. It is imported the first time, and Pyxie works on a copy, never in your folder. The first build takes a few minutes. Press Ctrl+C to stop, and run `./pyxie/start.sh` or `.\pyxie\start.cmd` to start again; `git pull` first to update.
+
+### Other ways to run it
+
+**A release.** Download the ZIP for your operating system and processor from [GitHub Releases](https://github.com/Mythikos/pyxie/releases) and extract it; it includes the .NET runtime. In that folder, run `.\Pyxie.Web.exe` on Windows or `./Pyxie.Web` on macOS and Linux, and open the URL it prints.
+
+**From source.** Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then:
 
 ```shell
+git clone https://github.com/Mythikos/pyxie.git
+cd pyxie
 dotnet run --project src/Pyxie.Web
 ```
 
-Open the URL printed at startup. The included `http` launch profile defaults to <http://localhost:5280> and runs in the Development environment. Pyxie applies database migrations at startup.
+Open the URL printed at startup, by default <http://localhost:5280>. The included launch profile runs in the Development environment.
 
-**First card.** Import a repository on the Repository page, configure a worker in Settings, and add a card to the Queue. The pipeline starts stopped on each launch. Start it from the header. Blocked cards and cards that exhaust their attempts return to the top of the Queue for retry (five attempts by default).
+### Updating
+
+Pyxie updates each project's database when it opens the project, and first copies it to `backups` in the project's folder. Projects from v1.0.0 on keep their cards and history. See [updating a project](docs/settings-file.md#updating-a-project) to go back.
+
+### First card
+
+Import a repository on the Repository page, configure a worker in Settings, and add a card to the Queue. The pipeline starts stopped on each launch. Start it from the header. Blocked cards and cards that exhaust their attempts return to the top of the Queue for retry (five attempts by default).
 
 ### Agent setup
 
@@ -72,6 +92,7 @@ Set in `src/Pyxie.Web/appsettings.json`, an environment-specific file, or enviro
 | `Pipeline:RoundTimeoutMinutes` | `60` | How long an agent may run in one round (1-1440) |
 | `Pipeline:PollIntervalSeconds` | `5` | How often idle workers look for work (1-300) |
 | `Workspace:Root` | `%LOCALAPPDATA%\Pyxie` | Where Pyxie keeps its data: the machine database (`pyxie.db`, the list of projects), the sign-ins agents' sandboxes get (`secrets`), and one folder per project under `projects` (its database, hub, the host side of its card sandboxes, and round logs). Keep it outside every repository |
+| `Workspace:Repository` | empty | The full path of a local Git repository whose project is open at startup, imported the first time |
 | `AllowedHosts` | `localhost;127.0.0.1;[::1]` | Host names the app answers to. Pyxie has no sign-in and runs commands, so it only answers local names, which stops other web pages reaching it through DNS rebinding |
 | `Blazorise:ProductToken` | empty | Optional Blazorise product token; keep it in user secrets or an environment variable, not source control |
 
@@ -83,4 +104,8 @@ dotnet test
 dotnet format --verify-no-changes
 ```
 
-See [AGENTS.md](AGENTS.md) and [docs/coding-standards.md](docs/coding-standards.md).
+Set `PYXIE_DOCKER_TESTS=1` to also run the tests that need Docker. See [AGENTS.md](AGENTS.md) and [docs/coding-standards.md](docs/coding-standards.md).
+
+## License
+
+[MIT](LICENSE)

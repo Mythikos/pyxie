@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup>
+    <KnownAspNetCorePack Update="Microsoft.AspNetCore.App.Internal.Assets">
+      <AspNetCorePackVersion Condition="'%(KnownAspNetCorePack.TargetFramework)' == 'net10.0'">$(AspNetCoreInternalAssetsVersion)</AspNetCorePackVersion>
+    </KnownAspNetCorePack>
+  </ItemGroup>
+</Project>

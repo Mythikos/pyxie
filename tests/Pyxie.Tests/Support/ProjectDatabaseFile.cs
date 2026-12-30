@@ -18,7 +18,7 @@ public static class ProjectDatabaseFile
 		if (fromAnotherBuild)
 		{
 			await using ProjectDbContext context = Open(projectFolder);
-			await context.Database.ExecuteSqlRawAsync("UPDATE \"__EFMigrationsHistory\" SET \"MigrationId\" = '20000101000000_InitialCreate'", cancellationToken);
+			await context.Database.ExecuteSqlRawAsync("UPDATE \"__EFMigrationsHistory\" SET \"MigrationId\" = '20000101000000_InitialCreate' WHERE \"MigrationId\" = (SELECT MAX(\"MigrationId\") FROM \"__EFMigrationsHistory\")", cancellationToken);
 		}
 		else
 		{

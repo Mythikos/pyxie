@@ -12,13 +12,13 @@ RUN apt-get update \
 RUN npm install -g @anthropic-ai/claude-code @openai/codex @deepseek-ai/dsh@0.2.2-rc.5 \
 	&& npm cache clean --force
 
-COPY pyxie-sandbox pyxie-firewall pyxie-exec pyxie-attach /usr/local/bin/
-RUN chmod 755 /usr/local/bin/pyxie-sandbox /usr/local/bin/pyxie-firewall /usr/local/bin/pyxie-exec /usr/local/bin/pyxie-attach \
+COPY pyxie-sandbox pyxie-owner pyxie-firewall pyxie-exec pyxie-attach /usr/local/bin/
+RUN chmod 755 /usr/local/bin/pyxie-sandbox /usr/local/bin/pyxie-owner /usr/local/bin/pyxie-firewall /usr/local/bin/pyxie-exec /usr/local/bin/pyxie-attach \
 	&& mkdir -p /work /pyxie \
 	&& install -d -m 0700 -o node -g node /pyxie/auth \
 	&& chown node:node /work
 
-# The start script runs as root only to set the firewall; every command runs as the node user, which cannot change it.
+# The start script runs as root only to match the node user to the output folder and set the firewall; every command runs as the node user, which cannot change it.
 ENV HOME=/home/node \
 	DISABLE_AUTOUPDATER=1
 WORKDIR /work

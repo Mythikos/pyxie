@@ -380,7 +380,7 @@ public sealed class ProjectSetupServiceImportTests
 		return file;
 	}
 
-	// Makes a loose object unreadable, so the repository still names its commit but a clone of it cannot copy the object: another process holds it open on Windows (the caller disposes the returned stream to let go of it), and the file has no permissions elsewhere.
+	// Makes a loose object unreadable, so the repository still names its commit but a clone of it cannot copy the object: another process holds it open on Windows (the caller disposes the returned stream to let go of it), and elsewhere it is a link to nothing, which stops root too, whom no file mode does.
 	private static FileStream? BlockObject(string file)
 	{
 		if (OperatingSystem.IsWindows())
@@ -388,7 +388,8 @@ public sealed class ProjectSetupServiceImportTests
 			return new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
 		}
 
-		File.SetUnixFileMode(file, UnixFileMode.None);
+		File.Delete(file);
+		File.CreateSymbolicLink(file, file + ".missing");
 
 		return null;
 	}

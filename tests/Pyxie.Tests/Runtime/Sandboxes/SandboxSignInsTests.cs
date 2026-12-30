@@ -272,6 +272,7 @@ public sealed class SandboxSignInsTests : IDisposable
 	[InlineData("version: 1\nrecords: [invalid")]
 	[InlineData("version: 2\nrecords: {}")]
 	[InlineData("version: 1\nrecords:\n  deepseek-account-platform/default: {kind: grant, payload: {version: 1, issuer: 'https://example.org', token: other-secret}}")]
+	[InlineData("version: 1\nother-secret: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]")]
 	public async Task ForAgent_DeepSeekAccount_RequiresAnOfficialGrantAndKeepsParseErrorsPrivate(string content)
 	{
 		await using ScratchFolder scratch = new();

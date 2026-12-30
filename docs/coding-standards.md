@@ -8,7 +8,7 @@ These rules apply to every `.cs` and `.razor` file in `src/` and `tests/`. They 
 - A Razor component and its code-behind are one type: `Board.razor` with `Board.razor.cs`.
 - Folders and namespaces mirror each other exactly: namespace = project root namespace + folder path. A file in `src/Pyxie.Data/Services/Results/` declares `namespace Pyxie.Data.Services.Results;`.
 - Organize folders by responsibility (for example `Enums/`, `Entities/`, `Persistence/`, `Persistence/Configuration/`, `Persistence/Converters/`, `Services/`, `Services/Results/`, `Services/Inputs/`, `Limits/`, `DependencyInjection/`), not by type kind alone. Add a folder when a responsibility has more than a couple of types.
-- EF Core migrations are generator output: they keep the generated several-types-per-file layout and are exempt from this rule, from `CS1591`, and from style analysis through `generated_code` in `.editorconfig`. Never hand-edit the generated schema operations. Pyxie has no deployed data yet, so migrations are regenerated as a single `InitialCreate` after a model change until the first real deployment.
+- EF Core migrations are generator output: they keep the generated several-types-per-file layout and are exempt from this rule, from `CS1591`, and from style analysis through `generated_code` in `.editorconfig`. Never hand-edit the generated schema operations. A model change adds a migration; one that was released is never regenerated.
 - `Program.cs` is a short top-level file. Composition-root logic lives in `Pyxie.Web/Hosting/` as one extension class per file.
 - `OneTypePerFileTests` and `NamespaceMirrorsFolderTests` enforce this over `src/` and `tests/`.
 
