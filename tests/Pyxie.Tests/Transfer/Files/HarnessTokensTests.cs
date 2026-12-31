@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Pyxie.Tests.Transfer.Files;
 
-/// <summary>A settings file names a harness in its own vocabulary, never by the enum's member names or numbers. The version 2 names are pinned here; renaming one breaks every file already exported, so it takes a new file version instead. Every harness has exactly one name, and a name is read exactly as written.</summary>
+/// <summary>A settings file names a harness in its own vocabulary, never by the enum's member names or numbers. The current version's names are pinned here; renaming one breaks every file already exported, so it takes a new file version instead. Every harness has exactly one name, and a name is read exactly as written.</summary>
 public sealed class HarnessTokensTests
 {
 	public static TheoryData<HarnessKind> Harnesses { get; } = [.. Enum.GetValues<HarnessKind>()];
@@ -14,8 +14,9 @@ public sealed class HarnessTokensTests
 	[InlineData(HarnessKind.ClaudeCode, "claudeCode")]
 	[InlineData(HarnessKind.Codex, "codex")]
 	[InlineData(HarnessKind.DeepSeek, "deepSeek")]
+	[InlineData(HarnessKind.Antigravity, "antigravity")]
 	[InlineData(HarnessKind.Other, "other")]
-	public void ToToken_WritesTheVersion2NameOfTheHarness(HarnessKind harness, string token)
+	public void ToToken_WritesTheCurrentNameOfTheHarness(HarnessKind harness, string token)
 	{
 		Assert.Equal(token, HarnessTokens.ToToken(harness));
 	}
@@ -24,17 +25,18 @@ public sealed class HarnessTokensTests
 	[InlineData(HarnessKind.ClaudeCode, "claudeCode")]
 	[InlineData(HarnessKind.Codex, "codex")]
 	[InlineData(HarnessKind.DeepSeek, "deepSeek")]
+	[InlineData(HarnessKind.Antigravity, "antigravity")]
 	[InlineData(HarnessKind.Other, "other")]
-	public void TryParse_ReadsTheVersion2NameAsItsHarness(HarnessKind harness, string token)
+	public void TryParse_ReadsTheCurrentNameAsItsHarness(HarnessKind harness, string token)
 	{
-		Assert.True(HarnessTokens.TryParse(token, out HarnessKind parsed), $"\"{token}\" is the version 2 name of {harness}.");
+		Assert.True(HarnessTokens.TryParse(token, out HarnessKind parsed), $"\"{token}\" is the current name of {harness}.");
 		Assert.Equal(harness, parsed);
 	}
 
 	[Fact]
-	public void All_ListsTheVersion2NamesInTheOrderTheHarnessesAreOffered()
+	public void All_ListsTheCurrentNamesInTheOrderTheHarnessesAreOffered()
 	{
-		Assert.Equal(["claudeCode", "codex", "deepSeek", "other"], HarnessTokens.All);
+		Assert.Equal(["claudeCode", "codex", "deepSeek", "antigravity", "other"], HarnessTokens.All);
 	}
 
 	[Theory]

@@ -13,6 +13,7 @@ public static class HarnessTokens
 		(HarnessKind.ClaudeCode, "claudeCode"),
 		(HarnessKind.Codex, "codex"),
 		(HarnessKind.DeepSeek, "deepSeek"),
+		(HarnessKind.Antigravity, "antigravity"),
 		(HarnessKind.Other, "other"),
 	];
 
@@ -23,6 +24,9 @@ public static class HarnessTokens
 	internal static IReadOnlyList<string> Version1 { get; } = ["claudeCode", "codex", "openCode", "other"];
 
 	internal static IReadOnlyList<string> Version2 { get; } = ["claudeCode", "codex", "deepSeekApiKey", "deepSeekAccount", "other"];
+
+	/// <summary>The vocabulary of versions 3 to 5, from before Antigravity.</summary>
+	internal static IReadOnlyList<string> Version3 { get; } = ["claudeCode", "codex", "deepSeek", "other"];
 
 	/// <summary>Gets the name a settings file gives a harness.</summary>
 	/// <param name="harness">The harness.</param>
@@ -55,7 +59,12 @@ public static class HarnessTokens
 			return true;
 		}
 
-		return TryParse(token, out harness) && (version >= 3 || harness != HarnessKind.DeepSeek);
+		return TryParse(token, out harness) && harness switch
+		{
+			HarnessKind.DeepSeek => version >= 3,
+			HarnessKind.Antigravity => version >= 6,
+			_ => true,
+		};
 	}
 
 	/// <summary>Reads a harness from the name a settings file gives it, exactly as written.</summary>

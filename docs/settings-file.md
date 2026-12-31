@@ -4,14 +4,14 @@ A settings file carries a project's settings to another project, or to the same 
 
 Settings → Export downloads the open project's settings as `<project>.pyxie-settings.json` (`GET settings/export?project=<id>`). Settings → Import reads one, lists the sections it holds, and imports the ones the person leaves ticked.
 
-`Pyxie.Data/Transfer/Files` owns the file contract. Versions 1 and 2 share a JSON shape. Version 3 records authentication separately from the harness. Version 4 added project instructions and per-role launch messages. Version 5 carries the two briefings. `ISettingsTransferService` applies the import.
+`Pyxie.Data/Transfer/Files` owns the file contract. Versions 1 and 2 share a JSON shape. Version 3 records authentication separately from the harness. Version 4 added project instructions and per-role launch messages. Version 5 carries the two briefings. Version 6 has the same shape and adds the `antigravity` harness. `ISettingsTransferService` applies the import.
 
-## Format (version 5)
+## Format (version 6)
 
 ```json
 {
   "format": "pyxie.project-settings",
-  "version": 5,
+  "version": 6,
   "agents": [
     {
       "authentication": "account",
@@ -53,7 +53,7 @@ Settings → Export downloads the open project's settings as `<project>.pyxie-se
 - `format` and `version` are required; the writer puts them first, and a reader takes members in any order. A file whose `format` is anything else is not a settings file.
 - A section that is missing, or `null`, is not in the file and is not offered on import. An empty list is a section that holds nothing: importing it removes every item.
 - Every field of every item is required; `arguments` is `""` when there are none.
-- `harness` is one of `claudeCode`, `codex`, `deepSeek`, `other`.
+- `harness` is one of `claudeCode`, `codex`, `deepSeek`, `antigravity`, `other`.
 - `authentication` is `account` or `apiKey` for a built-in harness. A custom `other` harness uses `none`.
 - `color` is `#RRGGBB`, read in either case and written in upper case.
 - `dockerfile` is the Dockerfile in effect, normalized as a save normalizes it: the saved one, or the default when the project never saved one.
@@ -65,7 +65,7 @@ Settings → Export downloads the open project's settings as `<project>.pyxie-se
 
 Choose **Instructions** to import both briefings together. Versions 1–3 have no instructions section. Version 4 imports its `worker` and `reviewer` text and discards its legacy launch messages. If a version 4 role used only a launch message, its empty briefing blocks the Instructions section. The other sections can still be selected and imported.
 
-Versions 1 and 2 import Claude Code and Codex agents with Account authentication. Version 2 DeepSeek agents keep the method encoded in their old harness name. The retired `openCode` entry in version 1 imports as Other with its saved command and arguments. If an older Codex agent used `codex login --with-api-key`, select **API key** after import and save the key in `<Workspace:Root>\secrets\openai-api-key`. Version 3 exports the selected method for each agent. Credentials stay on the machine.
+Versions 1 and 2 import Claude Code and Codex agents with Account authentication. Version 2 DeepSeek agents keep the method encoded in their old harness name. The retired `openCode` entry in version 1 imports as Other with its saved command and arguments. If an older Codex agent used `codex login --with-api-key`, select **API key** after import and save the key in `<Workspace:Root>\secrets\openai-api-key`. Version 3 exports the selected method for each agent. Credentials stay on the machine. Versions before 6 do not know `antigravity`.
 
 - The shape and vocabulary of a version are frozen. Adding, renaming, or removing a field or a section, changing an encoding, or adding or removing a harness name makes a new version, read using its own vocabulary and the JSON shape defined for it; every older version keeps importing. The version 1 fixture in `SettingsFileCompatibilityTests` is never edited.
 - A file names its version before anything else is read, so a file from a newer Pyxie is refused as one ("exported by a newer Pyxie") instead of as a damaged file.

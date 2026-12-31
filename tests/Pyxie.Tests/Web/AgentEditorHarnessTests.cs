@@ -32,6 +32,7 @@ public sealed class AgentEditorHarnessTests
 	[Theory]
 	[InlineData("Codex", "codex", CodexArguments)]
 	[InlineData("DeepSeek", "dsh", "--profile headless --permission-mode danger-full-access --approval-policy never")]
+	[InlineData("Antigravity", "agy", "--dangerously-skip-permissions")]
 	[InlineData("Other", "", "")]
 	public async Task ChoosingAnotherHarnessOnANewAgentFillsInItsCommandAndArguments(string harness, string expectedCommand, string expectedArguments)
 	{
@@ -100,6 +101,7 @@ public sealed class AgentEditorHarnessTests
 	[InlineData("Claude Code", HarnessKind.ClaudeCode)]
 	[InlineData("Codex", HarnessKind.Codex)]
 	[InlineData("DeepSeek", HarnessKind.DeepSeek)]
+	[InlineData("Antigravity", HarnessKind.Antigravity)]
 	public async Task EditingAuthenticationPreservesTheHarnessAndArguments(string label, HarnessKind harness)
 	{
 		await using TestDatabase database = new();

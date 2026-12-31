@@ -21,5 +21,7 @@ public sealed record HarnessCredentialGuide(HarnessKind Harness, AgentAuthentica
 		new(HarnessKind.Codex, AgentAuthentication.ApiKey, "Codex API key", status.CodexApiKey.Found, $"Save your OpenAI API key in {status.CodexApiKey.Path}."),
 		new(HarnessKind.DeepSeek, AgentAuthentication.Account, "DeepSeek account", status.DeepSeekAccount.Found, $"Sign in with dsh web. Pyxie looks in {status.DeepSeekAccount.Path}."),
 		new(HarnessKind.DeepSeek, AgentAuthentication.ApiKey, "DeepSeek API key", status.DeepSeekApiKey.Found, $"Save your DeepSeek API key in {status.DeepSeekApiKey.Path}."),
+		new(HarnessKind.Antigravity, AgentAuthentication.Account, "Antigravity account", status.AntigravityAccount.Found, $"{AntigravitySignIn.AccountInstruction} Pyxie looks in {status.AntigravityAccount.Path}."),
+		new(HarnessKind.Antigravity, AgentAuthentication.ApiKey, "Antigravity API key", status.AntigravityApiKey.Found, $"Save your Gemini API key in {status.AntigravityApiKey.Path}."),
 	];
 }

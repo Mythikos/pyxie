@@ -134,6 +134,7 @@ public sealed class DockerSandboxesImageTests
 	[InlineData(HarnessKind.ClaudeCode, AgentAuthentication.Account, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "claude-oauth-token")]
 	[InlineData(HarnessKind.ClaudeCode, AgentAuthentication.ApiKey, "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "anthropic-api-key")]
 	[InlineData(HarnessKind.DeepSeek, AgentAuthentication.ApiKey, "DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY", "deepseek-api-key")]
+	[InlineData(HarnessKind.Antigravity, AgentAuthentication.ApiKey, "GEMINI_API_KEY", "AGY_ADC_AUTH", "gemini-api-key")]
 	public async Task KeyRound_UsesTheSelectedCredentialAndReadsItsReplacement(HarnessKind harness, AgentAuthentication authentication, string selected, string ambient, string file)
 	{
 		await using DockerSandboxRig rig = new(_image);
@@ -189,6 +190,53 @@ public sealed class DockerSandboxesImageTests
 		ProcessResult result = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", Check], sandbox.WorkPath), Token);
 		Assert.True(result.Succeeded, "The account round should receive only a private copy of its ChatGPT login.");
 		Assert.Equal(Login, await File.ReadAllTextAsync(path, Token));
+	}
+
+	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Antigravity_EachRoundLeavesOnlyItsOwnMethodWhereTheCliReadsIt()
+	{
+		await using DockerSandboxRig rig = new(_image);
+		const string Login = """{"token":{"access_token":"synthetic","refresh_token":"synthetic"}}""";
+		string accountPath = Path.Combine(rig.Folder, "antigravity-oauth-token");
+		string keyPath = Path.Combine(rig.Folder, "gemini-api-key");
+		await File.WriteAllTextAsync(accountPath, Login, Token);
+		await File.WriteAllTextAsync(keyPath, "synthetic-key", Token);
+		SandboxSignIn account = AntigravitySignIn.Account(accountPath);
+		SandboxSignIn key = AntigravitySignIn.ApiKey(keyPath);
+		Assert.NotNull(account.PrepareAsync);
+		Assert.NotNull(key.PrepareAsync);
+		Dictionary<string, string> environment = new(account.Environment) { ["GEMINI_API_KEY"] = "ambient", ["AGY_ADC_AUTH"] = "true" };
+		await using ISandbox sandbox = await rig.Sandboxes.StartAsync(rig.Spec(1, SandboxRole.Worker) with { Environment = environment }, Token);
+
+		await key.PrepareAsync(sandbox, Token);
+		const string KeyCheck = """
+			set -eu
+			agy --version
+			cd "$HOME/.gemini/antigravity-cli"
+			grep -q '"modelProvider":"gemini"' settings.json
+			test -z "$(ls | grep oauth-token)"
+			""";
+		ProcessResult keyRound = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", KeyCheck], sandbox.WorkPath), Token);
+		Assert.True(keyRound.Succeeded, $"A key round must select the Gemini provider and hold no account: {keyRound.Output}");
+
+		await account.PrepareAsync(sandbox, Token);
+		const string AccountCheck = """
+			set -eu
+			cd "$HOME/.gemini/antigravity-cli"
+			test "$(cat antigravity-oauth-token-unified)" = "$1"
+			test "$(stat -c %a antigravity-oauth-token-unified)" = 600
+			test -f antigravity-oauth-token-unified-session
+			test ! -s antigravity-oauth-token-unified-session
+			test ! -e settings.json
+			test -z "${GEMINI_API_KEY:-}${AGY_ADC_AUTH:-}"
+			""";
+		ProcessResult accountRound = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", AccountCheck, "sh", Login], sandbox.WorkPath), Token);
+		Assert.True(accountRound.Succeeded, $"An account round must hold only the account sign-in: {accountRound.Output}");
+		Assert.Equal(Login, await File.ReadAllTextAsync(accountPath, Token));
+
+		await key.PrepareAsync(sandbox, Token);
+		ProcessResult nextKeyRound = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", KeyCheck], sandbox.WorkPath), Token);
+		Assert.True(nextKeyRound.Succeeded, $"A key round after an account round must hold no account: {nextKeyRound.Output}");
 	}
 
 	private static string ReadLog(string path)

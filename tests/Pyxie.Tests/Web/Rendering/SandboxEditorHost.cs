@@ -28,13 +28,14 @@ namespace Pyxie.Tests.Web.Rendering;
 internal sealed class SandboxEditorHost : IAsyncDisposable
 {
 	/// <summary>The sign-in status of a machine where neither sign-in was found.</summary>
-	public static readonly SandboxSignInStatus NoSignIns = new(new(@"C:\pyxie\secrets\claude-oauth-token", false), new("anthropic-api-key", false), new(@"C:\Users\person\.codex\auth.json", false), new("openai-api-key", false), new(".credentials.yaml", false), new("deepseek-api-key", false));
+	public static readonly SandboxSignInStatus NoSignIns = new(new(@"C:\pyxie\secrets\claude-oauth-token", false), new("anthropic-api-key", false), new(@"C:\Users\person\.codex\auth.json", false), new("openai-api-key", false), new(".credentials.yaml", false), new("deepseek-api-key", false), new("antigravity-oauth-token", false), new("gemini-api-key", false));
 
 	/// <summary>Gets a machine where all six local credentials are present.</summary>
 	public static readonly SandboxSignInStatus AllSignIns = new(
 		NoSignIns.ClaudeAccount with { Found = true }, NoSignIns.ClaudeApiKey with { Found = true },
 		NoSignIns.CodexAccount with { Found = true }, NoSignIns.CodexApiKey with { Found = true },
-		NoSignIns.DeepSeekAccount with { Found = true }, NoSignIns.DeepSeekApiKey with { Found = true });
+		NoSignIns.DeepSeekAccount with { Found = true }, NoSignIns.DeepSeekApiKey with { Found = true },
+		NoSignIns.AntigravityAccount with { Found = true }, NoSignIns.AntigravityApiKey with { Found = true });
 
 	private readonly ServiceProvider _services;
 	private readonly List<string> _otherProjectFolders = [];

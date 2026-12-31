@@ -27,6 +27,7 @@ public sealed class AgentInputRulesValidateTests
 	[InlineData(HarnessKind.Codex, AgentAuthentication.None)]
 	[InlineData(HarnessKind.ClaudeCode, AgentAuthentication.None)]
 	[InlineData(HarnessKind.DeepSeek, AgentAuthentication.None)]
+	[InlineData(HarnessKind.Antigravity, AgentAuthentication.None)]
 	[InlineData(HarnessKind.Other, AgentAuthentication.Account)]
 	[InlineData(HarnessKind.Other, AgentAuthentication.ApiKey)]
 	[InlineData(HarnessKind.Codex, (AgentAuthentication)99)]

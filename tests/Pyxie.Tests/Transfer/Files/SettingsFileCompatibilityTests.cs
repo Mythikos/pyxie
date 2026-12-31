@@ -138,6 +138,22 @@ public sealed class SettingsFileCompatibilityTests
 	}
 
 	[Theory]
+	[InlineData(3)]
+	[InlineData(4)]
+	[InlineData(5)]
+	public void VersionsBeforeSix_KeepTheirVocabularyAndDoNotKnowAntigravity(int version)
+	{
+		string file = $$"""
+			{"format":"pyxie.project-settings","version":{{version}},"agents":[{"authentication":"apiKey","name":"Agent","harness":"deepSeek","command":"dsh","arguments":"","canWork":true,"canReview":false,"canMerge":false}]}
+			""";
+		string newer = file.Replace("deepSeek", "antigravity", StringComparison.Ordinal);
+
+		Assert.Equal(HarnessKind.DeepSeek, Assert.Single(ResultAssert.Succeeded(SettingsFileText.Read(file)).Agents ?? []).Harness);
+		Assert.Equal("Agent 'Agent' has harness \"antigravity\", which this Pyxie does not know. The harnesses are claudeCode, codex, deepSeek, and other.", ResultAssert.Failed(SettingsFileText.Read(newer)));
+		Assert.Equal(HarnessKind.Antigravity, Assert.Single(ResultAssert.Succeeded(SettingsFileText.Read(newer.Replace($"\"version\":{version}", "\"version\":6", StringComparison.Ordinal))).Agents ?? []).Harness);
+	}
+
+	[Theory]
 	[InlineData("\n", "")]
 	[InlineData("\r\n", "")]
 	[InlineData("\r\n", "\uFEFF")]

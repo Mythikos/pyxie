@@ -55,7 +55,7 @@ internal sealed class ScriptedSandboxes : ISandboxes
 	/// <summary>Gets a task that completes the next time a build starts, which a test reads before it asks for a build when an earlier one already started.</summary>
 	public Task NextStarted => Volatile.Read(ref _nextStarted).Task;
 
-	/// <summary>Gets a task that completes once the token of any build was cancelled, which is how the engine is told to stop it.</summary>
+	/// <summary>Gets a task that completes once any build ended because its token was cancelled, which is how the engine is told to stop it.</summary>
 	public Task Cancelled => _cancelled.Task;
 
 	/// <summary>Gets a task that completes once the first lookup of an image has been asked, whether or not it is held.</summary>
@@ -104,40 +104,17 @@ internal sealed class ScriptedSandboxes : ISandboxes
 	public async Task<ServiceResult<string>> EnsureImageAsync(SandboxImageRequest request, CancellationToken cancellationToken)
 	{
 		_requests.Enqueue(request);
-		using CancellationTokenRegistration seesCancellation = cancellationToken.Register(() => _cancelled.TrySetResult());
 
-		if (request.Rebuild && Ahead is Task ahead)
+		try
 		{
-			await ahead.WaitAsync(cancellationToken);
+			return await BuildImageAsync(request, cancellationToken);
 		}
-
-		request.BuildStarting?.Invoke();
-		_started.TrySetResult();
-		Interlocked.Exchange(ref _nextStarted, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
-
-		if (Hold is Task hold)
+		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 		{
-			await hold.WaitAsync(cancellationToken);
+			// Told here and not by a callback on the token: the newest callback runs first, so the build could end and take its own callback back before it ran.
+			_cancelled.TrySetResult();
+			throw;
 		}
-
-		if (UnavailableMessage is string message)
-		{
-			throw new SandboxUnavailableException(message);
-		}
-
-		if (LogLines is IReadOnlyList<string> lines)
-		{
-			Directory.CreateDirectory(Path.GetDirectoryName(request.LogPath) ?? throw new InvalidOperationException($"The log path {request.LogPath} has no folder."));
-			await File.WriteAllLinesAsync(request.LogPath, lines, cancellationToken);
-		}
-
-		ServiceResult<string> result = Result;
-		if (result.Succeeded && result.Value is string tag)
-		{
-			_images[(request.ProjectKey, Normalized(request.Dockerfile))] = tag;
-		}
-
-		return result;
 	}
 
 	/// <inheritdoc/>
@@ -215,5 +192,41 @@ internal sealed class ScriptedSandboxes : ISandboxes
 	private static string Normalized(string dockerfile)
 	{
 		return dockerfile.ReplaceLineEndings("\n");
+	}
+
+	private async Task<ServiceResult<string>> BuildImageAsync(SandboxImageRequest request, CancellationToken cancellationToken)
+	{
+		if (request.Rebuild && Ahead is Task ahead)
+		{
+			await ahead.WaitAsync(cancellationToken);
+		}
+
+		request.BuildStarting?.Invoke();
+		_started.TrySetResult();
+		Interlocked.Exchange(ref _nextStarted, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+
+		if (Hold is Task hold)
+		{
+			await hold.WaitAsync(cancellationToken);
+		}
+
+		if (UnavailableMessage is string message)
+		{
+			throw new SandboxUnavailableException(message);
+		}
+
+		if (LogLines is IReadOnlyList<string> lines)
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(request.LogPath) ?? throw new InvalidOperationException($"The log path {request.LogPath} has no folder."));
+			await File.WriteAllLinesAsync(request.LogPath, lines, cancellationToken);
+		}
+
+		ServiceResult<string> result = Result;
+		if (result.Succeeded && result.Value is string tag)
+		{
+			_images[(request.ProjectKey, Normalized(request.Dockerfile))] = tag;
+		}
+
+		return result;
 	}
 }

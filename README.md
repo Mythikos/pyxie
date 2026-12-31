@@ -27,7 +27,7 @@ Each revision goes through the gates again. On the next review, the reviewer get
 | Feature | What you can do |
 | --- | --- |
 | Local MCP server | Connect an external agent to browse code and diffs, queue cards, read round reports, and retrieve attachments. [MCP tools and examples](docs/mcp.md) |
-| Workers and reviewers | Assign Claude Code, Codex, DeepSeek Harness, or a custom command per card. Choose account or API-key authentication for each supported harness. |
+| Workers and reviewers | Assign Claude Code, Codex, DeepSeek Harness, Antigravity, or a custom command per card. Choose account or API-key authentication for each supported harness. |
 | Project instructions | Edit the worker briefing and reviewer criteria in **Settings → Instructions**. Preview each briefing with sample round data. [Round briefings](docs/pipeline.md#briefings) |
 | Gates and merges | Require builds, tests, or linters to pass before review. If a merge conflicts, the merge agent or card's worker resolves it, then the resolution goes through the checks again. [Pipeline](docs/pipeline.md) |
 | Card history and media | Attach reference files to a card and inspect reports, screenshots, or recordings from individual rounds, including failed attempts. Capture tools come from the project image. [Card media](docs/media.md) |
@@ -73,9 +73,9 @@ Import a repository on the Repository page, configure a worker in Settings, and 
 
 ### Agent setup
 
-Agents run unattended in their sandbox, which is the boundary, so their arguments run the harness in print mode with every permission: `-p --dangerously-skip-permissions` for Claude Code and `exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check` for Codex. All harnesses receive the prompt on standard input.
+Agents run unattended in their sandbox, which is the boundary, so their arguments run the harness in print mode with every permission: `-p --dangerously-skip-permissions` for Claude Code and `exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check` for Codex. Antigravity takes `--dangerously-skip-permissions` alone, because its `-p` expects the prompt as an argument. All harnesses receive the prompt on standard input.
 
-In Settings → Agents, select **Account** or **API key** for Claude Code, Codex, or DeepSeek. For an account, save the token from `claude setup-token` in `secrets\claude-oauth-token`, sign into Codex with ChatGPT using `codex login` and file storage, or sign into DeepSeek with `dsh web`. For an API key, save the provider key in `secrets\anthropic-api-key`, `secrets\openai-api-key`, or `secrets\deepseek-api-key` under the workspace root. Settings → Sandbox shows which credentials are present. If both are available, the agent uses the selected method. A missing selected credential blocks the round.
+In Settings → Agents, select **Account** or **API key** for Claude Code, Codex, DeepSeek, or Antigravity. For an account, save the token from `claude setup-token` in `secrets\claude-oauth-token`, sign into Codex with ChatGPT using `codex login` and file storage, sign into DeepSeek with `dsh web`, or [make an Antigravity sign-in](docs/sandboxing.md#antigravity-account). For an API key, save the provider key in `secrets\anthropic-api-key`, `secrets\openai-api-key`, `secrets\deepseek-api-key`, or `secrets\gemini-api-key` under the workspace root. Settings → Sandbox shows which credentials are present. If both are available, the agent uses the selected method. A missing selected credential blocks the round.
 
 ## Connect an MCP client
 

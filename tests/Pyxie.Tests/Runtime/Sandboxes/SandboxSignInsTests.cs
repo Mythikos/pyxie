@@ -204,7 +204,7 @@ public sealed class SandboxSignInsTests : IDisposable
 
 		SandboxSignInStatus status = new SandboxSignIns(layout).GetStatus();
 
-		Assert.Equal(new SandboxSignInStatus(new(layout.ClaudeTokenPath, false), new(layout.ClaudeApiKeyPath, false), new(Path.Combine(home, CodexAuthFile), false), new(layout.CodexApiKeyPath, false), new(DeepSeekAccountSignIn.StorePath, false), new(layout.DeepSeekApiKeyPath, false)), status);
+		Assert.Equal(new SandboxSignInStatus(new(layout.ClaudeTokenPath, false), new(layout.ClaudeApiKeyPath, false), new(Path.Combine(home, CodexAuthFile), false), new(layout.CodexApiKeyPath, false), new(DeepSeekAccountSignIn.StorePath, false), new(layout.DeepSeekApiKeyPath, false), new(layout.AntigravityAccountPath, false), new(layout.AntigravityApiKeyPath, false)), status);
 	}
 
 	[Fact]
@@ -286,6 +286,52 @@ public sealed class SandboxSignInsTests : IDisposable
 		Assert.False(signIns.GetStatus().DeepSeekAccount.Found, "An unrelated key or malformed grant is not a DeepSeek account login.");
 		Assert.Empty(signIn.Mounts);
 		Assert.Null(signIn.PrepareAsync);
+	}
+
+	[Fact]
+	public async Task Antigravity_WithBothCredentials_UsesOnlyTheSelectedMethodAndKeepsItOutOfTheConfiguration()
+	{
+		await using ScratchFolder scratch = new();
+		WorkspaceLayout layout = LayoutIn(scratch);
+		SandboxSignIns signIns = new(layout);
+		Assert.Contains(layout.AntigravityAccountPath, signIns.ForAgent(HarnessKind.Antigravity, AgentAuthentication.Account).Problem, StringComparison.Ordinal);
+		Assert.Contains(layout.AntigravityApiKeyPath, signIns.ForAgent(HarnessKind.Antigravity, AgentAuthentication.ApiKey).Problem, StringComparison.Ordinal);
+		WriteFile(layout.AntigravityAccountPath, """{"token":{"refresh_token":"synthetic-account"}}""");
+		Assert.NotNull(signIns.ForAgent(HarnessKind.Antigravity, AgentAuthentication.ApiKey).Problem);
+		WriteFile(layout.AntigravityApiKeyPath, "synthetic-key");
+
+		SandboxSignIn account = signIns.ForAgent(HarnessKind.Antigravity, AgentAuthentication.Account);
+		SandboxSignIn key = signIns.ForAgent(HarnessKind.Antigravity, AgentAuthentication.ApiKey);
+
+		Assert.Null(account.Problem);
+		Assert.Null(key.Problem);
+		Assert.NotNull(account.PrepareAsync);
+		Assert.NotNull(key.PrepareAsync);
+		Assert.Equal("antigravity-account", account.Environment["PYXIE_AUTH"]);
+		Assert.Equal("GEMINI_API_KEY", key.Environment["PYXIE_AUTH"]);
+		Assert.All([.. account.Environment.Values, .. key.Environment.Values], value => Assert.DoesNotContain("synthetic", value, StringComparison.Ordinal));
+		Assert.True(signIns.GetStatus().AntigravityAccount.Found, "Settings should find the saved account sign-in.");
+		Assert.True(signIns.GetStatus().AntigravityApiKey.Found, "Settings should find the saved API key.");
+	}
+
+	[Theory]
+	[InlineData("")]
+	[InlineData("{}")]
+	[InlineData("[]")]
+	[InlineData("other-secret")]
+	public async Task AntigravityAccount_ThatIsNotASignInFile_IsMissingAndKeepsItsContentPrivate(string content)
+	{
+		await using ScratchFolder scratch = new();
+		WorkspaceLayout layout = LayoutIn(scratch);
+		WriteFile(layout.AntigravityAccountPath, content);
+		SandboxSignIns signIns = new(layout);
+
+		SandboxSignIn signIn = signIns.ForAgent(HarnessKind.Antigravity, AgentAuthentication.Account);
+
+		Assert.NotNull(signIn.Problem);
+		Assert.DoesNotContain("other-secret", signIn.Problem, StringComparison.Ordinal);
+		Assert.Null(signIn.PrepareAsync);
+		Assert.False(signIns.GetStatus().AntigravityAccount.Found, "A file the CLI did not write is not a sign-in.");
 	}
 
 	private static WorkspaceLayout LayoutIn(ScratchFolder scratch)

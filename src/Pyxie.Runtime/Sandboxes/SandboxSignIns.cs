@@ -26,6 +26,8 @@ public sealed class SandboxSignIns : ISandboxSignIns
 			(HarnessKind.Codex, AgentAuthentication.ApiKey) => FromKey(_layout.CodexApiKeyPath, "CODEX_API_KEY", "Save your OpenAI API key"),
 			(HarnessKind.DeepSeek, AgentAuthentication.Account) => DeepSeekAccountSignIn.ForAgent(DeepSeekAccountSignIn.StorePath),
 			(HarnessKind.DeepSeek, AgentAuthentication.ApiKey) => FromKey(_layout.DeepSeekApiKeyPath, "DEEPSEEK_API_KEY", "Save your DeepSeek API key"),
+			(HarnessKind.Antigravity, AgentAuthentication.Account) => AntigravitySignIn.Account(_layout.AntigravityAccountPath),
+			(HarnessKind.Antigravity, AgentAuthentication.ApiKey) => AntigravitySignIn.ApiKey(_layout.AntigravityApiKeyPath),
 			(HarnessKind.Other, AgentAuthentication.None) => SandboxSignIn.None,
 			_ => SandboxSignIn.Missing("Choose a supported harness and authentication method in Settings → Agents."),
 		};
@@ -42,7 +44,9 @@ public sealed class SandboxSignIns : ISandboxSignIns
 			new(codex, CodexLogin.ReadAccount(codex) is not null),
 			KeyStatus(_layout.CodexApiKeyPath),
 			new(deepSeek, DeepSeekAccountSignIn.ReadToken(deepSeek) is not null),
-			KeyStatus(_layout.DeepSeekApiKeyPath));
+			KeyStatus(_layout.DeepSeekApiKeyPath),
+			new(_layout.AntigravityAccountPath, AntigravitySignIn.ReadAccount(_layout.AntigravityAccountPath) is not null),
+			KeyStatus(_layout.AntigravityApiKeyPath));
 	}
 
 	internal static SandboxSignIn CodexAccount(string path)
