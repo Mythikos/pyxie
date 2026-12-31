@@ -68,7 +68,7 @@ public sealed class ImageBuildingSandboxes : ISandboxes
 		set => _unavailableWhileBuilding = value;
 	}
 
-	/// <summary>Gets a task that completes once the token of any request was cancelled, which is how the engine is told to stop it.</summary>
+	/// <summary>Gets a task that completes once any request ended because its token was cancelled, which is how the engine is told to stop it.</summary>
 	public Task Cancelled => _cancelled.Task;
 
 	/// <summary>Gets every request, in the order they arrived.</summary>
@@ -123,50 +123,16 @@ public sealed class ImageBuildingSandboxes : ISandboxes
 	public async Task<ServiceResult<string>> EnsureImageAsync(SandboxImageRequest request, CancellationToken cancellationToken)
 	{
 		_requests.Enqueue(request);
-		using CancellationTokenRegistration seesCancellation = cancellationToken.Register(() => _cancelled.TrySetResult());
 
-		if (_unavailableWhenAsked is string unavailable)
-		{
-			throw new SandboxUnavailableException(unavailable);
-		}
-
-		if (!request.Rebuild && _imagePresent)
-		{
-			return ServiceResult<string>.Success(Tag);
-		}
-
-		// The wait is started before the request is announced, so the order of the announcements is the order of the turns.
-		Task turn = _engine.WaitAsync(cancellationToken);
-		_queued.Writer.TryWrite(request);
-		await turn;
 		try
 		{
-			// Another request may have built it while this one waited.
-			if (!request.Rebuild && _imagePresent)
-			{
-				return ServiceResult<string>.Success(Tag);
-			}
-
-			request.BuildStarting?.Invoke();
-			Directory.CreateDirectory(Path.GetDirectoryName(request.LogPath) ?? throw new InvalidOperationException($"The log path {request.LogPath} has no folder."));
-			await File.WriteAllLinesAsync(request.LogPath, _logLines ?? [], CancellationToken.None);
-			_began.Writer.TryWrite(request);
-
-			if (_holding)
-			{
-				await _finishes.WaitAsync(cancellationToken);
-			}
-
-			if (_unavailableWhileBuilding is string stopped)
-			{
-				throw new SandboxUnavailableException(stopped);
-			}
-
-			return Result;
+			return await BuildImageAsync(request, cancellationToken);
 		}
-		finally
+		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 		{
-			_engine.Release();
+			// Told here and not by a callback on the token: the newest callback runs first, so the build could end and take its own callback back before it ran.
+			_cancelled.TrySetResult();
+			throw;
 		}
 	}
 
@@ -223,5 +189,52 @@ public sealed class ImageBuildingSandboxes : ISandboxes
 	public Task<IReadOnlySet<int>> ListCardsAsync(string projectKey, CancellationToken cancellationToken)
 	{
 		throw new NotSupportedException("Image builds never list cards' sandboxes.");
+	}
+
+	private async Task<ServiceResult<string>> BuildImageAsync(SandboxImageRequest request, CancellationToken cancellationToken)
+	{
+		if (_unavailableWhenAsked is string unavailable)
+		{
+			throw new SandboxUnavailableException(unavailable);
+		}
+
+		if (!request.Rebuild && _imagePresent)
+		{
+			return ServiceResult<string>.Success(Tag);
+		}
+
+		// The wait is started before the request is announced, so the order of the announcements is the order of the turns.
+		Task turn = _engine.WaitAsync(cancellationToken);
+		_queued.Writer.TryWrite(request);
+		await turn;
+		try
+		{
+			// Another request may have built it while this one waited.
+			if (!request.Rebuild && _imagePresent)
+			{
+				return ServiceResult<string>.Success(Tag);
+			}
+
+			request.BuildStarting?.Invoke();
+			Directory.CreateDirectory(Path.GetDirectoryName(request.LogPath) ?? throw new InvalidOperationException($"The log path {request.LogPath} has no folder."));
+			await File.WriteAllLinesAsync(request.LogPath, _logLines ?? [], CancellationToken.None);
+			_began.Writer.TryWrite(request);
+
+			if (_holding)
+			{
+				await _finishes.WaitAsync(cancellationToken);
+			}
+
+			if (_unavailableWhileBuilding is string stopped)
+			{
+				throw new SandboxUnavailableException(stopped);
+			}
+
+			return Result;
+		}
+		finally
+		{
+			_engine.Release();
+		}
 	}
 }
