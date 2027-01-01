@@ -235,7 +235,7 @@ public sealed class SupportSmokeTests
 		Assert.Equal("main", connected.TargetBranch);
 		Assert.Equal(CardState.Ready, finished.Card.State);
 		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
-		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", string.Join(',', rounds.Select(round => $"{round.Kind}:{round.Outcome}")));
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", string.Join(',', rounds.Select(round => $"{round.Kind}:{round.Outcome}")));
 		Assert.Equal(PipelineRules.NoGatesNote, rounds[1].Note);
 		Assert.Equal(PipelineRules.NoReviewerNote, rounds[2].Note);
 		Assert.Equal(("Worker", FakeHarnessAgent.Command), (rounds[0].Agent?.Name, rounds[0].Agent?.Command));
@@ -261,7 +261,7 @@ public sealed class SupportSmokeTests
 		await harness.WaitForLaneAsync(card.Id, CardLane.Complete);
 
 		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
-		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Merge:Merged", string.Join(',', rounds.Select(round => $"{round.Kind}:{round.Outcome}")));
+		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Merged", string.Join(',', rounds.Select(round => $"{round.Kind}:{round.Outcome}")));
 		Assert.Equal("hello", await harness.Clone.ReadFileAtAsync("main", "feature.txt"));
 	}
 
@@ -281,7 +281,7 @@ public sealed class SupportSmokeTests
 
 		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
 		Assert.Equal(
-			"Work:Completed,Gate:Skipped,Review:Rejected,Work:Completed,Gate:Skipped,Review:Approved,Merge:Merged",
+			"Work:Completed,Gate:Skipped,Review:Rejected,Work:Completed,Gate:Skipped,Review:Approved,Challenge:Skipped,Merge:Merged",
 			string.Join(',', rounds.Select(round => $"{round.Kind}:{round.Outcome}")));
 		Assert.Equal("add a test", rounds[2].Note);
 	}

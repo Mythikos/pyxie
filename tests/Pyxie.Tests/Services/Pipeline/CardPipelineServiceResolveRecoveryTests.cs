@@ -79,10 +79,10 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		Assert.Equal(PipelineRig.MergerName, resumed.Agent?.Name);
 		Assert.NotNull(resumed.Briefing);
 		string previous = BriefingSections.Get(resumed.Briefing, "How the previous attempt ended");
-		Assert.Contains("Round 5, attempt 2, Resolve, Interrupted by Merger.", previous, StringComparison.Ordinal);
+		Assert.Contains("Round 6, attempt 2, Resolve, Interrupted by Merger.", previous, StringComparison.Ordinal);
 		Assert.Contains(Stopped, previous, StringComparison.Ordinal);
 		Assert.Contains("CONFLICTREPORT", BriefingSections.Get(resumed.Briefing, "Why the merge stopped"), StringComparison.Ordinal);
-		Assert.Contains("- Stage: Resolve (attempt 2 of 5; round 6 of this card)", resumed.Briefing, StringComparison.Ordinal);
+		Assert.Contains("- Stage: Resolve (attempt 2 of 5; round 7 of this card)", resumed.Briefing, StringComparison.Ordinal);
 		Assert.Equal(["Merge@1:Conflicted", "Resolve@2:Interrupted", "Resolve@2:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(3));
 		Assert.Equal(CardLane.InProgress, (await TestData.FindCardAsync(rig.Database, card.Id))?.Lane);
 	}
@@ -132,7 +132,7 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		Assert.Equal(resolve.Sequence + 1, resumed.Sequence);
 		Assert.Equal(TestData.DefaultAgentName, resumed.Agent?.Name);
 		Assert.NotNull(resumed.Briefing);
-		Assert.Contains("- Stage: Work (attempt 2 of 5; round 6 of this card)", resumed.Briefing, StringComparison.Ordinal);
+		Assert.Contains("- Stage: Work (attempt 2 of 5; round 7 of this card)", resumed.Briefing, StringComparison.Ordinal);
 		Assert.Contains("CONFLICTREPORT", BriefingSections.Get(resumed.Briefing, "Why this card came back"), StringComparison.Ordinal);
 		Assert.Contains("`git merge main`", resumed.Briefing, StringComparison.Ordinal);
 		Assert.Equal(["Resolve@2:Interrupted", "Work@2:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(2));

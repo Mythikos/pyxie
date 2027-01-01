@@ -44,11 +44,12 @@
 	}
 }
 
-/* The stage badge and the count keep their size. The category chip is the one that shrinks when its name is long. */
+/* The stage badge and the count keep their size. What does not fit beside a long badge, such as Proof check in a narrow lane, wraps to the next line, so the category chip keeps its name; it shrinks only when that name is longer than a line. */
 .card-top {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: 4px 6px;
 }
 
 .card-count {
@@ -167,7 +168,7 @@
 	--ant-btn-border-color: var(--pyx-error-button-border);
 }
 
-/* In Progress, Gates, Review: the round trail, the agent running the round, and how long it has run. */
+/* In Progress, Gates, Review, Challenge: the round trail, the agent running the round, and how long it has run. */
 .card-footer {
 	display: flex;
 	flex-wrap: wrap;

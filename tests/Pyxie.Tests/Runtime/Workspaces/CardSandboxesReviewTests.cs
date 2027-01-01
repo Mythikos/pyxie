@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Pyxie.Tests.Runtime.Workspaces;
 
-/// <summary>A worker can change the files that steer a harness on its card, so a reviewer gets the target branch's versions of them in its workspace and none that only the card has: a worker cannot steer its own review. Everything else is the card's, and gates see the card's steering files as they are, because they run the card's code.</summary>
+/// <summary>A worker can change the files that steer a harness on its card, so an agent that judges the work (in a review, challenge, or proof check round) gets the target branch's versions of them in its workspace and none that only the card has: a worker cannot steer how its work is judged. Everything else is the card's, and gates see the card's steering files as they are, because they run the card's code.</summary>
 public sealed class CardSandboxesReviewTests
 {
 	private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -45,14 +45,17 @@ public sealed class CardSandboxesReviewTests
 		return await rig.HubCardTipAsync(1) ?? throw new InvalidOperationException("The work was not taken back.");
 	}
 
-	[Fact]
-	public async Task OpenAsync_ForAReviewRound_GivesTheReviewerTheTargetBranchsSteeringFiles()
+	[Theory]
+	[InlineData(RoundKind.Review)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
+	public async Task OpenAsync_ForARoundThatJudgesTheWork_GivesTheAgentTheTargetBranchsSteeringFiles(RoundKind kind)
 	{
 		await using TempGitRepository source = await CreateSourceAsync();
 		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
 		string cardTip = await WorkOnSteeringFilesAsync(rig);
 
-		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+		await using CardSandbox card = await rig.OpenAsync(1, 2, kind);
 
 		string repository = CardSandboxRig.HostPath(card);
 		Assert.Equal(cardTip, card.BaseCommit);
@@ -63,14 +66,17 @@ public sealed class CardSandboxesReviewTests
 		Assert.Equal("the target's agents", await CardSandboxRig.ReadAsync(repository, "AGENTS.md"));
 	}
 
-	[Fact]
-	public async Task OpenAsync_ForAReviewRound_RemovesSteeringFilesOnlyTheCardHas()
+	[Theory]
+	[InlineData(RoundKind.Review)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
+	public async Task OpenAsync_ForARoundThatJudgesTheWork_RemovesSteeringFilesOnlyTheCardHas(RoundKind kind)
 	{
 		await using TempGitRepository source = await CreateSourceAsync();
 		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
 		await WorkOnSteeringFilesAsync(rig);
 
-		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+		await using CardSandbox card = await rig.OpenAsync(1, 2, kind);
 
 		string repository = CardSandboxRig.HostPath(card);
 		Assert.False(File.Exists(Path.Combine(repository, ".mcp.json")), "A steering file only the card has must not reach the reviewer.");
@@ -78,14 +84,17 @@ public sealed class CardSandboxesReviewTests
 		Assert.False(File.Exists(Path.Combine(repository, "docs", "AGENTS.md")), "A nested steering file only the card has must not reach the reviewer.");
 	}
 
-	[Fact]
-	public async Task OpenAsync_ForAReviewRound_KeepsTheCardsOtherFiles()
+	[Theory]
+	[InlineData(RoundKind.Review)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
+	public async Task OpenAsync_ForARoundThatJudgesTheWork_KeepsTheCardsOtherFiles(RoundKind kind)
 	{
 		await using TempGitRepository source = await CreateSourceAsync();
 		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
 		await WorkOnSteeringFilesAsync(rig);
 
-		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+		await using CardSandbox card = await rig.OpenAsync(1, 2, kind);
 
 		string repository = CardSandboxRig.HostPath(card);
 		Assert.Equal("the card's code", await CardSandboxRig.ReadAsync(repository, "src/app.txt"));

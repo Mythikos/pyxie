@@ -10,6 +10,8 @@ public sealed class RoundStageTonesTests
 	[Theory]
 	[InlineData(RoundKind.Work, RoundStageTone.Work)]
 	[InlineData(RoundKind.Review, RoundStageTone.Work)]
+	[InlineData(RoundKind.Challenge, RoundStageTone.Work)]
+	[InlineData(RoundKind.ProofCheck, RoundStageTone.Work)]
 	[InlineData(RoundKind.Gate, RoundStageTone.Gate)]
 	[InlineData(RoundKind.Resolve, RoundStageTone.Resolve)]
 	[InlineData(RoundKind.Merge, RoundStageTone.Merge)]

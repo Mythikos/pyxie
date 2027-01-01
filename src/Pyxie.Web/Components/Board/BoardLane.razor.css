@@ -41,6 +41,10 @@
 	background: var(--pyx-lane-review);
 }
 
+.lane-dot-challenge {
+	background: var(--pyx-lane-challenge);
+}
+
 .lane-dot-complete {
 	background: var(--pyx-lane-complete);
 }

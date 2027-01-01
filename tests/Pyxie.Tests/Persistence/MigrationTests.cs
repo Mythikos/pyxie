@@ -48,7 +48,7 @@ public sealed class MigrationTests
 	{
 		await using SqliteConnection connection = await MigrationDatabase.OpenMigratedAsync();
 
-		// A filtered index (the one that allows a single merge agent) is not a constraint on every row, so it is looked at on its own.
+		// A filtered index (the one that allows a single agent in a role) is not a constraint on every row, so it is looked at on its own.
 		List<string> uniqueIndexes = await MigrationDatabase.ReadAsync(connection, $"SELECT name FROM pragma_index_list('{table}') WHERE \"unique\" = 1 AND partial = 0");
 
 		Assert.Single(uniqueIndexes);
@@ -56,16 +56,19 @@ public sealed class MigrationTests
 	}
 
 	[Fact]
-	public async Task ShippedMigrations_CreateAFilteredUniqueIndexOverTheMergeAgentAlone()
+	public async Task ShippedMigrations_CreateAFilteredUniqueIndexOverEachRoleOnlyOneAgentHas()
 	{
 		await using SqliteConnection connection = await MigrationDatabase.OpenMigratedAsync();
 
-		List<string> filtered = await MigrationDatabase.ReadAsync(connection, "SELECT name FROM pragma_index_list('Agents') WHERE \"unique\" = 1 AND partial = 1");
+		List<string> filtered = await MigrationDatabase.ReadAsync(connection, "SELECT name FROM pragma_index_list('Agents') WHERE \"unique\" = 1 AND partial = 1 ORDER BY name");
 
-		Assert.Equal(["IX_Agents_CanMerge"], filtered);
-		Assert.Equal(["CanMerge"], await MigrationDatabase.ReadAsync(connection, "SELECT name FROM pragma_index_info('IX_Agents_CanMerge')"));
-		string definition = Assert.Single(await MigrationDatabase.ReadAsync(connection, "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'IX_Agents_CanMerge'"));
-		Assert.Contains("WHERE \"CanMerge\" = 1", definition, StringComparison.Ordinal);
+		Assert.Equal(["IX_Agents_CanChallenge", "IX_Agents_CanMerge"], filtered);
+		foreach (string role in new[] { "CanChallenge", "CanMerge" })
+		{
+			Assert.Equal([role], await MigrationDatabase.ReadAsync(connection, $"SELECT name FROM pragma_index_info('IX_Agents_{role}')"));
+			string definition = Assert.Single(await MigrationDatabase.ReadAsync(connection, $"SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'IX_Agents_{role}'"));
+			Assert.Contains($"WHERE \"{role}\" = 1", definition, StringComparison.Ordinal);
+		}
 	}
 
 	[Fact]
@@ -108,13 +111,13 @@ public sealed class MigrationTests
 	}
 
 	[Fact]
-	public async Task ShippedMigrations_GiveEveryAgentARequiredMergeFlagWithoutADefault()
+	public async Task ShippedMigrations_GiveEveryAgentItsRequiredRoleFlagsWhereOnlyTheOneAddedLaterHasADefault()
 	{
 		await using SqliteConnection connection = await MigrationDatabase.OpenMigratedAsync();
 
 		List<string> columns = await MigrationDatabase.ReadAsync(connection, "SELECT name || ':' || type || ':' || CASE \"notnull\" WHEN 1 THEN 'required' ELSE 'optional' END || ':' || ifnull(dflt_value, 'no default') FROM pragma_table_info('Agents') WHERE name LIKE 'Can%' ORDER BY name");
 
-		Assert.Equal(["CanMerge:INTEGER:required:no default", "CanReview:INTEGER:required:no default", "CanWork:INTEGER:required:no default"], columns);
+		Assert.Equal(["CanChallenge:INTEGER:required:0", "CanMerge:INTEGER:required:no default", "CanReview:INTEGER:required:no default", "CanWork:INTEGER:required:no default"], columns);
 	}
 
 	[Fact]
@@ -174,6 +177,19 @@ public sealed class MigrationTests
 		Assert.Contains("AttemptLimit:INTEGER:required:no default", columns);
 		Assert.Contains("Attempt:INTEGER:required:no default", columns);
 		Assert.Contains("ResumeRound:INTEGER:optional:no default", columns);
+	}
+
+	[Fact]
+	public async Task ShippedMigrations_NeverChallengeACardFromBeforeTheSettingAndRefuseASecondChallenger()
+	{
+		await using SqliteConnection connection = await MigrationDatabase.OpenMigratedAsync();
+		await MigrationDatabase.ExecuteAsync(connection, InsertCard("1"));
+		await MigrationDatabase.ExecuteAsync(connection, InsertAgent("first", canMerge: false));
+		await MigrationDatabase.ExecuteAsync(connection, InsertAgent("second", canMerge: false));
+
+		Assert.Equal(["0"], await MigrationDatabase.ReadAsync(connection, "SELECT CAST(\"Challenge\" AS TEXT) FROM \"Cards\""));
+		await MigrationDatabase.ExecuteAsync(connection, "UPDATE \"Agents\" SET \"CanChallenge\" = 1 WHERE \"Name\" = 'first'");
+		await Assert.ThrowsAsync<SqliteException>(() => MigrationDatabase.ExecuteAsync(connection, "UPDATE \"Agents\" SET \"CanChallenge\" = 1 WHERE \"Name\" = 'second'"));
 	}
 
 	[Fact]

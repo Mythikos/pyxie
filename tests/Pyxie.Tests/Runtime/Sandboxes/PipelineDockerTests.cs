@@ -21,6 +21,7 @@ public sealed class PipelineDockerTests
 {
 	private const string HarnessInRepository = "tools/Pyxie.FakeHarness.dll";
 	private const string ScriptInRepository = "tools/runs.txt";
+	private const string ProofMarker = "proof-marker";
 
 	// The project's image is built inside the test, and its .NET runtime is downloaded the first time.
 	private const int TestMilliseconds = 900_000;
@@ -45,7 +46,7 @@ public sealed class PipelineDockerTests
 
 	private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-	// The first work round fails the gate, so the card goes through the worker's kept sandbox twice. The worker publishes a file and leaves folders and files only its own user may open, which Pyxie has to read and then delete.
+	// The first work round fails the gate, so the card goes through the worker's kept sandbox twice. The worker publishes a file and leaves folders and files only its own user may open, which Pyxie has to read and then delete. The challenger attaches a proof file, and the reviewer, which runs both the review and the proof check, dismisses the finding only when that file was handed in to it.
 	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = TestMilliseconds)]
 	public async Task Card_WorkedByTheFakeHarness_WritesItsOutputAndReachesComplete()
 	{
@@ -61,7 +62,8 @@ public sealed class PipelineDockerTests
 		{
 			await UseDockerfileAsync(harness);
 			Agent worker = await harness.AddAgentAsync(new AgentInput("Worker", HarnessKind.Other, "sh", $"-c \"umask 077 && dotnet {HarnessInRepository} --script {ScriptInRepository} && mkdir /pyxie/out/private && touch /pyxie/out/private/file && pyxie-attach first.txt\"", CanWork: true, CanReview: false));
-			Agent reviewer = await harness.AddAgentAsync(new AgentInput("Reviewer", HarnessKind.Other, "dotnet", $"{HarnessInRepository} --outcome approved", CanWork: false, CanReview: true));
+			Agent reviewer = await harness.AddAgentAsync(new AgentInput("Reviewer", HarnessKind.Other, "sh", $"-c \"if test \\\"$1\\\" = Review; then dotnet {HarnessInRepository} --outcome approved; else grep -rq {ProofMarker} /pyxie/in/media && dotnet {HarnessInRepository} --outcome dismissed --note checked; fi\" sh {{STAGE}}", CanWork: false, CanReview: true));
+			await harness.AddAgentAsync(new AgentInput("Challenger", HarnessKind.Other, "sh", $"-c \"echo {ProofMarker} > proof.txt && pyxie-attach proof.txt && dotnet {HarnessInRepository} --outcome challenged --note broken --proof proof.txt\"", CanWork: false, CanReview: false, CanChallenge: true));
 			await harness.AddGateAsync(new GateInput("Second file", "test", "-f second.txt", TimeoutMinutes: 5, IsEnabled: true));
 			WorkCard card = await harness.AddCardAsync("Write two files", worker, reviewer);
 
@@ -70,13 +72,13 @@ public sealed class PipelineDockerTests
 
 			IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
 			Assert.True(finished.Card.Lane == CardLane.Complete, string.Join(Environment.NewLine, rounds.Select(round => $"{round.Kind} {round.Outcome}: {round.Note}")));
-			Assert.Equal("Work:Completed,Gate:Failed,Work:Completed,Gate:Passed,Review:Approved,Merge:Merged", RoundHistory.Describe(rounds));
+			Assert.Equal("Work:Completed,Gate:Failed,Work:Completed,Gate:Passed,Review:Approved,Challenge:Challenged,ProofCheck:Dismissed,Merge:Merged", RoundHistory.Describe(rounds));
 			Assert.Equal("one", await harness.Clone.ReadFileAtAsync(TempGitRepository.MainBranch, "first.txt"));
 			Assert.Equal("two", await harness.Clone.ReadFileAtAsync(TempGitRepository.MainBranch, "second.txt"));
 
 			await using (ProjectDbContext context = harness.ContextFactory.CreateDbContext())
 			{
-				Assert.Equal(["first.txt", "first.txt"], context.MediaFiles.Where(file => file.CardId == card.Id).Select(file => file.Name).ToList());
+				Assert.Equal(["first.txt", "first.txt", "proof.txt"], context.MediaFiles.Where(file => file.CardId == card.Id).Select(file => file.Name).OrderBy(name => name).ToList());
 			}
 
 			await harness.WaitUntilAsync(() => Task.FromResult(!Directory.Exists(WorkspaceLayout.CardSandboxesFolder(projectFolder, card.Id))), "the finished card's sandbox folders to be deleted");

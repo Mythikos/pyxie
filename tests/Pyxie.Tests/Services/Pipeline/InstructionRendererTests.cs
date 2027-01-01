@@ -131,7 +131,7 @@ public sealed class InstructionRendererTests
 	[Fact]
 	public void ProjectTemplatesDoNotSteerTheDedicatedMergeAgent()
 	{
-		InstructionTemplates custom = new("custom worker", "custom reviewer");
+		InstructionTemplates custom = new("custom worker", "custom reviewer", InstructionTemplates.Default.Challenger);
 		string output = CardBriefingBuilder.Build(InMemoryCard.Create(), RoundKind.Resolve, 1, [], "main", custom);
 		Assert.Contains("The merge must come back as one merge commit", output, StringComparison.Ordinal);
 		Assert.DoesNotContain("custom", output, StringComparison.Ordinal);

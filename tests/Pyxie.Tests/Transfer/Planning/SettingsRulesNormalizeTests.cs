@@ -56,6 +56,16 @@ public sealed class SettingsRulesNormalizeTests
 		Assert.Equal(new SandboxSettingsInput(expected), normalized.Sandbox);
 	}
 
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void Normalize_KeepsWhetherTheFileSaysAnythingAboutChallenging(bool states)
+	{
+		ProjectSettings normalized = SettingsRules.Normalize(new ProjectSettings([], null, null, null) { StatesChallenging = states });
+
+		Assert.Equal(states, normalized.StatesChallenging);
+	}
+
 	[Fact]
 	public void Normalize_KeepsTheOrderOfTheItemsAndTheSectionsTheFileHolds()
 	{

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Pyxie.Tests.Services.Pipeline;
 
-/// <summary>A stage that does not apply is recorded as a skipped round with the reason, with no agent, and the card moves on as if it had passed: gates are skipped while none is enabled, and the review while the card has no reviewer.</summary>
+/// <summary>A stage that does not apply is recorded as a skipped round with the reason, with no agent, and the card moves on as if it had passed: gates are skipped while none is enabled, the review while the card has no reviewer, and the challenge while the card is not challenged.</summary>
 public sealed class CardPipelineServiceSkipTests
 {
 	private static void AssertSkipped(CardRound round, RoundKind kind, string note, DateTime at)
@@ -60,7 +60,7 @@ public sealed class CardPipelineServiceSkipTests
 	}
 
 	[Fact]
-	public async Task RecordResultAsync_OfAPassedGateForACardWithoutAReviewer_RecordsTheReviewStageSkippedAndOpensTheMergeInTheReviewLane()
+	public async Task RecordResultAsync_OfAPassedGateForACardWithoutAReviewer_RecordsTheReviewStageSkippedAndOpensTheMergeInTheChallengeLane()
 	{
 		await using PipelineRig rig = await PipelineArrangement.CreateRigWithGateAsync();
 		WorkCard card = await rig.CreateCardAsync("Card");
@@ -71,22 +71,23 @@ public sealed class CardPipelineServiceSkipTests
 
 		Assert.NotNull(merge);
 		Assert.Equal(RoundKind.Merge, merge.Kind);
-		Assert.Equal(4, merge.Sequence);
+		Assert.Equal(5, merge.Sequence);
 		Assert.Equal(1, merge.Attempt);
 		Assert.Null(merge.Agent);
 		Assert.Null(merge.Briefing);
 		List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
-		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Skipped", "Merge@1:Open"], rounds.Select(PipelineRoundLog.Describe));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Skipped", "Challenge@1:Skipped", "Merge@1:Open"], rounds.Select(PipelineRoundLog.Describe));
 		AssertSkipped(rounds[2], RoundKind.Review, PipelineRules.NoReviewerNote, recordedAt);
 		Assert.Equal("No reviewer is assigned.", rounds[2].Note);
+		AssertSkipped(rounds[3], RoundKind.Challenge, PipelineRules.NotChallengedNote, recordedAt);
 		WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(stored);
-		Assert.Equal(CardLane.Review, stored.Lane);
+		Assert.Equal(CardLane.Challenge, stored.Lane);
 		Assert.Equal(3, stored.Version);
 	}
 
 	[Fact]
-	public async Task RecordResultAsync_OfWorkForACardWithNeitherGatesNorAReviewer_RecordsBothStagesSkippedAndOpensTheMergeThatCompletesTheCard()
+	public async Task RecordResultAsync_OfWorkForACardWithNeitherGatesNorAReviewer_RecordsEveryStageSkippedAndOpensTheMergeThatCompletesTheCard()
 	{
 		await using PipelineRig rig = new();
 		WorkCard card = await rig.CreateCardAsync("Card");
@@ -97,14 +98,15 @@ public sealed class CardPipelineServiceSkipTests
 
 		Assert.NotNull(merge);
 		Assert.Equal(RoundKind.Merge, merge.Kind);
-		Assert.Equal(4, merge.Sequence);
+		Assert.Equal(5, merge.Sequence);
 		List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
-		Assert.Equal(["Work@1:Completed", "Gate@1:Skipped", "Review@1:Skipped", "Merge@1:Open"], rounds.Select(PipelineRoundLog.Describe));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Skipped", "Review@1:Skipped", "Challenge@1:Skipped", "Merge@1:Open"], rounds.Select(PipelineRoundLog.Describe));
 		AssertSkipped(rounds[1], RoundKind.Gate, PipelineRules.NoGatesNote, recordedAt);
 		AssertSkipped(rounds[2], RoundKind.Review, PipelineRules.NoReviewerNote, recordedAt);
+		AssertSkipped(rounds[3], RoundKind.Challenge, PipelineRules.NotChallengedNote, recordedAt);
 		WorkCard? running = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(running);
-		Assert.Equal(CardLane.Review, running.Lane);
+		Assert.Equal(CardLane.Challenge, running.Lane);
 		Assert.Equal(2, running.Version);
 
 		PipelineWork? end = await rig.RecordAsync(merge, RoundResult.Succeeded);

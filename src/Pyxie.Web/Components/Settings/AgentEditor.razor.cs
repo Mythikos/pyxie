@@ -5,6 +5,7 @@ using Pyxie.Data.Limits;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Results;
+using Pyxie.Runtime.Orchestration;
 using Pyxie.Web.Components.Settings.Models;
 
 namespace Pyxie.Web.Components.Settings;
@@ -38,6 +39,10 @@ public partial class AgentEditor : IDisposable
 	/// <summary>Gets or sets the agent service, supplied by the framework.</summary>
 	[Inject]
 	public required IAgentService AgentService { get; set; }
+
+	/// <summary>Gets or sets the announcements that make open boards read their cards again, supplied by the framework.</summary>
+	[Inject]
+	public required PipelineActivity Activity { get; set; }
 
 	/// <inheritdoc/>
 	public void Dispose()
@@ -117,7 +122,7 @@ public partial class AgentEditor : IDisposable
 				return;
 			}
 
-			await FinishAsync();
+			await FinishChangeAsync();
 		}
 		catch (OperationCanceledException) when (_cts.IsCancellationRequested)
 		{
@@ -154,7 +159,7 @@ public partial class AgentEditor : IDisposable
 				return;
 			}
 
-			await FinishAsync();
+			await FinishChangeAsync();
 		}
 		catch (OperationCanceledException) when (_cts.IsCancellationRequested)
 		{
@@ -182,6 +187,13 @@ public partial class AgentEditor : IDisposable
 		{
 			await FinishAsync();
 		}
+	}
+
+	// A changed agent may have changed cards too: a dropped role is taken off finished cards, and losing the challenger ends the challenge of unfinished ones.
+	private async Task FinishChangeAsync()
+	{
+		Activity.NotifyCardsChanged();
+		await FinishAsync();
 	}
 
 	// The editor has done its work or was cancelled: it acts no more until it is shown again, and asks whoever shows it to hide it.

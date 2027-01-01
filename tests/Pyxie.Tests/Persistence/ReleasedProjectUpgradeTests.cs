@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Instructions;
 using Pyxie.Data.Persistence;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.ReadModels;
@@ -23,6 +24,7 @@ namespace Pyxie.Tests.Persistence;
 public sealed class ReleasedProjectUpgradeTests
 {
 	private const string ReleasedMigration = "20261119015722_InitialCreate";
+	private const string InstructionsMigration = "20261229155603_AddProjectInstructions";
 	private const string RegeneratedMigration = "20261121085826_InitialCreate";
 
 	private static readonly string s_fixture = Path.Combine(AppContext.BaseDirectory, "Persistence", "Fixtures", "project-v1.0.0.db");
@@ -56,6 +58,7 @@ public sealed class ReleasedProjectUpgradeTests
 		Assert.All(merged, round => Assert.Null(round.LaunchMessage));
 		Assert.Equal(2, (await harness.GetHistoryAsync(3)).Count);
 		Assert.Equal(["Broken worker", "Reviewer", "Second worker", "Worker"], (await scope.ServiceProvider.GetRequiredService<IAgentService>().ListAsync(Token)).Select(agent => agent.Name).Order(StringComparer.Ordinal));
+		Assert.All(board, card => Assert.Equal(CardChallenge.Never, card.Card.Challenge));
 		Assert.Equal("Tests", Assert.Single(await scope.ServiceProvider.GetRequiredService<IGateService>().ListAsync(Token)).Name);
 	}
 
@@ -115,15 +118,18 @@ public sealed class ReleasedProjectUpgradeTests
 		Assert.DoesNotContain("LaunchMessage", await ReadAsync(path, "SELECT name FROM pragma_table_info('Rounds')"));
 	}
 
-	// Builds from the main branch after v1.0.0 recorded the same schema under a regenerated InitialCreate.
+	// Builds from the main branch after v1.0.0 recorded the schema up to the project instructions under a regenerated InitialCreate.
 	[Fact]
 	public async Task MigrateAsync_OnADatabaseWithTheRegeneratedInitialCreate_AdoptsItWithACopy()
 	{
 		await using ScratchFolder scratch = ScratchFolder.Create();
 		string path = DatabaseFiles.PathIn(scratch.Folder);
 		File.Copy(s_fixture, path);
-		ResultAssert.Succeeded(await new SqliteProjectDatabase().MigrateAsync(scratch.Folder, Token));
-		Directory.Delete(Path.Combine(scratch.Folder, "backups"), recursive: true);
+		await using (ProjectDbContext earlier = ProjectDatabaseFile.Open(scratch.Folder))
+		{
+			await earlier.Database.MigrateAsync(InstructionsMigration, Token);
+		}
+
 		await ExecuteAsync(path, $"DELETE FROM __EFMigrationsHistory WHERE MigrationId <> '{ReleasedMigration}'; UPDATE __EFMigrationsHistory SET MigrationId = '{RegeneratedMigration}'; UPDATE Instructions SET Worker = 'My briefing', Version = 1");
 		IReadOnlyDictionary<string, List<string>> before = await ReadRowsAsync(path);
 
@@ -131,7 +137,10 @@ public sealed class ReleasedProjectUpgradeTests
 
 		await using ProjectDbContext context = ProjectDatabaseFile.Open(scratch.Folder);
 		Assert.Equal(context.Database.GetMigrations(), await context.Database.GetAppliedMigrationsAsync(Token));
-		Assert.Equal("My briefing", (await context.Instructions.SingleAsync(Token)).Worker);
+		ProjectInstructions instructions = await context.Instructions.SingleAsync(Token);
+		Assert.Equal("My briefing", instructions.Worker);
+		Assert.Null(instructions.Challenger);
+		Assert.Equal(InstructionTemplates.Default.Challenger, instructions.Effective().Templates.Challenger);
 		await AssertHoldsAsync(before, path);
 		string backup = Assert.Single(Directory.GetFiles(Path.Combine(scratch.Folder, "backups")));
 		Assert.Equal([RegeneratedMigration], await ReadAsync(backup, "SELECT MigrationId FROM __EFMigrationsHistory"));

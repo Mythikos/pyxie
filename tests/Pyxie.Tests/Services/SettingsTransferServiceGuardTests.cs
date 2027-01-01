@@ -150,7 +150,7 @@ public sealed class SettingsTransferServiceGuardTests
 		SettingsTransferService service = SettingsTransferServiceTestData.Create(database);
 		ProjectSettings settings = await FileAsync(service);
 		SettingsImportPreview preview = await SettingsTransferServiceTestData.PreviewAsync(service, settings);
-		interceptor.Arm("INSERT INTO \"Agents\" (\"Name\", \"Harness\", \"Authentication\", \"Command\", \"Arguments\", \"CanWork\", \"CanReview\", \"CanMerge\") VALUES ('Late', 0, 1, 'claude', '', 1, 1, 0)");
+		interceptor.Arm("INSERT INTO \"Agents\" (\"Name\", \"Harness\", \"Authentication\", \"Command\", \"Arguments\", \"CanWork\", \"CanReview\", \"CanMerge\", \"CanChallenge\") VALUES ('Late', 0, 1, 'claude', '', 1, 1, 0, 0)");
 
 		string error = ResultAssert.Failed(await service.ImportAsync(settings, preview, SettingsTransferServiceTestData.Every, Token));
 

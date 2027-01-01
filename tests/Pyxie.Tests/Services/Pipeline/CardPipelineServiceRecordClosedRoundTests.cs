@@ -52,7 +52,7 @@ public sealed class CardPipelineServiceRecordClosedRoundTests
 		{
 			string message = ResultAssert.Failed(await rig.Pipeline.RecordResultAsync(work.RoundId, RoundResult.Errored, new RoundReport(null, null), Token));
 
-			Assert.Equal("A note is required when a round fails, is rejected, conflicts, errors, or is blocked.", message);
+			Assert.Equal("A note is required when a round fails, is rejected, conflicts, errors, or is blocked, and when a challenge ends in a finding, a ruling, or a refusal to challenge.", message);
 		}
 	}
 

@@ -13,7 +13,7 @@ public sealed class ServiceDuplicateRaceTests
 {
 	private const string ConcurrentCategory = "INSERT INTO Categories (Name, Color) VALUES ('Docs', '#EDEDE9')";
 
-	private const string ConcurrentAgent = "INSERT INTO Agents (Name, Harness, Authentication, Command, Arguments, CanWork, CanReview, CanMerge) VALUES ('Alpha', 0, 1, 'claude', '', 1, 1, 0)";
+	private const string ConcurrentAgent = "INSERT INTO Agents (Name, Harness, Authentication, Command, Arguments, CanWork, CanReview, CanMerge, CanChallenge) VALUES ('Alpha', 0, 1, 'claude', '', 1, 1, 0, 0)";
 
 	private static AgentInput Input(string name)
 	{

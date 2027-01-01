@@ -12,7 +12,7 @@ namespace Pyxie.Tests.Services.Pipeline;
 /// <summary>A blocked round needs a person, so it stops the card at once whatever attempt it is on. A round the pipeline cannot open at all, because no worker is assigned or no repository is connected, is recorded as blocked and stops the card the same way.</summary>
 public sealed class CardPipelineServiceBlockedTests
 {
-	private const string NoteRequired = "A note is required when a round fails, is rejected, conflicts, errors, or is blocked.";
+	private const string NoteRequired = "A note is required when a round fails, is rejected, conflicts, errors, or is blocked, and when a challenge ends in a finding, a ruling, or a refusal to challenge.";
 	private const string NoWorkerNote = "No worker is assigned.";
 	private const string NoRepositoryNote = "No repository is connected.";
 
@@ -82,10 +82,12 @@ public sealed class CardPipelineServiceBlockedTests
 	[Theory]
 	[InlineData(RoundKind.Work, RoundKind.Gate)]
 	[InlineData(RoundKind.Gate, RoundKind.Review)]
-	[InlineData(RoundKind.Review, RoundKind.Merge)]
+	[InlineData(RoundKind.Review, RoundKind.Challenge)]
+	[InlineData(RoundKind.Challenge, RoundKind.Merge)]
 	public async Task RecordResultAsync_WhenTheRepositoryIsGone_RecordsTheNextRoundBlockedStopsTheCardAndResumesThereOnceReconnected(RoundKind finishing, RoundKind blockedKind)
 	{
 		await using PipelineRig rig = await PipelineArrangement.CreateRigWithGateAsync();
+		await rig.AddChallengerAsync();
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork running = await rig.ClaimAtAsync(finishing);
 		await rig.RemoveRepositoryAsync();

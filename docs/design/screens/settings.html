@@ -56,7 +56,7 @@ a{color:#3D7336}a:hover{color:#2F5C29}
 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="#1E1F23" stroke-width="1.6" stroke-linecap="round" fill="none"></path></svg>Add agent</button>
 </div>
 <div style="overflow-x: auto">
-<table style="width: 100%; min-width: 820px; border-collapse: collapse; font-size: 13.5px">
+<table style="width: 100%; min-width: 900px; border-collapse: collapse; font-size: 13.5px">
 <thead>
 <tr style="background: #F6F6F3; text-align: left">
 <th scope="col" style="padding: 10px 20px; font-size: 12px; font-weight: 600; color: #4A4C53">Name</th>
@@ -64,6 +64,7 @@ a{color:#3D7336}a:hover{color:#2F5C29}
 <th scope="col" style="padding: 10px 12px; font-size: 12px; font-weight: 600; color: #4A4C53">Command</th>
 <th scope="col" style="padding: 10px 12px; font-size: 12px; font-weight: 600; color: #4A4C53; text-align: center">Work</th>
 <th scope="col" style="padding: 10px 12px; font-size: 12px; font-weight: 600; color: #4A4C53; text-align: center">Review</th>
+<th scope="col" style="padding: 10px 12px; font-size: 12px; font-weight: 600; color: #4A4C53; text-align: center">Challenge</th>
 <th scope="col" style="padding: 10px 12px; font-size: 12px; font-weight: 600; color: #4A4C53; text-align: center">Resolve</th>
 <th scope="col" style="padding: 10px 20px 10px 12px; width: 44px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Actions</span></th>
 </tr>
@@ -75,6 +76,7 @@ a{color:#3D7336}a:hover{color:#2F5C29}
 <td style="padding: 14px 12px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1E1F23">claude -p --dangerously-skip-permissions --name "<span style="background: #FBE9EC; color: #8E2F42; padding: 1px 4px; border-radius: 4px">{CARD_NAME}</span>"</td>
 <td style="padding: 14px 12px; text-align: center"><input type="checkbox" checked aria-label="Claude can work" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 14px 12px; text-align: center"><input type="checkbox" checked aria-label="Claude can review" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
+<td style="padding: 14px 12px; text-align: center"><input type="radio" name="challenger" aria-label="Claude challenges work before merge" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 14px 12px; text-align: center"><input type="radio" name="merge-agent" aria-label="Claude resolves merge conflicts" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 8px 20px 8px 12px"><button type="button" aria-label="Edit Claude" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid transparent; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6l2.6 2.6-7.9 7.9-3.2.6.6-3.2z" stroke="#4A4C53" stroke-width="1.4" fill="none" stroke-linejoin="round"></path></svg></button></td>
 </tr>
@@ -84,6 +86,7 @@ a{color:#3D7336}a:hover{color:#2F5C29}
 <td style="padding: 14px 12px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1E1F23">codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check</td>
 <td style="padding: 14px 12px; text-align: center"><input type="checkbox" checked aria-label="Codex can work" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 14px 12px; text-align: center"><input type="checkbox" checked aria-label="Codex can review" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
+<td style="padding: 14px 12px; text-align: center"><input type="radio" name="challenger" checked aria-label="Codex challenges work before merge" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 14px 12px; text-align: center"><input type="radio" name="merge-agent" aria-label="Codex resolves merge conflicts" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 8px 20px 8px 12px"><button type="button" aria-label="Edit Codex" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid transparent; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6l2.6 2.6-7.9 7.9-3.2.6.6-3.2z" stroke="#4A4C53" stroke-width="1.4" fill="none" stroke-linejoin="round"></path></svg></button></td>
 </tr>
@@ -93,8 +96,15 @@ a{color:#3D7336}a:hover{color:#2F5C29}
 <td style="padding: 14px 12px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1E1F23">claude -p --dangerously-skip-permissions</td>
 <td style="padding: 14px 12px; text-align: center"><input type="checkbox" aria-label="Resolver can work" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 14px 12px; text-align: center"><input type="checkbox" aria-label="Resolver can review" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
+<td style="padding: 14px 12px; text-align: center"><input type="radio" name="challenger" aria-label="Resolver challenges work before merge" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 14px 12px; text-align: center"><input type="radio" name="merge-agent" checked aria-label="Resolver resolves merge conflicts" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
 <td style="padding: 8px 20px 8px 12px"><button type="button" aria-label="Edit Resolver" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid transparent; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6l2.6 2.6-7.9 7.9-3.2.6.6-3.2z" stroke="#4A4C53" stroke-width="1.4" fill="none" stroke-linejoin="round"></path></svg></button></td>
+</tr>
+<tr style="border-top: 1px solid #EDEDE9">
+<td colspan="5" style="padding: 14px 20px; font-weight: 600; color: #63656D">None</td>
+<td style="padding: 14px 12px; text-align: center"><input type="radio" name="challenger" aria-label="No agent challenges work before merge" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
+<td style="padding: 14px 12px; text-align: center"><input type="radio" name="merge-agent" aria-label="No agent resolves merge conflicts" style="width: 18px; height: 18px; accent-color: #3D7336"></td>
+<td></td>
 </tr>
 </tbody>
 </table>

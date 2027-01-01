@@ -62,6 +62,20 @@ internal sealed class HoldingAgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
+	public async Task<ServiceResult> SetChallengerAsync(int? agentId, CancellationToken cancellationToken)
+	{
+		await WaitAsync(cancellationToken);
+
+		return await _inner.SetChallengerAsync(agentId, cancellationToken);
+	}
+
+	/// <inheritdoc/>
+	public Task<ServiceResult<string?>> PreviewClearingChallengerAsync(CancellationToken cancellationToken)
+	{
+		return _inner.PreviewClearingChallengerAsync(cancellationToken);
+	}
+
+	/// <inheritdoc/>
 	public Task<ServiceResult> DeleteAsync(int id, CancellationToken cancellationToken) => DeleteIfCurrentAsync(id, null, cancellationToken);
 
 	/// <inheritdoc/>

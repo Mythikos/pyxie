@@ -15,10 +15,10 @@ public static class RoundOutcomeTones
 	{
 		return outcome switch
 		{
-			RoundOutcome.Completed or RoundOutcome.Passed or RoundOutcome.Approved or RoundOutcome.Resolved or RoundOutcome.Merged => RoundOutcomeTone.Success,
-			RoundOutcome.Failed or RoundOutcome.Rejected or RoundOutcome.Conflicted or RoundOutcome.Errored or RoundOutcome.Blocked => RoundOutcomeTone.Danger,
-			RoundOutcome.Outdated => RoundOutcomeTone.Warning,
-			RoundOutcome.Skipped or RoundOutcome.Interrupted => RoundOutcomeTone.Muted,
+			RoundOutcome.Completed or RoundOutcome.Passed or RoundOutcome.Approved or RoundOutcome.Resolved or RoundOutcome.Merged or RoundOutcome.Held or RoundOutcome.Dismissed => RoundOutcomeTone.Success,
+			RoundOutcome.Failed or RoundOutcome.Rejected or RoundOutcome.Conflicted or RoundOutcome.Errored or RoundOutcome.Blocked or RoundOutcome.Challenged or RoundOutcome.Upheld => RoundOutcomeTone.Danger,
+			RoundOutcome.Outdated or RoundOutcome.Unproven => RoundOutcomeTone.Warning,
+			RoundOutcome.Skipped or RoundOutcome.Interrupted or RoundOutcome.Declined => RoundOutcomeTone.Muted,
 			_ => RoundOutcomeTone.None,
 		};
 	}

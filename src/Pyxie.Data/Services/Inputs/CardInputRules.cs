@@ -1,3 +1,4 @@
+using Pyxie.Data.Enums;
 using Pyxie.Data.Limits;
 using Pyxie.Data.Services.Internal;
 
@@ -44,5 +45,13 @@ public static class CardInputRules
 	public static string? ValidateAttemptLimit(int attemptLimit)
 	{
 		return attemptLimit is >= 1 and <= PyxieLimits.MaxAttemptLimit ? null : $"Attempts must be between 1 and {PyxieLimits.MaxAttemptLimit}.";
+	}
+
+	/// <summary>Checks a card's challenge setting. Whether the project has a challenger to carry it out is decided by the card service.</summary>
+	/// <param name="challenge">The setting, or <see langword="null"/> to leave it to the card service.</param>
+	/// <returns>A user-presentable message, or <see langword="null"/> when the setting is a defined one or none was given.</returns>
+	public static string? ValidateChallenge(CardChallenge? challenge)
+	{
+		return challenge is CardChallenge chosen && !Enum.IsDefined(chosen) ? "Challenge is not recognized." : null;
 	}
 }

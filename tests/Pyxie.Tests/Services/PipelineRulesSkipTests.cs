@@ -12,7 +12,7 @@ public sealed class PipelineRulesSkipTests
 {
 	private static CardProgress Progress(bool hasGates, bool hasReviewer)
 	{
-		return new CardProgress(Attempt: 1, AttemptLimit: 3, hasGates, hasReviewer, HasMerger: false, ApprovedSinceLastWork: false);
+		return new CardProgress(Attempt: 1, AttemptLimit: 3, hasGates, hasReviewer, HasMerger: false, ApprovedSinceLastWork: false, CardChallenge.Never, HasChallenger: false, ChallengeStanding.Open);
 	}
 
 	[Fact]

@@ -118,14 +118,14 @@ public sealed class SettingsTransferServiceRoundTripTests
 		Assert.Equal([build.Id, lint.Id, test.Id], (await GateTestData.ReadAsync(database)).Select(gate => gate.Id));
 	}
 
-	// Agents of every harness, with tokens in their arguments, a merge agent and a reviewer-only agent; gates with one disabled, a custom timeout, and an order other than the one they were added in; categories renamed, recolored, added, and removed; and a saved Dockerfile. Everything goes through the editors' services, so it is stored as the editors store it.
+	// Agents of every harness, with tokens in their arguments, a merge agent and a reviewer that is also the challenger; gates with one disabled, a custom timeout, and an order other than the one they were added in; categories renamed, recolored, added, and removed; and a saved Dockerfile. Everything goes through the editors' services, so it is stored as the editors store it.
 	private static async Task<(Agent Claude, Agent Reviewer)> ArrangeEveryKindOfSettingAsync(TestDatabase database)
 	{
 		AgentService agents = new(database.ContextFactory, database.Clock);
 		Agent claude = ResultAssert.Succeeded(await agents.CreateAsync(new AgentInput("Claude", HarnessKind.ClaudeCode, "claude", "-p --dangerously-skip-permissions --append-system-prompt \"Card {CARD_NAME} on {BRANCH}\"", CanWork: true, CanReview: true), Token));
 		ResultAssert.Succeeded(await agents.CreateAsync(new AgentInput("Codex", HarnessKind.Codex, "codex", "exec --full-auto --stage {STAGE} --attempt {ATTEMPT}", CanWork: true, CanReview: false), Token));
 		ResultAssert.Succeeded(await agents.CreateAsync(new AgentInput("DeepSeek", HarnessKind.DeepSeek, "dsh", "run --card {CARD_ID} ${HOME}", CanWork: false, CanReview: false, CanMerge: true), Token));
-		Agent reviewer = ResultAssert.Succeeded(await agents.CreateAsync(new AgentInput("Reviewer", HarnessKind.Other, "review-bot", "--strict & 'quoted' <html>", CanWork: false, CanReview: true), Token));
+		Agent reviewer = ResultAssert.Succeeded(await agents.CreateAsync(new AgentInput("Reviewer", HarnessKind.Other, "review-bot", "--strict & 'quoted' <html>", CanWork: false, CanReview: true, CanChallenge: true), Token));
 
 		GateService gates = new(database.ContextFactory);
 		ResultAssert.Succeeded(await gates.CreateAsync(GateTestInput.Create("Build", "dotnet", "build -warnaserror"), Token));

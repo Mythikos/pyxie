@@ -134,6 +134,14 @@ public sealed class SettingsRulesTests
 	}
 
 	[Fact]
+	public void Check_OfTwoChallengers_NamesBothAndSaysOnlyOneCanChallenge()
+	{
+		ProjectSettings settings = new([Agent("Claude") with { CanChallenge = true }, Agent("Codex"), Agent("DeepSeek") with { CanChallenge = true }], null, null, null);
+
+		Assert.Equal(["The file makes 'Claude' and 'DeepSeek' challengers. Only one agent can challenge cards."], Check(settings, TransferSection.Agents));
+	}
+
+	[Fact]
 	public void Check_OfASectionWithSeveralProblems_ListsTheItemsProblemsThenTheRepeatedNamesThenTheMergeAgents()
 	{
 		ProjectSettings settings = new(
@@ -178,7 +186,7 @@ public sealed class SettingsRulesTests
 			TransferSection.Gates => valid with { Gates = [Gate("Build") with { TimeoutMinutes = 0 }] },
 			TransferSection.Categories => valid with { Categories = [Category("")] },
 			TransferSection.Sandbox => valid with { Sandbox = new SandboxSettingsInput("FROM node:22\n") },
-			_ => valid with { Instructions = new("", "") },
+			_ => valid with { Instructions = new("", "", "") },
 		};
 
 		Assert.True(Check(settings, broken).Count > 0, $"The broken {broken} section must not be importable.");

@@ -48,7 +48,7 @@ namespace Pyxie.Tests.Support;
 /// Connecting imports the source the way a person does: Pyxie creates a project folder, clones the source into its hub, creates the project's database, and opens the project. Until then no project is open, so agents, gates, and cards can only be added after connecting. The pipeline never changes the source, so finished cards land in <see cref="Clone"/>, which is where a test reads <c>main</c>, its files, and its merge commits, and where it sets up worktrees and branches while the pipeline runs. To move <c>main</c> on the way a person does, a test clones <see cref="Clone"/> with <c>ClonedRepository</c>, commits there, and pushes.
 /// </para>
 /// <para>
-/// The pipeline starts stopped, as it does in Pyxie: cards wait in the Queue until <see cref="StartPipelineAsync"/>. A card gets a gate round only once the test has added an enabled gate (<see cref="AddGateAsync(string, string[])"/>) and a review round only when the test gave it a reviewer; without them those stages are recorded as skipped (see <c>docs/pipeline.md</c>).
+/// The pipeline starts stopped, as it does in Pyxie: cards wait in the Queue until <see cref="StartPipelineAsync"/>. A card gets a gate round only once the test has added an enabled gate (<see cref="AddGateAsync(string, string[])"/>) and a review round only when the test gave it a reviewer, and a challenge round only when a challenger exists before the card is added (<see cref="AddChallengerAsync"/>); without them those stages are recorded as skipped (see <c>docs/pipeline.md</c>).
 /// </para>
 /// <para>
 /// The databases are the files Pyxie itself uses, not a <see cref="TestDatabase"/>: <c>TestDatabase</c> gives every context one shared connection, which throws "does not support nested transactions" as soon as two contexts overlap, and the orchestrator, its workers, and the test's own calls do overlap. Here every context has its own connection and meets SQLite's real locking.
@@ -177,6 +177,15 @@ public sealed class RuntimeHarness : IAsyncDisposable
 		return Path.Combine(Sandboxes.WorkFolder(SandboxNames.Container(SandboxNames.ProjectKey(ProjectFolder), cardId, SandboxRole.Worker)), "repo");
 	}
 
+	/// <summary>Gets the host folder the sandboxes of a role hand a card's files out through, for a fake agent's <c>--attach</c>.</summary>
+	/// <param name="cardId">The card. The first card a test adds is number 1.</param>
+	/// <param name="role">The sandbox's role; review, challenge, and proof check rounds all run in <see cref="SandboxRole.Review"/>.</param>
+	/// <returns>The full path.</returns>
+	public string OutputFolder(int cardId, SandboxRole role)
+	{
+		return Path.Combine(WorkspaceLayout.SandboxFolder(ProjectFolder, cardId, SandboxNames.RoleName(role)), "out");
+	}
+
 	/// <summary>Creates a scope for resolving the scoped data services, the way the orchestrator and the pages do. The caller disposes it.</summary>
 	/// <returns>The scope.</returns>
 	public AsyncServiceScope CreateScope()
@@ -220,7 +229,7 @@ public sealed class RuntimeHarness : IAsyncDisposable
 
 	/// <summary>Adds a fake agent that can review (and cannot work), with the <see cref="HarnessKind.Other"/> harness.</summary>
 	/// <param name="name">The unique agent name.</param>
-	/// <param name="fakeArguments">The fake harness's behavior arguments, each one argument. A review round accepts the outcomes <c>approved</c>, <c>rejected</c>, <c>errored</c>, and <c>blocked</c>, so a reviewer needs <c>--outcome approved</c> at least.</param>
+	/// <param name="fakeArguments">The fake harness's behavior arguments, each one argument. A review round accepts the outcomes <c>approved</c>, <c>rejected</c>, <c>errored</c>, and <c>blocked</c>, and a proof check round, which the reviewer also runs, <c>upheld</c>, <c>dismissed</c>, <c>errored</c>, and <c>blocked</c>, so a reviewer needs <c>--outcome approved</c> at least.</param>
 	/// <returns>The stored agent.</returns>
 	public async Task<Agent> AddReviewerAsync(string name, params string[] fakeArguments)
 	{
@@ -234,6 +243,24 @@ public sealed class RuntimeHarness : IAsyncDisposable
 	public async Task<Agent> AddMergerAsync(string name, params string[] fakeArguments)
 	{
 		return await AddAgentAsync(new AgentInput(name, HarnessKind.Other, FakeHarnessAgent.Command, FakeHarnessAgent.Arguments(fakeArguments), CanWork: false, CanReview: false, CanMerge: true));
+	}
+
+	/// <summary>Adds a fake agent that is the project's challenger (and can neither work nor review), with the <see cref="HarnessKind.Other"/> harness. Cards added afterwards leave the challenge to its choice unless the test says otherwise. A project has at most one.</summary>
+	/// <param name="name">The unique agent name.</param>
+	/// <param name="fakeArguments">The fake harness's behavior arguments, each one argument. A challenge round accepts the outcomes <c>held</c>, <c>challenged</c> (proven when it comes with <c>--proof</c>), <c>declined</c>, <c>errored</c>, and <c>blocked</c>.</param>
+	/// <returns>The stored agent.</returns>
+	public async Task<Agent> AddChallengerAsync(string name, params string[] fakeArguments)
+	{
+		return await AddAgentAsync(new AgentInput(name, HarnessKind.Other, FakeHarnessAgent.Command, FakeHarnessAgent.Arguments(fakeArguments), CanWork: false, CanReview: false, CanChallenge: true));
+	}
+
+	/// <summary>Adds the project's challenger as <see cref="AddChallengerAsync"/> does, with one behavior for each run.</summary>
+	/// <param name="name">The unique agent name.</param>
+	/// <param name="runs">The behavior arguments of each run, each one argument (see <see cref="WriteScriptAsync"/>).</param>
+	/// <returns>The stored agent.</returns>
+	public async Task<Agent> AddScriptedChallengerAsync(string name, params string[][] runs)
+	{
+		return await AddAgentAsync(FakeHarnessAgent.ScriptInput(name, HarnessKind.Other, canWork: false, canReview: false, await WriteScriptAsync(runs)) with { CanChallenge = true });
 	}
 
 	/// <summary>Adds a gate through the gate service, after the gates that exist. An enabled gate makes cards get gate rounds instead of a skipped one.</summary>
@@ -261,10 +288,11 @@ public sealed class RuntimeHarness : IAsyncDisposable
 	/// <param name="reviewer">The reviewer agent; none unless given, which skips the review stage.</param>
 	/// <param name="description">The card description; a non-blank placeholder unless given.</param>
 	/// <param name="attemptLimit">How many attempts each run of the card gets; the default limit unless given.</param>
+	/// <param name="challenge">The challenge setting; left to the service's default unless given.</param>
 	/// <returns>The created card. The test fails when the service refuses it.</returns>
-	public async Task<WorkCard> AddCardAsync(string name, Agent worker, Agent? reviewer = null, string description = TestCardInput.DefaultDescription, int attemptLimit = PyxieLimits.DefaultAttemptLimit)
+	public async Task<WorkCard> AddCardAsync(string name, Agent worker, Agent? reviewer = null, string description = TestCardInput.DefaultDescription, int attemptLimit = PyxieLimits.DefaultAttemptLimit, CardChallenge? challenge = null)
 	{
-		CardInput input = TestCardInput.Create(name, PyxieSeedData.FeatureCategoryId, worker.Id, reviewer?.Id, description, attemptLimit);
+		CardInput input = TestCardInput.Create(name, PyxieSeedData.FeatureCategoryId, worker.Id, reviewer?.Id, description, attemptLimit) with { Challenge = challenge };
 		await using AsyncServiceScope scope = CreateScope();
 		WorkCard card = ResultAssert.Succeeded(await scope.ServiceProvider.GetRequiredService<ICardService>().CreateAsync(input, Token));
 		NotifyCardsChanged();

@@ -26,8 +26,8 @@ public sealed class PipelineOrchestratorReviewLoopTests : IClassFixture<ReviewLo
 	[Fact]
 	public void TheRejectedCard_GetsASecondWorkRoundInAttemptTwoThatIsApprovedAndMerged()
 	{
-		Assert.Equal("Work:Completed,Gate:Passed,Review:Rejected,Work:Completed,Gate:Passed,Review:Approved,Merge:Merged", RoundHistory.Describe(_scenario.Rounds));
-		Assert.Equal([1, 1, 1, 2, 2, 2, 2], _scenario.Rounds.Select(round => round.Attempt));
+		Assert.Equal("Work:Completed,Gate:Passed,Review:Rejected,Work:Completed,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(_scenario.Rounds));
+		Assert.Equal([1, 1, 1, 2, 2, 2, 2, 2], _scenario.Rounds.Select(round => round.Attempt));
 		Assert.Equal(2, _scenario.Finished.Card.Attempt);
 		Assert.Equal((2, 2, 2, 1), (_scenario.Finished.History.WorkRounds, _scenario.Finished.History.GateRounds, _scenario.Finished.History.ReviewRounds, _scenario.Finished.History.SendBacks));
 		Assert.Equal("add a test", _scenario.Rounds[2].Note);

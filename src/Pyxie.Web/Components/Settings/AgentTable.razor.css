@@ -10,7 +10,7 @@
 
 .agent-table {
 	width: 100%;
-	min-width: 820px;
+	min-width: 900px;
 	border-collapse: collapse;
 	font-size: 13.5px;
 }
@@ -73,6 +73,29 @@
 .agent-command {
 	color: var(--pyx-text);
 	font-size: 12px;
+}
+
+/* The question None asks when it would change cards, at the end of the table where its own row is. */
+.agent-table td.agent-confirm {
+	padding: 0 20px 14px;
+}
+
+.agent-table tr:has(> .agent-confirm) {
+	border-top: 0;
+}
+
+.agent-confirm-content {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.agent-confirm-text {
+	margin-right: 4px;
+	font-size: 13px;
+	font-weight: 600;
 }
 
 .agent-radio {

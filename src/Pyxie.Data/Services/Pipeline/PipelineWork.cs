@@ -14,6 +14,12 @@ namespace Pyxie.Data.Services.Pipeline;
 /// <param name="Briefing">The context to give the agent; <see langword="null"/> for gate and merge rounds.</param>
 public sealed record PipelineWork(int CardId, string CardName, int RoundId, int Sequence, RoundKind Kind, int Attempt, AgentSnapshot? Agent, string? Briefing)
 {
+	/// <summary>The note of a challenge round that errored because the challenger declined a card that is always challenged.</summary>
+	public const string CannotDeclineNote = "This card is always challenged.";
+
+	/// <summary>Gets a value indicating whether the agent may decline the round, taken when the round opened: true only for a challenge round of a card that leaves the challenge to the challenger's choice. A challenger that declines when it may not has broken the round (<see cref="CannotDeclineNote"/>).</summary>
+	public bool MayDecline { get; init; }
+
 	/// <summary>Gets the fixed harness prompt recorded when the round opened, or null for stages that run no agent.</summary>
 	public string? LaunchMessage { get; internal init; } = Kind.RunsAgent() ? PipelineContract.Prompt : null;
 }

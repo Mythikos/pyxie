@@ -1,5 +1,6 @@
 @inherits Pyxie.Web.Components.Projects.ProjectEditorComponent
 @using Pyxie.Data.Entities
+@using Pyxie.Data.Enums
 @using Pyxie.Data.Limits
 @using Pyxie.Web.Components.Board.Models
 
@@ -87,6 +88,25 @@
 					</Select>
 				}
 			</Field>
+			@if (ShowsChallenge)
+			{
+				<Field>
+					<FieldLabel>Challenge</FieldLabel>
+					@if (ReviewedCard is not null)
+					{
+						<TextInput Value="@ReviewedCard.Challenge.DisplayName()" ReadOnly />
+					}
+					else
+					{
+						<Select TValue="CardChallenge" Value="@_form.ShownChallenge" ValueChanged="@((CardChallenge challenge) => _form.Challenge = challenge)">
+							@foreach (CardChallenge challenge in Enum.GetValues<CardChallenge>())
+							{
+								<SelectItem TValue="CardChallenge" Value="@challenge">@challenge.DisplayName()</SelectItem>
+							}
+						</Select>
+					}
+				</Field>
+			}
 			<Field>
 				<FieldLabel>Attempts</FieldLabel>
 				@if (ReviewedCard is not null)

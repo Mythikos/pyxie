@@ -9,7 +9,9 @@ namespace Pyxie.Data.Services.ReadModels;
 /// <param name="GateRounds">The number of gate rounds, not counting skipped ones.</param>
 /// <param name="ReviewRounds">The number of review rounds, not counting skipped ones.</param>
 /// <param name="ResolveRounds">The number of resolve rounds, in which the merge agent took on a merge conflict.</param>
-/// <param name="SendBacks">The number of times the card was sent back for more work: gate failures, rejections, and merge conflicts.</param>
+/// <param name="ChallengeRounds">The number of challenge rounds, not counting skipped ones.</param>
+/// <param name="ProofCheckRounds">The number of proof check rounds, in which the reviewer judged the proof of a challenger's finding.</param>
+/// <param name="SendBacks">The number of times the card was sent back for more work: gate failures, rejections, merge conflicts, upheld challenges, and proven findings on a card without a reviewer.</param>
 /// <param name="IsRunning">Whether a round is running now.</param>
 /// <param name="StopReason">Why the pipeline stopped the card, while it is in Error; otherwise <see langword="null"/>.</param>
 public sealed record CardHistorySummary(
@@ -17,6 +19,8 @@ public sealed record CardHistorySummary(
 	int GateRounds,
 	int ReviewRounds,
 	int ResolveRounds,
+	int ChallengeRounds,
+	int ProofCheckRounds,
 	int SendBacks,
 	bool IsRunning,
 	string? StopReason)
@@ -24,7 +28,7 @@ public sealed record CardHistorySummary(
 	private const string StoppedNote = "Stopped by the pipeline.";
 
 	/// <summary>Gets the summary of a card with no rounds.</summary>
-	public static CardHistorySummary Empty { get; } = new(0, 0, 0, 0, 0, false, null);
+	public static CardHistorySummary Empty { get; } = new(0, 0, 0, 0, 0, 0, 0, false, null);
 
 	/// <summary>Summarizes a card's rounds.</summary>
 	/// <param name="state">The card's state.</param>
@@ -34,10 +38,12 @@ public sealed record CardHistorySummary(
 	{
 		IReadOnlyCollection<RoundSummary> history = rounds as IReadOnlyCollection<RoundSummary> ?? rounds.ToArray();
 		var counts = history.GroupBy(round => (round.Kind, round.Outcome)).Select(group => (group.Key.Kind, group.Key.Outcome, group.Count()));
-		return FromCounts(state, counts, history.MaxBy(round => round.Sequence));
+		HashSet<int> proofChecks = [.. history.Where(round => round.Kind == RoundKind.ProofCheck).Select(round => round.Sequence)];
+		int sentBackByFinding = history.Count(round => round.Outcome == RoundOutcome.Challenged && !proofChecks.Contains(round.Sequence + 1));
+		return FromCounts(state, counts, history.MaxBy(round => round.Sequence), sentBackByFinding);
 	}
 
-	internal static CardHistorySummary FromCounts(CardState state, IEnumerable<(RoundKind Kind, RoundOutcome? Outcome, int Count)> counts, RoundSummary? last)
+	internal static CardHistorySummary FromCounts(CardState state, IEnumerable<(RoundKind Kind, RoundOutcome? Outcome, int Count)> counts, RoundSummary? last, int sentBackByFinding)
 	{
 		var groups = counts.ToArray();
 		if (groups.Length == 0)
@@ -45,13 +51,15 @@ public sealed record CardHistorySummary(
 			return state == CardState.Error ? Empty with { StopReason = StoppedNote } : Empty;
 		}
 
-		int Held(RoundKind kind) => groups.Where(group => group.Kind == kind && group.Outcome != RoundOutcome.Skipped).Sum(group => group.Count);
+		int Ran(RoundKind kind) => groups.Where(group => group.Kind == kind && group.Outcome != RoundOutcome.Skipped).Sum(group => group.Count);
 		return new CardHistorySummary(
-			WorkRounds: Held(RoundKind.Work),
-			GateRounds: Held(RoundKind.Gate),
-			ReviewRounds: Held(RoundKind.Review),
-			ResolveRounds: Held(RoundKind.Resolve),
-			SendBacks: groups.Where(group => group.Outcome is RoundOutcome outcome && outcome.IsSendBack()).Sum(group => group.Count),
+			WorkRounds: Ran(RoundKind.Work),
+			GateRounds: Ran(RoundKind.Gate),
+			ReviewRounds: Ran(RoundKind.Review),
+			ResolveRounds: Ran(RoundKind.Resolve),
+			ChallengeRounds: Ran(RoundKind.Challenge),
+			ProofCheckRounds: Ran(RoundKind.ProofCheck),
+			SendBacks: groups.Where(group => group.Outcome is RoundOutcome outcome && outcome.IsSendBack()).Sum(group => group.Count) + sentBackByFinding,
 			IsRunning: groups.Any(group => group.Outcome is null),
 			StopReason: state == CardState.Error ? StopReasonOf(last) : null);
 	}
@@ -69,7 +77,8 @@ public sealed record CardHistorySummary(
 			return last.Note ?? StoppedNote;
 		}
 
-		if (last.Outcome is RoundOutcome outcome && outcome.IsSetback())
+		// A stopped card whose last round is a proven finding had no reviewer to check it, so the finding was the setback.
+		if (last.Outcome is RoundOutcome outcome && (outcome.IsSetback() || outcome == RoundOutcome.Challenged))
 		{
 			string attempts = last.Attempt == 1 ? "1 attempt" : string.Create(CultureInfo.InvariantCulture, $"{last.Attempt} attempts");
 			string setback = $"{last.Kind.DisplayName()} {last.Outcome.DisplayName()}";

@@ -19,7 +19,7 @@ public sealed class CardPipelineServiceOutdatedTests
 		await TestData.AddCardAsync(rig.Database, "Busy", CardLane.Gates);
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork merge = await PipelineArrangement.ClaimAtAttemptAsync(rig, RoundKind.Merge, attempt: 2);
-		await TestData.AddCardAsync(rig.Database, "Behind", CardLane.Review);
+		await TestData.AddCardAsync(rig.Database, "Behind", CardLane.Challenge);
 
 		PipelineWork? gate = await rig.RecordAsync(merge, RoundResult.Outdated, "main moved on", "Merged main into the card's branch.");
 
@@ -42,8 +42,8 @@ public sealed class CardPipelineServiceOutdatedTests
 		Assert.Equal(2, stored.Attempt);
 		Assert.Equal("Busy,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Gates));
 		Assert.Equal("0,1", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Gates));
-		Assert.Equal("Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
-		Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Review));
+		Assert.Equal("Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Challenge));
+		Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Challenge));
 	}
 
 	[Fact]
@@ -76,11 +76,11 @@ public sealed class CardPipelineServiceOutdatedTests
 		Assert.Equal(RoundKind.Merge, again.Kind);
 		Assert.Equal(1, again.Attempt);
 		Assert.Equal(
-			["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Merge@1:Outdated", "Gate@1:Passed", "Merge@1:Open"],
+			["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Challenge@1:Skipped", "Merge@1:Outdated", "Gate@1:Passed", "Merge@1:Open"],
 			await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 		WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(stored);
-		Assert.Equal(CardLane.Review, stored.Lane);
+		Assert.Equal(CardLane.Challenge, stored.Lane);
 	}
 
 	[Fact]
@@ -106,6 +106,7 @@ public sealed class CardPipelineServiceOutdatedTests
 				"Work@1:Completed",
 				"Gate@1:Passed",
 				"Review@1:Approved",
+				"Challenge@1:Skipped",
 				"Merge@1:Outdated",
 				"Gate@1:Passed",
 				"Merge@1:Conflicted",
@@ -153,7 +154,7 @@ public sealed class CardPipelineServiceOutdatedTests
 		Assert.NotNull(again);
 		Assert.Equal(RoundKind.Merge, again.Kind);
 		Assert.Equal(
-			["Work@1:Completed", "Gate@1:Passed", "Review@1:Skipped", "Merge@1:Outdated", "Gate@1:Passed", "Merge@1:Open"],
+			["Work@1:Completed", "Gate@1:Passed", "Review@1:Skipped", "Challenge@1:Skipped", "Merge@1:Outdated", "Gate@1:Passed", "Merge@1:Open"],
 			await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 	}
 
@@ -171,11 +172,11 @@ public sealed class CardPipelineServiceOutdatedTests
 		Assert.Equal(RoundKind.Merge, again.Kind);
 		List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
 		Assert.Equal(
-			["Work@1:Completed", "Gate@1:Skipped", "Review@1:Approved", "Merge@1:Outdated", "Gate@1:Skipped", "Merge@1:Open"],
+			["Work@1:Completed", "Gate@1:Skipped", "Review@1:Approved", "Challenge@1:Skipped", "Merge@1:Outdated", "Gate@1:Skipped", "Merge@1:Open"],
 			rounds.Select(PipelineRoundLog.Describe));
-		Assert.Equal(PipelineRules.NoGatesNote, rounds[4].Note);
-		Assert.Equal(recordedAt, rounds[4].StartedUtc);
-		Assert.Equal(recordedAt, rounds[4].EndedUtc);
+		Assert.Equal(PipelineRules.NoGatesNote, rounds[5].Note);
+		Assert.Equal(recordedAt, rounds[5].StartedUtc);
+		Assert.Equal(recordedAt, rounds[5].EndedUtc);
 	}
 
 	[Theory]

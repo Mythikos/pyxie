@@ -51,7 +51,7 @@ public sealed class PipelineOrchestratorSandboxTests
 
 		Assert.Null(rig.Controller.StopReason);
 		await rig.WaitForLaneAsync(card.Id, CardLane.Complete);
-		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(await rig.GetHistoryAsync(card.Id)));
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(await rig.GetHistoryAsync(card.Id)));
 		Assert.Equal("hello", await rig.Hub.ReadFileAtAsync("main", "feature.txt"));
 		Assert.True(rig.Controller.IsRunning, "The pipeline keeps running once sandboxes can be made.");
 	}
@@ -99,8 +99,8 @@ public sealed class PipelineOrchestratorSandboxTests
 		Assert.Null(rig.Controller.StopReason);
 		BoardCard finished = await rig.WaitForLaneAsync(card.Id, CardLane.Complete);
 		IReadOnlyList<CardRound> rounds = await rig.GetHistoryAsync(card.Id);
-		Assert.Equal("Work:Interrupted,Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
-		Assert.Equal([1, 1, 1, 1, 1], rounds.Select(round => round.Attempt));
+		Assert.Equal("Work:Interrupted,Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
+		Assert.Equal([1, 1, 1, 1, 1, 1], rounds.Select(round => round.Attempt));
 		Assert.Equal(1, finished.Card.Attempt);
 		Assert.Equal("hello", await rig.Hub.ReadFileAtAsync("main", "feature.txt"));
 	}

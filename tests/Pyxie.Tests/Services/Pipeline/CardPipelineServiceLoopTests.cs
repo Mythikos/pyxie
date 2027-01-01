@@ -131,9 +131,9 @@ public sealed class CardPipelineServiceLoopTests
 			Assert.Contains("The empty string crashes the parser.", review8.Briefing, StringComparison.Ordinal);
 			Assert.Contains("THIRDATTEMPT", review8.Briefing, StringComparison.Ordinal);
 
-			PipelineWork merge9 = await rig.SucceedAsync(review8, "All findings addressed");
-			Assert.Equal(RoundKind.Merge, merge9.Kind);
-			PipelineWork? end = await rig.RecordAsync(merge9, RoundResult.Succeeded, report: "Merged into main");
+			PipelineWork merge10 = await rig.SucceedAsync(review8, "All findings addressed");
+			Assert.Equal(RoundKind.Merge, merge10.Kind);
+			PipelineWork? end = await rig.RecordAsync(merge10, RoundResult.Succeeded, report: "Merged into main");
 
 			Assert.Null(end);
 			List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
@@ -147,18 +147,19 @@ public sealed class CardPipelineServiceLoopTests
 					RoundOutcome.Completed,
 					RoundOutcome.Passed,
 					RoundOutcome.Approved,
+					RoundOutcome.Skipped,
 					RoundOutcome.Merged,
 				],
 				rounds.Select(round => round.Outcome));
-			Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9], rounds.Select(round => round.Sequence));
-			Assert.Equal([1, 1, 2, 2, 2, 3, 3, 3, 3], rounds.Select(round => round.Attempt));
+			Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], rounds.Select(round => round.Sequence));
+			Assert.Equal([1, 1, 2, 2, 2, 3, 3, 3, 3, 3], rounds.Select(round => round.Attempt));
 			WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 			Assert.NotNull(stored);
 			Assert.Equal(CardLane.Complete, stored.Lane);
 			Assert.Equal(CardState.Ready, stored.State);
 			Assert.Equal(3, stored.Attempt);
 			BoardCard onBoard = Assert.Single(await rig.Cards.GetBoardAsync(TestContext.Current.CancellationToken));
-			Assert.Equal(new CardHistorySummary(3, 3, 2, 0, 2, false, null), onBoard.History);
+			Assert.Equal(new CardHistorySummary(3, 3, 2, 0, 0, 0, 2, false, null), onBoard.History);
 		}
 	}
 }

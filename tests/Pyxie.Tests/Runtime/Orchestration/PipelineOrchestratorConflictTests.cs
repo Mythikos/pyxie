@@ -22,7 +22,7 @@ public sealed class PipelineOrchestratorConflictTests : IClassFixture<ConflictSc
 	[Fact]
 	public async Task TheFirstCardToBeMerged_LandsItsLineOnTheClonesMain()
 	{
-		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(_scenario.WinnerRounds));
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(_scenario.WinnerRounds));
 		Assert.Equal("from the first card", await _scenario.Clone.ReadFileAtAsync("main", "README.md"));
 	}
 
@@ -40,9 +40,9 @@ public sealed class PipelineOrchestratorConflictTests : IClassFixture<ConflictSc
 	public void TheSecondCard_IsSentBackWithAConflictedMergeRoundAndThenConflictsAgain()
 	{
 		Assert.Equal(
-			"Work:Completed,Gate:Skipped,Review:Skipped,Merge:Conflicted,Work:Completed,Gate:Skipped,Review:Skipped,Merge:Conflicted",
+			"Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Conflicted,Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Conflicted",
 			RoundHistory.Describe(_scenario.LoserRounds));
-		Assert.Equal([1, 1, 1, 1, 2, 2, 2, 2], _scenario.LoserRounds.Select(round => round.Attempt));
+		Assert.Equal([1, 1, 1, 1, 1, 2, 2, 2, 2, 2], _scenario.LoserRounds.Select(round => round.Attempt));
 	}
 
 	[Fact]

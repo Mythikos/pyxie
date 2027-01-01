@@ -34,7 +34,7 @@ public sealed class PipelineOrchestratorRunningRoundsTests
 		await harness.WaitForLaneAsync(card.Id, CardLane.Complete, RuntimeTestTimeouts.Wait);
 		await rounds.WhenAsync(counts => counts.Count >= 3 && counts[^1] == 0).WaitAsync(RuntimeTestTimeouts.Wait, Token);
 
-		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
 		Assert.Equal([0, 1, 0], rounds.Counts);
 		Assert.Equal(0, harness.Controller.RunningRounds);
 	}
@@ -64,7 +64,7 @@ public sealed class PipelineOrchestratorRunningRoundsTests
 		await harness.WaitForLaneAsync(card.Id, CardLane.Complete, RuntimeTestTimeouts.Wait);
 		await rounds.WhenAsync(counts => counts.Count >= 5 && counts[^1] == 0).WaitAsync(RuntimeTestTimeouts.Wait, Token);
 
-		Assert.Equal("Work:Interrupted,Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
+		Assert.Equal("Work:Interrupted,Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
 		Assert.Equal([0, 1, 0, 1, 0], rounds.Counts);
 	}
 

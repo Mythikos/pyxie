@@ -19,7 +19,7 @@ internal static partial class InstructionMarkup
 		RegexOptions.CultureInvariant)]
 	private static partial Regex Markup();
 
-	internal static string? Parse(string? template, Dictionary<string, string> values, List<(string? Name, string Value)>? fragments)
+	internal static string? Parse(string? template, Dictionary<string, InstructionValue> values, List<(string? Name, InstructionValue Value)>? fragments)
 	{
 		if (string.IsNullOrWhiteSpace(template))
 		{
@@ -67,7 +67,7 @@ internal static partial class InstructionMarkup
 			}
 
 			string name = match.Groups["name"].Value;
-			if (!values.TryGetValue(name, out string? value))
+			if (!values.TryGetValue(name, out InstructionValue? value))
 			{
 				return $"Unknown instruction token {{{name}}} at character {match.Index + 1}. Double its braces to use it literally.";
 			}
@@ -76,7 +76,7 @@ internal static partial class InstructionMarkup
 			{
 				case "#":
 					blocks.Push((name, visible));
-					visible = visible && value.Length > 0;
+					visible = visible && !value.IsEmpty;
 					break;
 				case "/":
 					if (!blocks.TryPop(out (string Name, bool ParentVisible) block) || block.Name != name)

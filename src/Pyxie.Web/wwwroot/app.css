@@ -112,6 +112,7 @@
 	--pyx-lane-in-progress: #6FA34A;
 	--pyx-lane-gates: #D19A2E;
 	--pyx-lane-review: #D17F8F;
+	--pyx-lane-challenge: #8E2F42;
 	--pyx-lane-complete: #3D7336;
 
 	/* Values the reference screens use in one place each, kept here so no component hardcodes a color. */

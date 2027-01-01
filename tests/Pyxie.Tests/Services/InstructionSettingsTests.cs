@@ -24,7 +24,7 @@ public sealed class InstructionSettingsTests
 		InstructionSettings original = await editor.GetAsync(Token);
 		Assert.Equal(new InstructionSettings(InstructionTemplates.Default, 0), original);
 
-		InstructionTemplates authored = new("  line 1\r\nline 2\n", "Review independently. ");
+		InstructionTemplates authored = new("  line 1\r\nline 2\n", "Review independently. ", "Break it.\n");
 		InstructionSettings saved = ResultAssert.Succeeded(await editor.SaveAsync(authored, original.Version, Token));
 		Assert.Equal(new InstructionSettings(authored, 1), saved);
 		Assert.Contains("changed elsewhere", ResultAssert.Failed(await editor.SaveAsync(InstructionTemplates.Default, original.Version, Token)), StringComparison.Ordinal);
@@ -40,8 +40,10 @@ public sealed class InstructionSettingsTests
 		SettingsTransferService transfer = SettingsTransferServiceTestData.Create(database);
 		foreach (InstructionTemplates invalid in new[]
 		{
-			new InstructionTemplates(" \r\n", "review"),
-			new InstructionTemplates("work", ""),
+			new InstructionTemplates(" \r\n", "review", InstructionTemplates.Default.Challenger),
+			new InstructionTemplates("work", "", InstructionTemplates.Default.Challenger),
+			new InstructionTemplates("work", "review", " "),
+			InstructionTemplates.Default with { Challenger = "{PREVIOUS_FINDINGS}" },
 			InstructionTemplates.Default with { Worker = new string('x', PyxieLimits.MaxInstructionTemplateLength + 1) },
 			InstructionTemplates.Default with { Reviewer = new string('x', PyxieLimits.MaxInstructionTemplateLength + 1) },
 		})

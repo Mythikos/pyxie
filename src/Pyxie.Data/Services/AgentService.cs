@@ -56,7 +56,7 @@ public sealed class AgentService : IAgentService
 			return ServiceResult<Agent>.Failure(DuplicateMessage(name));
 		}
 
-		if (await MergeRefusalAsync(context, input.CanMerge, null, cancellationToken) is string refusal)
+		if (await RoleRefusalAsync(context, input, null, cancellationToken) is string refusal)
 		{
 			return ServiceResult<Agent>.Failure(refusal);
 		}
@@ -67,13 +67,13 @@ public sealed class AgentService : IAgentService
 		Agent agent = new();
 		AgentStore.Apply(agent, normalized);
 		context.Agents.Add(agent);
-		if (await TrySaveAsync(context, name, input.CanMerge, null, cancellationToken) is string raced)
+		if (await TrySaveAsync(context, input, name, null, cancellationToken) is string raced)
 		{
 			return ServiceResult<Agent>.Failure(raced);
 		}
 
 		// The check made before the transaction cannot stop two callers that pass it together, so it is made again after the write, where it sees what the other caller committed.
-		if (await MergeRefusalAsync(context, input.CanMerge, agent.Id, cancellationToken) is string concurrent)
+		if (await RoleRefusalAsync(context, input, agent.Id, cancellationToken) is string concurrent)
 		{
 			return ServiceResult<Agent>.Failure(concurrent);
 		}
@@ -116,7 +116,7 @@ public sealed class AgentService : IAgentService
 			return ServiceResult<Agent>.Failure(DuplicateMessage(name));
 		}
 
-		if (await MergeRefusalAsync(context, input.CanMerge, id, cancellationToken) is string refusal)
+		if (await RoleRefusalAsync(context, input, id, cancellationToken) is string refusal)
 		{
 			return ServiceResult<Agent>.Failure(refusal);
 		}
@@ -135,14 +135,20 @@ public sealed class AgentService : IAgentService
 			}
 		}
 
+		// Only one agent has the role, so an agent that drops it leaves the project without a challenger.
+		if (agent.CanChallenge && !input.CanChallenge && await AgentStore.ReleaseChallengesAsync(context, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken) is int challenged and > 0)
+		{
+			return ServiceResult<Agent>.Failure(AgentStore.KeepChallengerRefusal(agent.Name, challenged));
+		}
+
 		AgentStore.Apply(agent, normalized);
-		if (await TrySaveAsync(context, name, input.CanMerge, id, cancellationToken) is string raced)
+		if (await TrySaveAsync(context, input, name, id, cancellationToken) is string raced)
 		{
 			return ServiceResult<Agent>.Failure(raced);
 		}
 
 		// The check made before the transaction cannot stop two callers that pass it together, so it is made again after the write, where it sees what the other caller committed.
-		if (await MergeRefusalAsync(context, input.CanMerge, id, cancellationToken) is string concurrent)
+		if (await RoleRefusalAsync(context, input, id, cancellationToken) is string concurrent)
 		{
 			return ServiceResult<Agent>.Failure(concurrent);
 		}
@@ -174,6 +180,57 @@ public sealed class AgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
+	public async Task<ServiceResult> SetChallengerAsync(int? agentId, CancellationToken cancellationToken)
+	{
+		await using ProjectDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+		// Every return before the commit rolls back, so a missing agent or a card that must be challenged leaves the current challenger and every card in place.
+		await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+		if (agentId is int id)
+		{
+			// Cleared first for the unique index on the role, as in SetMergeAgentAsync. The project has a challenger before and after, so no card changes.
+			await AgentStore.ClearChallengerRoleExceptAsync(context, id, cancellationToken);
+			if (await context.Agents.Where(agent => agent.Id == id).ExecuteUpdateAsync(changes => changes.SetProperty(agent => agent.CanChallenge, true), cancellationToken) == 0)
+			{
+				return ServiceResult.Failure(NotFoundMessage);
+			}
+		}
+		else
+		{
+			// The cards are written first, which takes the write lock, so the challenger's name is read as it is when the role is cleared.
+			int challenged = await AgentStore.ReleaseChallengesAsync(context, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+			if (challenged > 0 && await ChallengerNameAsync(context, cancellationToken) is string challenger)
+			{
+				return ServiceResult.Failure(AgentStore.KeepChallengerRefusal(challenger, challenged));
+			}
+
+			await AgentStore.ClearChallengerRoleExceptAsync(context, null, cancellationToken);
+		}
+
+		await transaction.CommitAsync(cancellationToken);
+
+		return ServiceResult.Success();
+	}
+
+	/// <inheritdoc/>
+	public async Task<ServiceResult<string?>> PreviewClearingChallengerAsync(CancellationToken cancellationToken)
+	{
+		await using ProjectDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+		if (await ChallengerNameAsync(context, cancellationToken) is not string challenger)
+		{
+			return ServiceResult<string?>.Success(null);
+		}
+
+		int challenged = await AgentStore.CountAlwaysChallengedAsync(context, cancellationToken);
+
+		return challenged > 0
+			? ServiceResult<string?>.Failure(AgentStore.KeepChallengerRefusal(challenger, challenged))
+			: ServiceResult<string?>.Success(await AgentStore.EndedChallengesNoticeAsync(context, cancellationToken));
+	}
+
+	/// <inheritdoc/>
 	public Task<ServiceResult> DeleteAsync(int id, CancellationToken cancellationToken) => DeleteIfCurrentAsync(id, null, cancellationToken);
 
 	/// <inheritdoc/>
@@ -200,6 +257,11 @@ public sealed class AgentService : IAgentService
 			return ServiceResult.Failure(AgentStore.DeleteRefusal(agent.Name, working, reviewing, cards));
 		}
 
+		if (agent.CanChallenge && await AgentStore.ReleaseChallengesAsync(context, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken) is int challenged and > 0)
+		{
+			return ServiceResult.Failure(AgentStore.KeepChallengerRefusal(agent.Name, challenged));
+		}
+
 		context.Agents.Remove(agent);
 		await context.SaveChangesAsync(cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
@@ -207,13 +269,18 @@ public sealed class AgentService : IAgentService
 		return ServiceResult.Success();
 	}
 
+	private static Task<string?> ChallengerNameAsync(ProjectDbContext context, CancellationToken cancellationToken)
+	{
+		return context.Agents.AsNoTracking().Where(agent => agent.CanChallenge).Select(agent => agent.Name).FirstOrDefaultAsync(cancellationToken);
+	}
+
 	private static string DuplicateMessage(string name)
 	{
 		return $"An agent named '{name}' already exists.";
 	}
 
-	// A concurrent writer can win between the checks and the save; a unique index (the name's, or the one that allows a single merge agent) then rejects this write, which is reported as the refusal it stands for. Any other failure is not ours to report.
-	private static async Task<string?> TrySaveAsync(ProjectDbContext context, string name, bool canMerge, int? excludedId, CancellationToken cancellationToken)
+	// A concurrent writer can win between the checks and the save; a unique index (the name's, or one that allows a single agent in a role) then rejects this write, which is reported as the refusal it stands for. Any other failure is not ours to report.
+	private static async Task<string?> TrySaveAsync(ProjectDbContext context, AgentInput input, string name, int? excludedId, CancellationToken cancellationToken)
 	{
 		try
 		{
@@ -228,7 +295,7 @@ public sealed class AgentService : IAgentService
 				return DuplicateMessage(name);
 			}
 
-			if (await MergeRefusalAsync(context, canMerge, excludedId, cancellationToken) is string refusal)
+			if (await RoleRefusalAsync(context, input, excludedId, cancellationToken) is string refusal)
 			{
 				return refusal;
 			}
@@ -237,22 +304,22 @@ public sealed class AgentService : IAgentService
 		}
 	}
 
-	// At most one agent of the project resolves merge conflicts, because the pipeline sends every conflict to that one agent.
-	private static async Task<string?> MergeRefusalAsync(ProjectDbContext context, bool canMerge, int? excludedId, CancellationToken cancellationToken)
+	// At most one agent of the project resolves merge conflicts and at most one challenges cards, because the pipeline sends every conflict and every challenge to that one agent.
+	private static async Task<string?> RoleRefusalAsync(ProjectDbContext context, AgentInput input, int? excludedId, CancellationToken cancellationToken)
 	{
-		if (!canMerge)
+		IQueryable<Agent> others = context.Agents.AsNoTracking().Where(agent => agent.Id != excludedId).OrderBy(agent => agent.Id);
+
+		if (input.CanMerge && await others.Where(agent => agent.CanMerge).Select(agent => agent.Name).FirstOrDefaultAsync(cancellationToken) is string merger)
 		{
-			return null;
+			return $"Agent '{merger}' already resolves merge conflicts. Only one agent can.";
 		}
 
-		string? otherName = await context.Agents
-			.AsNoTracking()
-			.Where(agent => agent.CanMerge && agent.Id != excludedId)
-			.OrderBy(agent => agent.Id)
-			.Select(agent => agent.Name)
-			.FirstOrDefaultAsync(cancellationToken);
+		if (input.CanChallenge && await others.Where(agent => agent.CanChallenge).Select(agent => agent.Name).FirstOrDefaultAsync(cancellationToken) is string challenger)
+		{
+			return $"Agent '{challenger}' already challenges cards. Only one agent can.";
+		}
 
-		return otherName is null ? null : $"Agent '{otherName}' already resolves merge conflicts. Only one agent can.";
+		return null;
 	}
 
 	private static async Task<bool> IsNameTakenAsync(ProjectDbContext context, string name, int? excludedId, CancellationToken cancellationToken)

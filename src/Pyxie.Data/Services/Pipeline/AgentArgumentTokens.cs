@@ -18,7 +18,7 @@ public static partial class AgentArgumentTokens
 	/// <summary>The card's branch, such as <c>pyxie/card-12</c>.</summary>
 	public const string Branch = "{BRANCH}";
 
-	/// <summary>The stage the round runs, as the briefing names it: <c>Work</c>, <c>Review</c>, or <c>Resolve</c>.</summary>
+	/// <summary>The stage the round runs, as the briefing names it: <c>Work</c>, <c>Review</c>, <c>Challenge</c>, <c>Proof check</c>, or <c>Resolve</c>.</summary>
 	public const string Stage = "{STAGE}";
 
 	/// <summary>The attempt of the card's run the round belongs to, such as <c>2</c>.</summary>

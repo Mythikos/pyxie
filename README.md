@@ -1,8 +1,8 @@
 # Pyxie
 
-Pyxie is a local kanban board for coding agents. Queue a card, choose its worker and optional reviewer, and start the pipeline. Pyxie runs the work in Docker, checks the resulting commit, and merges it into the project's target branch.
+Pyxie is a local kanban board for coding agents. Queue a card, choose its worker and optional reviewer, and start the pipeline. Pyxie runs the work in Docker, checks the resulting commit, can have another agent try to break it, and merges it into the project's target branch.
 
-![The board, with cards in the Queue, In Progress, Gates, Review, and Complete lanes](docs/images/board.png)
+![The board, with cards in the Queue, In Progress, Gates, Review, Challenge, and Complete lanes](docs/images/board.png)
 
 ## How the agent loop works
 
@@ -10,25 +10,52 @@ Pyxie is a local kanban board for coding agents. Queue a card, choose its worker
 flowchart LR
     Q[Queue] --> W[In Progress]
     W --> G[Gates]
-    G -->|Failed checks| W
+    G -->|Checks fail| W
     G -->|Checks pass| R[Review]
+    G -->|Checks pass, no reviewer| H[Challenge]
     R -->|Changes requested| W
-    R -->|Approved| M[Merge]
-    G -->|Checks pass, no reviewer| M
+    R -->|Approved| H
+    H -->|Finding with proof| P[Proof check]
+    H -->|Finding with proof, no reviewer| W
+    H -->|Never, declined, nothing found, or no proof| M[Merge]
+    P -->|Proof is valid| W
+    P -->|Proof is invalid| M
     M -->|Merged| C[Complete]
 ```
 
 The worker implements the card on its branch. If a gate fails, Pyxie sends the card back to **In Progress** with the failing output in the worker’s next briefing. If the gates pass but the reviewer requests changes, the reviewer’s findings go back to the worker the same way.
 
-Each revision goes through the gates again. On the next review, the reviewer gets the worker’s handoff, the new gate results, and the previous rejection so it can check whether the revision addressed its findings. Pyxie merges once the same commit clears all required checks. If the card uses its last attempt, it returns to the **Queue** in error for a person to retry.
+Each revision goes through the gates again. On the next review, the reviewer gets the worker’s handoff, the new gate results, and the previous findings so it can check whether the revision addressed them. Pyxie merges once the same commit clears all required checks. If the card uses its last attempt, it returns to the **Queue** in error for a person to retry.
+
+### The challenge
+
+A reviewer checks that the work does what the card asks. A project can also have a **challenger**, an agent that then tries to break the approved work. It must prove what it finds with a script, data, a log, attached files, or an exact walk-through of the code. The challenge, the proof check, and the merge all run in the **Challenge** lane, and every outcome is noted in the card’s history.
+
+| The challenger | What happens |
+| --- | --- |
+| Finds nothing, or declines because the change is not worth challenging | Pyxie merges the card |
+| Reports a finding without proof | The finding is recorded and Pyxie merges the card |
+| Reports a finding with proof | The card’s reviewer checks the proof, and decides whether to run a script that came with it. If the proof is valid, the card goes back to the worker. If it is not, Pyxie merges the card |
+
+Choose the challenger in **Settings → Agents**. Each card is then set to **Never**, **Challenger’s choice**, or **Always**; on Always, declining is an error that uses an attempt. A new card starts on Challenger’s choice when the project has a challenger and on Never when it has none. That is saved with the card, so adding a challenger later does not change the cards you already have. If the project loses its challenger, unfinished cards on Challenger’s choice become Never; Pyxie refuses that while an unfinished card is on Always.
+
+#### Cards without a reviewer
+
+**On a card without a reviewer, a finding with proof goes straight back to the worker, and nobody checks the proof first.**
+
+- **Why:** checking the proof is the reviewer’s job, and no other agent on the card can do it. Pyxie does not judge proof itself, and it does not merge over a finding that came with some.
+- **What it costs:** the card uses an attempt, and the new work goes through the gates and the challenge again. The challenger can be wrong, so a mistaken finding can send good work back. If that happens on the last attempt, the card stops in error.
+- **How to avoid it:** give the card a reviewer, or set its challenge to **Never**.
+
+A finding without proof never sends a card back, with or without a reviewer.
 
 ## Features
 
 | Feature | What you can do |
 | --- | --- |
 | Local MCP server | Connect an external agent to browse code and diffs, queue cards, read round reports, and retrieve attachments. [MCP tools and examples](docs/mcp.md) |
-| Workers and reviewers | Assign Claude Code, Codex, DeepSeek Harness, Antigravity, or a custom command per card. Choose account or API-key authentication for each supported harness. |
-| Project instructions | Edit the worker briefing and reviewer criteria in **Settings → Instructions**. Preview each briefing with sample round data. [Round briefings](docs/pipeline.md#briefings) |
+| Workers, reviewers, and a challenger | Assign Claude Code, Codex, DeepSeek Harness, Antigravity, or a custom command per card, and choose one agent per project to [challenge](#the-challenge) approved work. Choose account or API-key authentication for each supported harness. |
+| Project instructions | Edit the worker briefing and the reviewer and challenger criteria in **Settings → Instructions**. Preview each briefing with sample round data. [Round briefings](docs/pipeline.md#briefings) |
 | Gates and merges | Require builds, tests, or linters to pass before review. If a merge conflicts, the merge agent or card's worker resolves it, then the resolution goes through the checks again. [Pipeline](docs/pipeline.md) |
 | Card history and media | Attach reference files to a card and inspect reports, screenshots, or recordings from individual rounds, including failed attempts. Capture tools come from the project image. [Card media](docs/media.md) |
 | Project repositories | Import a local folder or URL into a project-local bare Git repository called the hub. Clone, pull, or push to the hub, browse branches and history, or download a branch as a ZIP. |

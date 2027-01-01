@@ -8,9 +8,12 @@ namespace Pyxie.Data.Transfer;
 /// <param name="Gates">The gates in the order they run, or <see langword="null"/>.</param>
 /// <param name="Categories">The categories, or <see langword="null"/>.</param>
 /// <param name="Sandbox">The sandbox settings, or <see langword="null"/>.</param>
-/// <param name="Instructions">The work and review instructions, or <see langword="null"/>.</param>
+/// <param name="Instructions">The worker, reviewer, and challenger instructions, or <see langword="null"/>.</param>
 public sealed record ProjectSettings(IReadOnlyList<AgentInput>? Agents, IReadOnlyList<GateInput>? Gates, IReadOnlyList<CategoryInput>? Categories, SandboxSettingsInput? Sandbox, InstructionTemplates? Instructions = null)
 {
+	/// <summary>Gets a value indicating whether the settings say anything about challenging. A file from before there were challengers does not, so what such settings hold for the challenger role and the challenger instructions is a placeholder, and an import keeps the project's (see <see cref="Planning.SettingsImportPlanner"/>).</summary>
+	public bool StatesChallenging { get; init; } = true;
+
 	/// <summary>Gets the sections the settings hold, in display order.</summary>
 	public IReadOnlyList<TransferSection> Sections => [.. Enum.GetValues<TransferSection>().Where(Has)];
 

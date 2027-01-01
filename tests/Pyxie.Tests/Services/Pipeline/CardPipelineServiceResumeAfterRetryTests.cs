@@ -45,7 +45,7 @@ public sealed class CardPipelineServiceResumeAfterRetryTests
 	}
 
 	[Fact]
-	public async Task ClaimNextAsync_AfterAMergeWasBlockedAndRetried_OpensTheMergeRoundInTheReviewLaneWithoutRunningWorkAgain()
+	public async Task ClaimNextAsync_AfterAMergeWasBlockedAndRetried_OpensTheMergeRoundInTheChallengeLaneWithoutRunningWorkAgain()
 	{
 		await using PipelineRig rig = await PipelineArrangement.CreateRigWithGateAsync();
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
@@ -61,13 +61,13 @@ public sealed class CardPipelineServiceResumeAfterRetryTests
 
 		Assert.Equal(RoundKind.Merge, resumed.Kind);
 		Assert.Equal(1, resumed.Attempt);
-		Assert.Equal(5, resumed.Sequence);
+		Assert.Equal(6, resumed.Sequence);
 		Assert.Null(resumed.Agent);
 		Assert.Null(resumed.Briefing);
-		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Merge@1:Blocked", "Merge@1:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Challenge@1:Skipped", "Merge@1:Blocked", "Merge@1:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 		WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(stored);
-		Assert.Equal(CardLane.Review, stored.Lane);
+		Assert.Equal(CardLane.Challenge, stored.Lane);
 
 		PipelineWork? end = await rig.RecordAsync(resumed, RoundResult.Succeeded);
 		Assert.Null(end);

@@ -198,10 +198,15 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 			List<CardRound> openRounds = await context.Rounds.AsNoTracking().Where(round => round.Outcome == null).ToListAsync(stoppingToken);
 			foreach (CardRound round in openRounds)
 			{
+				// A merge has no sandbox and publishes nothing.
+				if (CardSandboxes.RoleOf(round.Kind) is not SandboxRole role)
+				{
+					continue;
+				}
+
 				int roundId = round.Id;
 				MediaCollection media = await RoundMedia.ReadReceiptAsync(project.Folder, roundId, stoppingToken);
-				string role = SandboxNames.RoleName(round.Kind switch { RoundKind.Work => SandboxRole.Worker, RoundKind.Review => SandboxRole.Review, RoundKind.Resolve => SandboxRole.Resolve, _ => SandboxRole.Gates });
-				string folder = WorkspaceLayout.SandboxFolder(project.Folder, round.CardId, role);
+				string folder = WorkspaceLayout.SandboxFolder(project.Folder, round.CardId, SandboxNames.RoleName(role));
 				string marker = Path.Combine(folder, "media-round");
 				if (!media.Complete && File.Exists(marker) && await File.ReadAllTextAsync(marker, stoppingToken) == roundId.ToString(System.Globalization.CultureInfo.InvariantCulture) && Directory.Exists(Path.Combine(folder, "out", "media")))
 				{
@@ -407,7 +412,7 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 		await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
 		ICardPipelineService pipeline = scope.ServiceProvider.GetRequiredService<ICardPipelineService>();
 
-		ServiceResult<PipelineWork?> recorded = await pipeline.RecordResultAsync(work.RoundId, verdict.Result, verdict.ToRoundReport(), CancellationToken.None);
+		ServiceResult<PipelineWork?> recorded = await pipeline.RecordResultAsync(work.RoundId, verdict.Result, verdict.ToRoundReport(work.Kind), CancellationToken.None);
 		if (recorded.Succeeded)
 		{
 			return recorded.Value;
@@ -416,7 +421,7 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 		// A result the pipeline refuses would leave the round open forever, so the card stops for a person instead.
 		LogRecordFailed(_logger, work.RoundId, work.CardId, recorded.Error ?? string.Empty);
 		RoundVerdict fallback = RoundVerdict.Blocked($"Pyxie could not record the round's result: {recorded.Error}", verdict.Report) with { Media = verdict.Media };
-		ServiceResult<PipelineWork?> blocked = await pipeline.RecordResultAsync(work.RoundId, fallback.Result, fallback.ToRoundReport(), CancellationToken.None);
+		ServiceResult<PipelineWork?> blocked = await pipeline.RecordResultAsync(work.RoundId, fallback.Result, fallback.ToRoundReport(work.Kind), CancellationToken.None);
 		if (!blocked.Succeeded)
 		{
 			LogRecordFailed(_logger, work.RoundId, work.CardId, blocked.Error ?? string.Empty);

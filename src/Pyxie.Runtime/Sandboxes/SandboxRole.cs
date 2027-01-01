@@ -9,7 +9,7 @@ public enum SandboxRole
 	/// <summary>A gate round: a fresh sandbox each time, with no sign-in.</summary>
 	Gates = 1,
 
-	/// <summary>A review round: a fresh sandbox each time; nothing comes back from it but the result.</summary>
+	/// <summary>A round whose agent judges the work (review, challenge, or proof check): a fresh sandbox each time; nothing comes back from it but the result.</summary>
 	Review = 2,
 
 	/// <summary>A resolve round: a fresh sandbox each time, with no volumes, where the merge agent resolves a merge Pyxie started; nothing comes back from it but one merge commit and the result.</summary>

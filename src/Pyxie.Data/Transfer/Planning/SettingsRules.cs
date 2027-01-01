@@ -4,7 +4,7 @@ using Pyxie.Data.Services.Internal;
 
 namespace Pyxie.Data.Transfer.Planning;
 
-/// <summary>Applies the editors' rules to the settings a file holds, section by section, before anything is planned or written: each item's fields through the same rules the services use, names unique ignoring case, and at most one merge agent. A section that breaks a rule cannot be imported, while the other sections still can, so a rule that tightens in a later Pyxie blocks only the sections it concerns.</summary>
+/// <summary>Applies the editors' rules to the settings a file holds, section by section, before anything is planned or written: each item's fields through the same rules the services use, names unique ignoring case, and at most one merge agent and one challenger. A section that breaks a rule cannot be imported, while the other sections still can, so a rule that tightens in a later Pyxie blocks only the sections it concerns.</summary>
 internal static class SettingsRules
 {
 	/// <summary>Gets settings as they are checked and stored: names, commands, and arguments trimmed, and the Dockerfile normalized.</summary>
@@ -17,7 +17,10 @@ internal static class SettingsRules
 			settings.Gates?.Select(GateInputRules.Normalize).ToList(),
 			settings.Categories?.Select(CategoryInputRules.Normalize).ToList(),
 			settings.Sandbox is SandboxSettingsInput sandbox ? new SandboxSettingsInput(SandboxSettingsInputRules.NormalizeDockerfile(sandbox.Dockerfile)) : null,
-			settings.Instructions);
+			settings.Instructions)
+		{
+			StatesChallenging = settings.StatesChallenging,
+		};
 	}
 
 	/// <summary>Lists what stops a section of normalized settings from being imported.</summary>
@@ -36,6 +39,12 @@ internal static class SettingsRules
 				if (mergeAgents.Count > 1)
 				{
 					problems.Add($"The file makes {EnglishLists.JoinWithAnd(mergeAgents)} merge agents. Only one agent can resolve merge conflicts.");
+				}
+
+				List<string> challengers = [.. agents.Where(agent => agent.CanChallenge).Select(agent => $"'{agent.Name}'")];
+				if (challengers.Count > 1)
+				{
+					problems.Add($"The file makes {EnglishLists.JoinWithAnd(challengers)} challengers. Only one agent can challenge cards.");
 				}
 
 				break;

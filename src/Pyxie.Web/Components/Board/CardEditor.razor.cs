@@ -48,7 +48,7 @@ public partial class CardEditor : IDisposable
 	[Parameter]
 	public IReadOnlyList<Category> Categories { get; set; } = [];
 
-	/// <summary>Gets or sets the agents offered by the worker and reviewer fields.</summary>
+	/// <summary>Gets or sets the agents offered by the worker and reviewer fields. The challenge field is offered when one of them is the challenger.</summary>
 	[Parameter]
 	public IReadOnlyList<Agent> Agents { get; set; } = [];
 
@@ -140,6 +140,11 @@ public partial class CardEditor : IDisposable
 
 	private WorkCard? ReviewedCard => ReadOnly ? _card : null;
 
+	private bool HasChallenger => Agents.Any(agent => agent.CanChallenge);
+
+	// Without a challenger there is nothing to choose; a finished card that was to be challenged still shows its setting.
+	private bool ShowsChallenge => HasChallenger || ReviewedCard is { Challenge: not CardChallenge.Never };
+
 	private bool CanCloseCard => _mode == CardEditorMode.Review && _card is not null && CardLifecycleRules.CanClose(_card.Lane);
 
 	private bool CanRetry => !_needsReload && _mode == CardEditorMode.Edit && _card is not null && CardLifecycleRules.CanRetry(_card.Lane, _card.State);
@@ -162,7 +167,8 @@ public partial class CardEditor : IDisposable
 	private bool AcceptsAction => _visible && !_busy && !_needsReload;
 	private bool MediaReady => Project is null || _media?.CanSave == true;
 	private void MediaChanged() => StateHasChanged();
-	private CardInput EditedInput() => (_media?.Apply(_form.ToInput()) ?? _form.ToInput()) with { ExpectedVersion = _card?.Version };
+	// The challenge is sent only while its field is shown. Without a challenger the service decides, so a choice made before the project lost its challenger cannot keep the card from being saved.
+	private CardInput EditedInput() => (_media?.Apply(_form.ToInput()) ?? _form.ToInput()) with { ExpectedVersion = _card?.Version, Challenge = HasChallenger ? _form.ShownChallenge : null };
 
 	/// <summary>Follows published results while a card is open without replacing unsaved fields.</summary>
 	/// <returns>A task completing after history and media refresh.</returns>

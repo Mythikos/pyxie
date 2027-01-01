@@ -6,6 +6,7 @@ namespace Pyxie.FakeHarness;
 /// <param name="Outcome">The outcome word written to the result file.</param>
 /// <param name="Note">The note written to the result file.</param>
 /// <param name="Report">The report written to the result file.</param>
+/// <param name="Proof">The proof of a challenger's finding written to the result file, or <see langword="null"/>.</param>
 /// <param name="Writes">Files to write in the workspace, relative path to content.</param>
 /// <param name="ExitCode">The exit code.</param>
 /// <param name="WriteResult">Whether to write the result file at all.</param>
@@ -15,8 +16,9 @@ namespace Pyxie.FakeHarness;
 /// <param name="RecordPath">A file to append a line about the run to, or <see langword="null"/>.</param>
 /// <param name="Emits">Lines to print before the outcome line, in order: the stream (<see cref="FakeRun.StandardOutput"/> or <see cref="FakeRun.StandardError"/>) and the text.</param>
 /// <param name="GitCommands">The git commands to run in the workspace after the files are written, in order, each as its arguments.</param>
+/// <param name="Attachments">Files to publish to the card the way the sandbox's <c>pyxie-attach</c> does: the output folder, the file's name, and its content.</param>
 /// <param name="WaitForPath">A file the run waits for before doing anything, or <see langword="null"/>; it lets a test decide when an agent proceeds, without guessing at a sleep.</param>
-internal sealed record FakeRun(string Outcome, string? Note, string? Report, IReadOnlyList<KeyValuePair<string, string>> Writes, int ExitCode, bool WriteResult, string? RawResult, int SleepMilliseconds, string? RequiredPrompt, string? RecordPath, IReadOnlyList<KeyValuePair<string, string>> Emits, IReadOnlyList<IReadOnlyList<string>> GitCommands, string? WaitForPath)
+internal sealed record FakeRun(string Outcome, string? Note, string? Report, string? Proof, IReadOnlyList<KeyValuePair<string, string>> Writes, int ExitCode, bool WriteResult, string? RawResult, int SleepMilliseconds, string? RequiredPrompt, string? RecordPath, IReadOnlyList<KeyValuePair<string, string>> Emits, IReadOnlyList<IReadOnlyList<string>> GitCommands, IReadOnlyList<FakeAttachment> Attachments, string? WaitForPath)
 {
 	/// <summary>The stream of an emitted line that goes to standard output.</summary>
 	public const string StandardOutput = "stdout";
@@ -33,6 +35,7 @@ internal sealed record FakeRun(string Outcome, string? Note, string? Report, IRe
 		string outcome = "completed";
 		string? note = null;
 		string? report = null;
+		string? proof = null;
 		List<KeyValuePair<string, string>> writes = [];
 		int exitCode = 0;
 		bool writeResult = true;
@@ -42,6 +45,7 @@ internal sealed record FakeRun(string Outcome, string? Note, string? Report, IRe
 		string? record = null;
 		List<KeyValuePair<string, string>> emits = [];
 		List<IReadOnlyList<string>> gitCommands = [];
+		List<FakeAttachment> attachments = [];
 		string? waitFor = null;
 
 		for (int index = 0; index < arguments.Count; index++)
@@ -57,6 +61,14 @@ internal sealed record FakeRun(string Outcome, string? Note, string? Report, IRe
 					break;
 				case "--report":
 					report = Value(arguments, ref index);
+					break;
+				case "--proof":
+					proof = Value(arguments, ref index);
+					break;
+				case "--attach":
+					string output = Value(arguments, ref index);
+					string fileName = Value(arguments, ref index);
+					attachments.Add(new FakeAttachment(output, fileName, Value(arguments, ref index)));
 					break;
 				case "--write":
 					string write = Value(arguments, ref index);
@@ -103,7 +115,7 @@ internal sealed record FakeRun(string Outcome, string? Note, string? Report, IRe
 			}
 		}
 
-		return new FakeRun(outcome, note, report, writes, exitCode, writeResult, rawResult, sleep, requiredPrompt, record, emits, gitCommands, waitFor);
+		return new FakeRun(outcome, note, report, proof, writes, exitCode, writeResult, rawResult, sleep, requiredPrompt, record, emits, gitCommands, attachments, waitFor);
 	}
 
 	private static string Value(IReadOnlyList<string> arguments, ref int index)

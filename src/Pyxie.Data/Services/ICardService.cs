@@ -41,12 +41,12 @@ public interface ICardService
 	Task<ServiceResult<WorkCard>> GetAsync(int id, CancellationToken cancellationToken);
 
 	/// <summary>Creates a card at the bottom of the Queue lane.</summary>
-	/// <param name="input">The card fields. Text is trimmed; name, description, an existing category, and a worker that can work are required, and the attempt limit must be in range.</param>
+	/// <param name="input">The card fields. Text is trimmed; name, description, an existing category, and a worker that can work are required, and the attempt limit must be in range. A challenge needs the project to have a challenger; without a setting the card gets the default (<see cref="CardInput.Challenge"/>).</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
 	/// <returns>The created card with its category and agents, or a failure naming the first blank, over-long, missing, unknown, or out-of-range field.</returns>
 	Task<ServiceResult<WorkCard>> CreateAsync(CardInput input, CancellationToken cancellationToken);
 
-	/// <summary>Updates the editable fields of a card that is still in the Queue. The same rules apply as for creation. Editing a card the pipeline stopped keeps it stopped, and its next run starts at work, because the task it stopped on may have changed.</summary>
+	/// <summary>Updates the editable fields of a card that is still in the Queue. The same rules apply as for creation. Editing the task of a card the pipeline stopped keeps it stopped, and its next run starts at work; changing only its attempt limit or challenge setting keeps the stage it resumes at.</summary>
 	/// <param name="id">The card identifier.</param>
 	/// <param name="input">The new card fields, with the same rules as for creation.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>

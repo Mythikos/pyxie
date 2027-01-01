@@ -153,7 +153,7 @@ public sealed class CardPipelineServiceStopTests
 	[InlineData(RoundKind.Work, RoundResult.Errored, CardLane.InProgress)]
 	[InlineData(RoundKind.Gate, RoundResult.Failed, CardLane.Gates)]
 	[InlineData(RoundKind.Review, RoundResult.Failed, CardLane.Review)]
-	[InlineData(RoundKind.Merge, RoundResult.Failed, CardLane.Review)]
+	[InlineData(RoundKind.Merge, RoundResult.Failed, CardLane.Challenge)]
 	public async Task RecordResultAsync_OfAStop_ClosesTheGapInTheLaneTheCardLeft(RoundKind kind, RoundResult result, CardLane lane)
 	{
 		await using PipelineRig rig = await PipelineArrangement.CreateRigWithGateAsync();

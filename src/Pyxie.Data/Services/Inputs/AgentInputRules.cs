@@ -16,7 +16,7 @@ public static class AgentInputRules
 		return input with { Name = InputRules.Normalize(input.Name), Command = InputRules.Normalize(input.Command), Arguments = InputRules.Normalize(input.Arguments) };
 	}
 
-	/// <summary>Checks an agent input's fields as they will be stored. Whether another agent already has the name, or the merge role, is decided against the stored agents.</summary>
+	/// <summary>Checks an agent input's fields as they will be stored. Whether another agent already has the name, the merge role, or the challenger role, is decided against the stored agents.</summary>
 	/// <param name="input">The input.</param>
 	/// <returns>A user-presentable message for the first field that is not valid, or <see langword="null"/> when all are.</returns>
 	public static string? Validate(AgentInput input)

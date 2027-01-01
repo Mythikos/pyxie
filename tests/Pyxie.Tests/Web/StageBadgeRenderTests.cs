@@ -11,7 +11,9 @@ public sealed class StageBadgeRenderTests
 	[Theory]
 	[InlineData(RoundKind.Work, "Work")]
 	[InlineData(RoundKind.Review, "Review")]
-	public async Task Render_ShowsAWorkOrReviewRoundAsAGreenChipWithALiveDot(RoundKind kind, string text)
+	[InlineData(RoundKind.Challenge, "Challenge")]
+	[InlineData(RoundKind.ProofCheck, "Proof check")]
+	public async Task Render_ShowsAnAgentsRoundAsAGreenChipWithALiveDot(RoundKind kind, string text)
 	{
 		string html = await RenderAsync(kind);
 

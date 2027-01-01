@@ -26,7 +26,7 @@ public sealed class InstructionSettingsFileTests
 	{
 		ProjectSettings read = ResultAssert.Succeeded(SettingsFileText.Read(Version4Fixture));
 		Assert.Equal([TransferSection.Instructions], read.Sections);
-		Assert.Equal(new InstructionTemplates("", "Check the return paths.\r\n"), read.Instructions);
+		Assert.Equal(new InstructionTemplates("", "Check the return paths.\r\n", InstructionTemplates.Default.Challenger), read.Instructions);
 	}
 
 	[Theory]

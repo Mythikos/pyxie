@@ -19,7 +19,7 @@ public sealed class SettingsFileWriterTests
 	private const string Golden = """
 		{
 		  "format": "pyxie.project-settings",
-		  "version": 6,
+		  "version": 7,
 		  "agents": [
 		    {
 		      "authentication": "account",
@@ -29,7 +29,8 @@ public sealed class SettingsFileWriterTests
 		      "arguments": "-p --dangerously-skip-permissions --name \"{CARD_NAME}\"",
 		      "canWork": true,
 		      "canReview": true,
-		      "canMerge": false
+		      "canMerge": false,
+		      "canChallenge": false
 		    },
 		    {
 		      "authentication": "account",
@@ -39,7 +40,8 @@ public sealed class SettingsFileWriterTests
 		      "arguments": "exec --yolo -c 'model_reasoning_effort=high'",
 		      "canWork": true,
 		      "canReview": false,
-		      "canMerge": true
+		      "canMerge": true,
+		      "canChallenge": false
 		    },
 		    {
 		      "authentication": "apiKey",
@@ -49,7 +51,8 @@ public sealed class SettingsFileWriterTests
 		      "arguments": "--profile headless",
 		      "canWork": false,
 		      "canReview": true,
-		      "canMerge": false
+		      "canMerge": false,
+		      "canChallenge": true
 		    },
 		    {
 		      "authentication": "apiKey",
@@ -59,7 +62,8 @@ public sealed class SettingsFileWriterTests
 		      "arguments": "--dangerously-skip-permissions",
 		      "canWork": true,
 		      "canReview": false,
-		      "canMerge": false
+		      "canMerge": false,
+		      "canChallenge": false
 		    },
 		    {
 		      "authentication": "none",
@@ -69,7 +73,8 @@ public sealed class SettingsFileWriterTests
 		      "arguments": "",
 		      "canWork": false,
 		      "canReview": false,
-		      "canMerge": false
+		      "canMerge": false,
+		      "canChallenge": false
 		    }
 		  ],
 		  "gates": [
@@ -114,7 +119,8 @@ public sealed class SettingsFileWriterTests
 		  },
 		  "instructions": {
 		    "worker": "Implement it\n",
-		    "reviewer": "Inspect it\r\n"
+		    "reviewer": "Inspect it\r\n",
+		    "challenger": "Break it\n"
 		  }
 		}
 
@@ -125,7 +131,7 @@ public sealed class SettingsFileWriterTests
 		[
 			new AgentInput("Claude", HarnessKind.ClaudeCode, "claude", "-p --dangerously-skip-permissions --name \"{CARD_NAME}\"", CanWork: true, CanReview: true, CanMerge: false),
 			new AgentInput("Codex", HarnessKind.Codex, "codex", "exec --yolo -c 'model_reasoning_effort=high'", CanWork: true, CanReview: false, CanMerge: true),
-			new AgentInput("DeepSeek", HarnessKind.DeepSeek, "dsh", "--profile headless", CanWork: false, CanReview: true, CanMerge: false) { Authentication = AgentAuthentication.ApiKey },
+			new AgentInput("DeepSeek", HarnessKind.DeepSeek, "dsh", "--profile headless", CanWork: false, CanReview: true, CanMerge: false, CanChallenge: true) { Authentication = AgentAuthentication.ApiKey },
 			new AgentInput("Antigravity", HarnessKind.Antigravity, "agy", "--dangerously-skip-permissions", CanWork: true, CanReview: false, CanMerge: false) { Authentication = AgentAuthentication.ApiKey },
 			new AgentInput("Script <local>", HarnessKind.Other, "/usr/local/bin/agent", "", CanWork: false, CanReview: false, CanMerge: false),
 		],
@@ -140,7 +146,7 @@ public sealed class SettingsFileWriterTests
 			new CategoryInput("Idée", new HexColor(0x1F, 0x3A, 0x93)),
 		],
 		new SandboxSettingsInput("ARG PYXIE_BASE\nFROM ${PYXIE_BASE}\nRUN apt-get update && apt-get install -y jq \\\n    && rm -rf /var/lib/apt/lists/*\n"),
-		new InstructionTemplates("Implement it\n", "Inspect it\r\n"));
+		new InstructionTemplates("Implement it\n", "Inspect it\r\n", "Break it\n"));
 
 	public static TheoryData<HarnessKind> Harnesses { get; } = [.. Enum.GetValues<HarnessKind>()];
 
@@ -195,7 +201,7 @@ public sealed class SettingsFileWriterTests
 	{
 		byte[] written = SettingsFileWriter.Write(new ProjectSettings([], [], [], null));
 
-		Assert.Equal("{\n  \"format\": \"pyxie.project-settings\",\n  \"version\": 6,\n  \"agents\": [],\n  \"gates\": [],\n  \"categories\": []\n}\n", Encoding.UTF8.GetString(written));
+		Assert.Equal("{\n  \"format\": \"pyxie.project-settings\",\n  \"version\": 7,\n  \"agents\": [],\n  \"gates\": [],\n  \"categories\": []\n}\n", Encoding.UTF8.GetString(written));
 	}
 
 	[Fact]
@@ -225,7 +231,7 @@ public sealed class SettingsFileWriterTests
 			[new AgentInput(awkward, HarnessKind.Other, awkward, awkward, CanWork: true, CanReview: true, CanMerge: false)],
 			[new GateInput(awkward, awkward, awkward, 1, IsEnabled: true)],
 			[new CategoryInput(awkward, new HexColor(0xAB, 0xCD, 0xEF))],
-			new SandboxSettingsInput(awkward), new InstructionTemplates(awkward, awkward));
+			new SandboxSettingsInput(awkward), new InstructionTemplates(awkward, awkward, awkward));
 
 		ProjectSettings read = ResultAssert.Succeeded(SettingsFileReader.Read(SettingsFileWriter.Write(settings)));
 

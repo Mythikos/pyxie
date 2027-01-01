@@ -9,18 +9,18 @@ using Xunit;
 
 namespace Pyxie.Tests.Services.Pipeline;
 
-/// <summary>The merge round runs in the Review lane after the review: merging completes the card, a conflict is a send-back that tells the worker why when the project has no merge agent (see <see cref="CardPipelineServiceResolveTests"/> for when it has one), and a work round can never be reported as failed.</summary>
+/// <summary>The merge round runs in the Challenge lane after the challenge: merging completes the card, a conflict is a send-back that tells the worker why when the project has no merge agent (see <see cref="CardPipelineServiceResolveTests"/> for when it has one), and a work round can never be reported as failed.</summary>
 public sealed class CardPipelineServiceMergeTests
 {
 	[Fact]
-	public async Task RecordResultAsync_OfAnApprovedReview_OpensTheMergeInTheReviewLaneWithoutMovingTheCardOrGivingItAnAgent()
+	public async Task RecordResultAsync_OfAnApprovedReview_OpensTheMergeInTheChallengeLaneWithoutGivingItAnAgent()
 	{
 		await using PipelineRig rig = await PipelineArrangement.CreateRigWithGateAsync();
-		await TestData.AddCardAsync(rig.Database, "Other", CardLane.Review);
+		await TestData.AddCardAsync(rig.Database, "Other", CardLane.Challenge);
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork review = await rig.ClaimAtAsync(RoundKind.Review);
 		await TestData.AddCardAsync(rig.Database, "Behind", CardLane.Review);
-		Assert.Equal("Other,Card,Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
+		Assert.Equal("Card,Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
 
 		PipelineWork? merge = await rig.RecordAsync(review, RoundResult.Succeeded, report: "Looks good");
 
@@ -28,23 +28,25 @@ public sealed class CardPipelineServiceMergeTests
 		Assert.Equal(card.Id, merge.CardId);
 		Assert.Equal("Card", merge.CardName);
 		Assert.Equal(RoundKind.Merge, merge.Kind);
-		Assert.Equal(4, merge.Sequence);
+		Assert.Equal(5, merge.Sequence);
 		Assert.Equal(1, merge.Attempt);
 		Assert.Null(merge.Agent);
 		Assert.Null(merge.Briefing);
-		Assert.Equal("Other,Card,Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
-		Assert.Equal("0,1,2", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Review));
-		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Merge@1:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
+		Assert.Equal("Other,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Challenge));
+		Assert.Equal("0,1", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Challenge));
+		Assert.Equal("Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
+		Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Review));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Challenge@1:Skipped", "Merge@1:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 	}
 
 	[Fact]
-	public async Task RecordResultAsync_OfAMerge_CompletesTheCardAtTheBottomOfCompleteAndClosesTheGapInReview()
+	public async Task RecordResultAsync_OfAMerge_CompletesTheCardAtTheBottomOfCompleteAndClosesTheGapInChallenge()
 	{
 		await using PipelineRig rig = await PipelineArrangement.CreateRigWithGateAsync();
 		await TestData.AddLaneAsync(rig.Database, CardLane.Complete, "Done 1", "Done 2");
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork merge = await PipelineArrangement.ClaimAtAttemptAsync(rig, RoundKind.Merge, attempt: 2);
-		await TestData.AddCardAsync(rig.Database, "Behind", CardLane.Review);
+		await TestData.AddCardAsync(rig.Database, "Behind", CardLane.Challenge);
 		DateTime mergedAt = rig.Database.Clock.Tick();
 
 		RoundReport report = new("Merged into main", "Merge commit 1a2b3c4");
@@ -61,8 +63,8 @@ public sealed class CardPipelineServiceMergeTests
 		Assert.Equal(mergedAt, stored.UpdatedUtc);
 		Assert.Equal("Done 1,Done 2,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Complete));
 		Assert.Equal("0,1,2", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Complete));
-		Assert.Equal("Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
-		Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Review));
+		Assert.Equal("Behind", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Challenge));
+		Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Challenge));
 		List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
 		CardRound merged = rounds[^1];
 		Assert.Equal(merge.RoundId, merged.Id);
@@ -88,16 +90,16 @@ public sealed class CardPipelineServiceMergeTests
 
 		Assert.NotNull(work);
 		Assert.Equal(RoundKind.Work, work.Kind);
-		Assert.Equal(5, work.Sequence);
+		Assert.Equal(6, work.Sequence);
 		Assert.Equal(2, work.Attempt);
 		Assert.Equal(TestData.DefaultAgentName, work.Agent?.Name);
 		Assert.NotNull(work.Briefing);
 		string reason = BriefingSections.Get(work.Briefing, "Why this card came back");
-		Assert.Contains("Round 4, attempt 1, Merge, Conflicted.", reason, StringComparison.Ordinal);
+		Assert.Contains("Round 5, attempt 1, Merge, Conflicted.", reason, StringComparison.Ordinal);
 		Assert.Contains("Conflicts in src/Login.cs and src/Auth.cs.", reason, StringComparison.Ordinal);
 		Assert.Contains("CONFLICT (content): Merge conflict in src/Login.cs\nCONFLICT (content): Merge conflict in src/Auth.cs", reason, StringComparison.Ordinal);
 		Assert.Contains("Merge `main` into this branch with `git merge main`", reason, StringComparison.Ordinal);
-		Assert.Contains("- Stage: Work (attempt 2 of 5; round 5 of this card)", work.Briefing, StringComparison.Ordinal);
+		Assert.Contains("- Stage: Work (attempt 2 of 5; round 6 of this card)", work.Briefing, StringComparison.Ordinal);
 		Assert.Equal(["Merge@1:Conflicted", "Work@2:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(2));
 		Assert.Equal("Busy,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.InProgress));
 		Assert.Equal("0,1", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.InProgress));

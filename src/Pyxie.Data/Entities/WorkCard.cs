@@ -31,7 +31,7 @@ public class WorkCard
 	/// <summary>Gets or sets the attempt the card is on in its current run: 1 once the pipeline claims it from the Queue, 0 before that and after a retry.</summary>
 	public int Attempt { get; set; }
 
-	/// <summary>Gets or sets the stage the pipeline resumes at when it next claims the card from the Queue, or <see langword="null"/> to start at work. Set when the pipeline stops the card; cleared when a person edits it.</summary>
+	/// <summary>Gets or sets the stage the pipeline resumes at when it next claims the card from the Queue, or <see langword="null"/> to start at work. Set when the pipeline stops the card; cleared when a person changes its task.</summary>
 	public RoundKind? ResumeRound { get; set; }
 
 	/// <summary>Gets or sets the card's state version. Every write that changes the card's lane, state, fields, agent assignment, or rounds increments it in the same transaction; renumbering <see cref="SortOrder"/> alone does not. Pipeline claims and transitions are conditional on it, so concurrent writers never both act on one state.</summary>
@@ -59,6 +59,9 @@ public class WorkCard
 
 	/// <summary>Gets or sets the reviewer agent, if assigned.</summary>
 	public Agent? ReviewerAgent { get; set; }
+
+	/// <summary>Gets or sets whether the project's challenger tries to break the card's approved work. An unfinished card is anything but <see cref="CardChallenge.Never"/> only while the project has a challenger (the services keep it so).</summary>
+	public CardChallenge Challenge { get; set; }
 
 	/// <summary>Gets the card's pipeline rounds. Loaded only by queries that include them.</summary>
 	public ICollection<CardRound> Rounds { get; } = [];

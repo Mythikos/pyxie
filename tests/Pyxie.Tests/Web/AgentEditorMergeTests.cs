@@ -16,7 +16,7 @@ public sealed class AgentEditorMergeTests
 	private const string MergeLabel = "Resolves merge conflicts";
 
 	[Fact]
-	public async Task TheEditorOffersTheMergeRoleAfterTheOtherTwoAndStartsItCleared()
+	public async Task TheEditorOffersTheMergeRoleAfterTheOthersAndStartsItCleared()
 	{
 		await using TestDatabase database = new();
 		await using ServiceProvider services = GateRenderHost.CreateServices(database);
@@ -24,7 +24,7 @@ public sealed class AgentEditorMergeTests
 
 		await host.StartAsync<AgentEditor>(NewAgent());
 
-		Assert.Equal(["Can work", "Can review", MergeLabel], await host.TextsWithClassAsync("ant-checkbox-label"));
+		Assert.Equal(["Can work", "Can review", "Challenges work before merge", MergeLabel], await host.TextsWithClassAsync("ant-checkbox-label"));
 		Assert.Null((await host.FindCheckboxAsync(MergeLabel)).Attribute("checked"));
 		Assert.Equal("true", (await host.FindCheckboxAsync("Can work")).Attribute("checked"));
 		Assert.Equal("true", (await host.FindCheckboxAsync("Can review")).Attribute("checked"));

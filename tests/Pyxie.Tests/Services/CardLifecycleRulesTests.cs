@@ -8,9 +8,9 @@ namespace Pyxie.Tests.Services;
 public sealed class CardLifecycleRulesTests
 {
 	[Fact]
-	public void BoardLanes_AreTheFiveLanesInDisplayOrder()
+	public void BoardLanes_AreTheSixLanesInDisplayOrder()
 	{
-		Assert.Equal([CardLane.Queue, CardLane.InProgress, CardLane.Gates, CardLane.Review, CardLane.Complete], CardLifecycleRules.BoardLanes);
+		Assert.Equal([CardLane.Queue, CardLane.InProgress, CardLane.Gates, CardLane.Review, CardLane.Challenge, CardLane.Complete], CardLifecycleRules.BoardLanes);
 	}
 
 	[Fact]
@@ -28,6 +28,12 @@ public sealed class CardLifecycleRulesTests
 	}
 
 	[Fact]
+	public void OrderOf_PutsEveryLaneInBoardOrderWithClosedLast_AlthoughTheStoredValuesAreNot()
+	{
+		Assert.Equal([.. CardLifecycleRules.BoardLanes, CardLane.Closed], Enum.GetValues<CardLane>().OrderBy(CardLifecycleRules.OrderOf));
+	}
+
+	[Fact]
 	public void BoardLanes_AreAReadOnlyView()
 	{
 		Assert.True(((ICollection<CardLane>)CardLifecycleRules.BoardLanes).IsReadOnly, "Callers must not be able to change the lanes the board shows.");
@@ -38,6 +44,7 @@ public sealed class CardLifecycleRulesTests
 	[InlineData(CardLane.InProgress, false)]
 	[InlineData(CardLane.Gates, false)]
 	[InlineData(CardLane.Review, false)]
+	[InlineData(CardLane.Challenge, false)]
 	[InlineData(CardLane.Complete, false)]
 	[InlineData(CardLane.Closed, false)]
 	[InlineData((CardLane)99, false)]
@@ -51,6 +58,7 @@ public sealed class CardLifecycleRulesTests
 	[InlineData(CardLane.InProgress, false)]
 	[InlineData(CardLane.Gates, false)]
 	[InlineData(CardLane.Review, false)]
+	[InlineData(CardLane.Challenge, false)]
 	[InlineData(CardLane.Complete, false)]
 	[InlineData(CardLane.Closed, false)]
 	[InlineData((CardLane)99, false)]
@@ -64,6 +72,7 @@ public sealed class CardLifecycleRulesTests
 	[InlineData(CardLane.InProgress, false)]
 	[InlineData(CardLane.Gates, false)]
 	[InlineData(CardLane.Review, false)]
+	[InlineData(CardLane.Challenge, false)]
 	[InlineData(CardLane.Complete, true)]
 	[InlineData(CardLane.Closed, false)]
 	[InlineData((CardLane)99, false)]
@@ -79,6 +88,7 @@ public sealed class CardLifecycleRulesTests
 	[InlineData(CardLane.InProgress, CardState.Ready, false)]
 	[InlineData(CardLane.Gates, CardState.Error, false)]
 	[InlineData(CardLane.Review, CardState.Error, false)]
+	[InlineData(CardLane.Challenge, CardState.Error, false)]
 	[InlineData(CardLane.Complete, CardState.Error, false)]
 	[InlineData(CardLane.Closed, CardState.Error, false)]
 	[InlineData((CardLane)99, CardState.Error, false)]
@@ -93,6 +103,7 @@ public sealed class CardLifecycleRulesTests
 	[InlineData(CardLane.InProgress, false)]
 	[InlineData(CardLane.Gates, false)]
 	[InlineData(CardLane.Review, false)]
+	[InlineData(CardLane.Challenge, false)]
 	[InlineData(CardLane.Complete, true)]
 	[InlineData(CardLane.Closed, true)]
 	[InlineData((CardLane)99, false)]

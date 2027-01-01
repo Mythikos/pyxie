@@ -5,7 +5,7 @@ using Pyxie.Data.Services.ReadModels;
 
 namespace Pyxie.Web.Components.Board;
 
-/// <summary>A card's rounds as a row of small squares, oldest first: green for what went well, red for a setback, gray for what was skipped or interrupted, amber for work made stale, and an outline in the stage's color for the round running now. The rounds are also written out as the row's text alternative.</summary>
+/// <summary>A card's rounds as a row of small squares, oldest first: green for what went well, red for a setback, gray for what was skipped, declined, or interrupted, amber for work made stale and for a finding without proof, and an outline in the stage's color for the round running now. The rounds are also written out as the row's text alternative.</summary>
 public partial class RoundTrail : ComponentBase
 {
 	/// <summary>The most rounds the trail shows. Older rounds are left out of the trail only; the card's history keeps them.</summary>
@@ -18,8 +18,13 @@ public partial class RoundTrail : ComponentBase
 
 	private IEnumerable<RoundSummary> Shown => Rounds.Skip(Math.Max(0, Rounds.Count - MaxShown));
 
-	// Written out as the design words it: "Rounds: work completed, gate failed, work running". The kind is the enum name, not the display name, which calls the gate stage "Gates".
-	private string Label => "Rounds: " + string.Join(", ", Shown.Select(round => $"{round.Kind.ToString().ToLowerInvariant()} {round.Outcome.DisplayName().ToLowerInvariant()}"));
+	// Written out as the design words it: "Rounds: work completed, gate failed, work running". The kind is the name people see, but for the gate stage, whose name "Gates" is plural.
+	private string Label => "Rounds: " + string.Join(", ", Shown.Select(round => $"{KindText(round.Kind)} {round.Outcome.DisplayName().ToLowerInvariant()}"));
+
+	private static string KindText(RoundKind kind)
+	{
+		return kind == RoundKind.Gate ? "gate" : kind.DisplayName().ToLowerInvariant();
+	}
 
 	private static string SquareClass(RoundSummary round)
 	{

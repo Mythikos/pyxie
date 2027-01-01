@@ -72,13 +72,15 @@ public static class MediaStore
 		return null;
 	}
 
-	/// <summary>Chooses current user context and the latest output-producing round of each agent stage.</summary>
+	/// <summary>Chooses current user context, the files of the latest output-producing round of each agent stage, and every file of the card's challenges and proof checks. A finding, its proof, and a ruling can name a file an earlier round attached, one that was interrupted or one whose finding is checked again, so the evidence stays together. A challenge round gets no file a review or a proof check produced, because the challenger is not told what the reviewer thought.</summary>
 	/// <param name="card">The card with media and rounds loaded.</param>
+	/// <param name="kind">The kind of the round the files are for.</param>
 	/// <returns>The immutable selection to hand to the next agent.</returns>
-	public static IReadOnlyList<MediaFile> InputsFor(WorkCard card)
+	public static IReadOnlyList<MediaFile> InputsFor(WorkCard card, RoundKind kind)
 	{
-		HashSet<int> latest = [.. card.Rounds.Where(round => round.Kind.RunsAgent() && card.MediaFiles.Any(file => file.RoundId == round.Id)).GroupBy(round => round.Kind).Select(group => group.MaxBy(round => round.Sequence)).OfType<CardRound>().Select(round => round.Id)];
-		return [.. card.MediaFiles.Where(file => file.RemovedUtc is null && (file.RoundId is null || latest.Contains(file.RoundId.Value))).OrderBy(file => file.CreatedUtc).ThenBy(file => file.Id)];
+		IEnumerable<IGrouping<RoundKind, CardRound>> stages = card.Rounds.Where(round => round.Kind.RunsAgent() && !(kind == RoundKind.Challenge && round.Kind is RoundKind.Review or RoundKind.ProofCheck) && card.MediaFiles.Any(file => file.RoundId == round.Id)).GroupBy(round => round.Kind);
+		HashSet<int> producers = [.. stages.SelectMany(stage => stage.Key is RoundKind.Challenge or RoundKind.ProofCheck ? stage : stage.OrderByDescending(round => round.Sequence).Take(1)).Select(round => round.Id)];
+		return [.. card.MediaFiles.Where(file => file.RemovedUtc is null && (file.RoundId is null || producers.Contains(file.RoundId.Value))).OrderBy(file => file.CreatedUtc).ThenBy(file => file.Id)];
 	}
 
 	/// <summary>Adds validated, durable output metadata while the producing round is finalized. Replaying the same publication does nothing.</summary>

@@ -11,27 +11,15 @@
 		{
 			<div class="instruction-roles">
 				<RadioGroup TValue="RoundKind" Name="instruction-role" @bind-Value="_role" aria-label="Instruction editor">
-					<Radio Value="RoundKind.Work">Worker instructions</Radio>
-					<Radio Value="RoundKind.Review">Reviewer instructions</Radio>
+					<Radio Value="RoundKind.Work">Worker</Radio>
+					<Radio Value="RoundKind.Review">Reviewer</Radio>
+					<Radio Value="RoundKind.Challenge">Challenger</Radio>
 				</RadioGroup>
 			</div>
-			@if (_role == RoundKind.Work)
-			{
-				<RoleInstructionEditor @key="RoundKind.Work" Kind="RoundKind.Work" Template="@_draft.Worker" SavedTemplate="@_saved.Templates.Worker" TemplateChanged="@(text => _draft = _draft with { Worker = text })" />
-			}
-			else
-			{
-				<RoleInstructionEditor @key="RoundKind.Review" Kind="RoundKind.Review" Template="@_draft.Reviewer" SavedTemplate="@_saved.Templates.Reviewer" TemplateChanged="@(text => _draft = _draft with { Reviewer = text })" />
-			}
+			RoundKind role = _role;
+			<RoleInstructionEditor @key="role" Kind="@role" Template="@Of(_draft, role)" SavedTemplate="@Of(_saved.Templates, role)" TemplateChanged="@(text => _draft = With(_draft, role, text))" />
 			<div class="instruction-actions">
-				@if (_role == RoundKind.Work)
-				{
-					<Button @key="RoundKind.Work" Color="Color.Default" Disabled="@(_draft.Worker == InstructionTemplates.Default.Worker)" Clicked="@RestoreWorker">Restore default</Button>
-				}
-				else
-				{
-					<Button @key="RoundKind.Review" Color="Color.Default" Disabled="@(_draft.Reviewer == InstructionTemplates.Default.Reviewer)" Clicked="@RestoreReviewer">Restore default</Button>
-				}
+				<Button @key="role" Color="Color.Default" Disabled="@(Of(_draft, role) == Of(InstructionTemplates.Default, role))" Clicked="@(() => RestoreDefault(role))">Restore default</Button>
 				<Button Class="instructions-save" Color="Color.Primary" Disabled="@(!HasChanges || _saving)" Loading="@_saving" Clicked="@SaveAsync">Save instructions</Button>
 			</div>
 		}

@@ -27,6 +27,7 @@ internal static class AgentStore
 		agent.CanWork = input.CanWork;
 		agent.CanReview = input.CanReview;
 		agent.CanMerge = input.CanMerge;
+		agent.CanChallenge = input.CanChallenge;
 	}
 
 	/// <summary>Removes an agent from the given roles on every finished card (complete or closed), then counts the unfinished cards that still have it in those roles. An unfinished card keeps its agents: every card needs its worker until it is merged, and clearing a reviewer would silently skip its review. Rounds already run keep their own copy of the agent. The release is the transaction's first write, so it takes the database's write lock (on SQL Server, the locks of the rows it changes) before the count, and a pipeline write racing it fails its version check and re-reads. The caller rolls back when any count is not zero.</summary>
@@ -73,6 +74,62 @@ internal static class AgentStore
 	public static Task<int> ClearMergeRoleExceptAsync(ProjectDbContext context, int? keptAgentId, CancellationToken cancellationToken)
 	{
 		return context.Agents.Where(agent => agent.CanMerge && agent.Id != keptAgentId).ExecuteUpdateAsync(changes => changes.SetProperty(agent => agent.CanMerge, false), cancellationToken);
+	}
+
+	/// <summary>Clears the challenger role from every agent but one, as one statement, for the same reason as <see cref="ClearMergeRoleExceptAsync"/>.</summary>
+	/// <param name="context">The context, inside the caller's transaction.</param>
+	/// <param name="keptAgentId">The agent that keeps the role if it has it, or <see langword="null"/> to clear it from every agent.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>A task that completes when the role is cleared.</returns>
+	public static Task<int> ClearChallengerRoleExceptAsync(ProjectDbContext context, int? keptAgentId, CancellationToken cancellationToken)
+	{
+		return context.Agents.Where(agent => agent.CanChallenge && agent.Id != keptAgentId).ExecuteUpdateAsync(changes => changes.SetProperty(agent => agent.CanChallenge, false), cancellationToken);
+	}
+
+	/// <summary>Lets the unfinished cards go of a challenger the project is about to lose without getting another: those that leave the challenge to the challenger's choice are no longer challenged. Finished cards keep what they were set to. Then counts the unfinished cards that must be challenged, which hold on to it; the count follows the write, so a card another caller saved meanwhile is counted. The caller refuses the change and rolls back when any card holds on.</summary>
+	/// <param name="context">The context, inside the caller's transaction.</param>
+	/// <param name="now">The time the changed cards are stamped with.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The number of unfinished cards that are always challenged.</returns>
+	public static async Task<int> ReleaseChallengesAsync(ProjectDbContext context, DateTime now, CancellationToken cancellationToken)
+	{
+		CardLane[] finishedLanes = s_finishedLanes;
+
+		await context.Cards.Where(card => card.Challenge == CardChallenge.ChallengersChoice && !finishedLanes.Contains(card.Lane)).ExecuteUpdateAsync(changes => changes.SetProperty(card => card.Challenge, CardChallenge.Never).SetProperty(card => card.Version, card => card.Version + 1).SetProperty(card => card.UpdatedUtc, now), cancellationToken);
+
+		return await CountAlwaysChallengedAsync(context, cancellationToken);
+	}
+
+	/// <summary>Counts the unfinished cards that are always challenged, without changing anything.</summary>
+	/// <param name="context">The context.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The number of cards.</returns>
+	public static Task<int> CountAlwaysChallengedAsync(ProjectDbContext context, CancellationToken cancellationToken)
+	{
+		CardLane[] finishedLanes = s_finishedLanes;
+
+		return context.Cards.CountAsync(card => card.Challenge == CardChallenge.Always && !finishedLanes.Contains(card.Lane), cancellationToken);
+	}
+
+	/// <summary>Says what losing the challenger without getting another does to the unfinished cards that leave the challenge to its choice (see <see cref="ReleaseChallengesAsync"/>), without changing anything, so a person can be asked first.</summary>
+	/// <param name="context">The context.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The message, or <see langword="null"/> when no card would change.</returns>
+	public static async Task<string?> EndedChallengesNoticeAsync(ProjectDbContext context, CancellationToken cancellationToken)
+	{
+		CardLane[] finishedLanes = s_finishedLanes;
+		int cards = await context.Cards.CountAsync(card => card.Challenge == CardChallenge.ChallengersChoice && !finishedLanes.Contains(card.Lane), cancellationToken);
+
+		return cards == 0 ? null : $"{UnfinishedCards(cards)} will no longer be challenged.";
+	}
+
+	/// <summary>Gets the message that refuses leaving the project without a challenger while unfinished cards must be challenged.</summary>
+	/// <param name="name">The challenger's name.</param>
+	/// <param name="cards">The unfinished cards that are always challenged.</param>
+	/// <returns>The message.</returns>
+	public static string KeepChallengerRefusal(string name, int cards)
+	{
+		return $"Agent '{name}' is the challenger, and {UnfinishedCards(cards)} must always be challenged. Choose another challenger first, or change those cards.";
 	}
 
 	/// <summary>Gets the message that refuses taking the worker role from an agent that unfinished cards have as their worker.</summary>

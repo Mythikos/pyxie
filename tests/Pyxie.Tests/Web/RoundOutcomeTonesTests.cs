@@ -21,6 +21,12 @@ public sealed class RoundOutcomeTonesTests
 	[InlineData(RoundOutcome.Outdated, RoundOutcomeTone.Warning)]
 	[InlineData(RoundOutcome.Skipped, RoundOutcomeTone.Muted)]
 	[InlineData(RoundOutcome.Interrupted, RoundOutcomeTone.Muted)]
+	[InlineData(RoundOutcome.Held, RoundOutcomeTone.Success)]
+	[InlineData(RoundOutcome.Dismissed, RoundOutcomeTone.Success)]
+	[InlineData(RoundOutcome.Challenged, RoundOutcomeTone.Danger)]
+	[InlineData(RoundOutcome.Upheld, RoundOutcomeTone.Danger)]
+	[InlineData(RoundOutcome.Unproven, RoundOutcomeTone.Warning)]
+	[InlineData(RoundOutcome.Declined, RoundOutcomeTone.Muted)]
 	public void Of_ToneOfEachOutcomeFollowsWhatItMeans(RoundOutcome outcome, RoundOutcomeTone expected)
 	{
 		Assert.Equal(expected, RoundOutcomeTones.Of(outcome));

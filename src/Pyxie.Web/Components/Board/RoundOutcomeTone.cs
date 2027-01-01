@@ -6,15 +6,15 @@ public enum RoundOutcomeTone
 	/// <summary>No tone: the round is still running.</summary>
 	None,
 
-	/// <summary>The stage did its job: completed, passed, approved, resolved, or merged.</summary>
+	/// <summary>The stage did its job: completed, passed, approved, resolved, merged, held, or dismissed.</summary>
 	Success,
 
-	/// <summary>The stage failed or could not run: failed, rejected, conflicted, errored, or blocked.</summary>
+	/// <summary>The stage failed or could not run: failed, rejected, conflicted, errored, or blocked; or it found a fault: challenged or upheld.</summary>
 	Danger,
 
-	/// <summary>The stage was made stale without being at fault: outdated, because the target branch moved on.</summary>
+	/// <summary>Nothing failed, but it is worth a look: outdated, because the target branch moved on, or unproven, because a finding came without proof.</summary>
 	Warning,
 
-	/// <summary>The stage did not finish or did not apply: skipped, or interrupted by the pipeline stopping.</summary>
+	/// <summary>The stage did not finish or did not apply: skipped, declined, or interrupted by the pipeline stopping.</summary>
 	Muted,
 }

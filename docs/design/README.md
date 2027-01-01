@@ -31,7 +31,7 @@ Put these in one place as CSS custom properties (for example a `:root` block in 
 | `--pyx-primary` | `#3D7336` | Primary buttons, switches, checkboxes, selected tab underline, links |
 | `--pyx-primary-hover` | `#2F5C29` | Primary hover, green text on tints |
 | `--pyx-success` | `#4E8A34` | Passed icons, round trail success |
-| `--pyx-success-tint` | `#EAF3E2` | Feature chip, Work/Review stage badges |
+| `--pyx-success-tint` | `#EAF3E2` | Feature chip, Work/Review/Challenge/Proof check stage badges |
 | `--pyx-nose` | `#E8939F` | Mark nose only |
 | `--pyx-ear` | `#F0AEB8` | Mark inner ears only |
 | `--pyx-pink-tint` | `#FBE9EC` | Bug chip, Resolve badge, argument-token highlight |
@@ -45,7 +45,7 @@ Put these in one place as CSS custom properties (for example a `:root` block in 
 | `--pyx-amber-tint`, `--pyx-amber-border` | `#FBF4E6`, `#EBD3A2` | Warning background and border |
 | `--pyx-switch-off` | `#CFCFCA` | Switch off, skipped round |
 
-Lane dots: Queue `#8A8C94`, In Progress `#6FA34A`, Gates `#D19A2E`, Review `#D17F8F`, Complete `#3D7336`.
+Lane dots: Queue `#8A8C94`, In Progress `#6FA34A`, Gates `#D19A2E`, Review `#D17F8F`, Challenge `#8E2F42`, Complete `#3D7336`.
 
 ### Type
 
@@ -79,18 +79,19 @@ One header bar in `--pyx-coat`, wrapping on narrow screens: mark and wordmark, n
 
 - Card dialogs place **Media** immediately above **History**. Reuse the existing dialog, type, spacing, borders, and colors. A small secondary **Attach files** button appears for editable Queue context; the empty section has no explanatory paragraph. Upload progress and failures appear only when relevant. Context and output by round use a compact responsive grid, with contained image previews and filenames that wrap. Native video/audio controls do not autoplay. Preview offers Back and Download, stays within the dialog, and returns keyboard focus to Media. Older output expands in place. Closed cards use the same read-only dialog through Repository history's Card link.
 
-- Five lanes from `CardLifecycleRules.BoardLanes`, in a grid of `repeat(5, minmax(264px, 1fr))` inside a horizontal scroll box, so lanes scroll sideways on narrow screens rather than stacking.
+- Six lanes from `CardLifecycleRules.BoardLanes`, in a grid of `repeat(6, minmax(216px, 1fr))` inside a horizontal scroll box: all six fit a 1440 px wide window, and on narrower screens the lanes scroll sideways rather than stacking.
 - Lane header: colored dot, lane name, card count. **Add** (secondary button with plus icon) appears only on the Queue lane.
-- Card, top row: stage badge (active lanes only), category chip, attempt count on the right in mono (`2/5`; Queue cards that have not run show only the limit). Then the name. Then a footer.
-- Stage badges: Work and Review, a green tint with a dot; Resolve, a pink tint with a merge icon; Merge, a coat-dark pill with the mark, reading "Merging". A gate round shows the enabled gates as a small list on `--pyx-ground` (passed: green check; running: amber arc; waiting: dashed gray circle) with durations.
+- Card, top row: stage badge (active lanes only), category chip, attempt count on the right in mono (`2/5`; Queue cards that have not run show only the limit). What does not fit beside a long badge wraps to a second line, so a category like Feature stays whole in the narrowest lane. Then the name. Then a footer.
+- Stage badges: Work, Review, Challenge and Proof check, a green tint with a dot; Resolve, a pink tint with a merge icon; Merge, a coat-dark pill with the mark, reading "Merging". Challenge, Proof check and Merge rounds all run in the Challenge lane, so there the badge says which. A gate round shows the enabled gates as a small list on `--pyx-ground` (passed: green check; running: amber arc; waiting: dashed gray circle) with durations.
 - Footer of active cards: the round trail (one 10×10 square per round, radius 3, latest 20 at most), the agent running the round, and elapsed time on the right in mono. Trail colors:
-  - Completed, Passed, Approved, Merged, Resolved: `--pyx-success`.
-  - Failed, Rejected, Conflicted, Errored, Blocked: `--pyx-error`.
-  - Skipped and Interrupted: `--pyx-switch-off`.
-  - Outdated: `--pyx-amber`.
-  - The open round: a 2 px outline in its stage color (Work/Review green, Gate amber, Resolve `#D17F8F`, Merge `--pyx-coat-mid`).
+  - Completed, Passed, Approved, Merged, Resolved, Held, Dismissed: `--pyx-success`.
+  - Failed, Rejected, Conflicted, Errored, Blocked, Challenged, Upheld: `--pyx-error`.
+  - Skipped, Declined and Interrupted: `--pyx-switch-off`.
+  - Outdated and Unproven: `--pyx-amber`.
+  - The open round: a 2 px outline in its stage color (Work/Review/Challenge/Proof check green, Gate amber, Resolve `#D17F8F`, Merge `--pyx-coat-mid`).
   - Give the trail `role="img"` and an `aria-label` that lists the rounds in words.
 - Queue cards: the worker and reviewer names ("Claude · Codex", or "No reviewer").
+- The card dialog has a **Challenge** select under Reviewer (Never, Challenger's choice, Always), only while the project has a challenger; a new card starts on Challenger's choice. A read-only card shows its setting as text, also after the challenger is gone unless it is Never.
 - A card in Error sits at the top of the Queue with `--pyx-error-tint` background, `--pyx-error-border`, the attempt count in `--pyx-error-text`, the stop reason under the name next to an alert icon, and Retry (primary, with a retry icon) and Edit (secondary) buttons.
 - A resolve round also shows the conflicting files under the name ("Conflict in `docs/pipeline.md`").
 - Complete cards: when they finished on the right, then "Merged" with a check and a Close button.
@@ -106,12 +107,13 @@ One header bar in `--pyx-coat`, wrapping on narrow screens: mark and wordmark, n
 
 ## Settings
 
-- A section nav (Agents, Gates, Categories, Sandbox) linking to anchors, beside one column of panels that stops at 1100 px wide. Under the nav, past a divider: Export and Import, secondary buttons with download and upload icons; on narrow screens they follow the nav, at the end of its row where they fit and at the start of the next row where they do not.
-- **Import** opens the file picker; a picked file opens a dialog titled "Import settings" with a checkbox per section the file holds, all ticked, labelled with the section titles. Under a section: "Removes …" in 600 weight when it would remove items, or its problems in `--pyx-error-text`. Import (primary) waits while nothing is ticked or a ticked section has problems; a refusal shows in a danger alert, one reason per line. A file that cannot be read shows why, with Close only. No success message: the dialog closes and the panels show the result.
-- **Agents**: a table in a horizontal scroll box with the columns Name, Harness, Command (mono, with `{TOKEN}`s highlighted on the pink tint), Work, Review, Resolve, and an icon-only Edit button with an `aria-label`. Work and Review are checkboxes; Resolve is a radio group, because only one agent can be the merge agent. "Add agent" sits in the panel header.
+- A section nav (Agents, Gates, Categories, Sandbox, Instructions, Global) linking to anchors, beside one column of panels that stops at 1100 px wide. Under the nav, past a divider: Export and Import, secondary buttons with download and upload icons; on narrow screens they follow the nav, at the end of its row where they fit and at the start of the next row where they do not.
+- **Import** opens the file picker; a picked file opens a dialog titled "Import settings" with a checkbox per section the file holds, all ticked, labelled with the section titles. Under a section: "Removes …" in 600 weight when it would remove items and, in the same weight, how many cards would no longer be challenged when it takes the challenger away, or its problems in `--pyx-error-text`. Import (primary) waits while nothing is ticked or a ticked section has problems; a refusal shows in a danger alert, one reason per line. A file that cannot be read shows why, with Close only. No success message: the dialog closes and the panels show the result.
+- **Agents**: a table in a horizontal scroll box with the columns Name, Harness, Authentication, Command (mono, with `{TOKEN}`s highlighted on the pink tint), Work, Review, Challenge, Resolve, and an icon-only Edit button with an `aria-label`. Work and Review are checkboxes; Challenge and Resolve are each a radio group with a None row at the end, because only one agent can be the challenger and only one the merge agent. A refused change, such as None while a card must always be challenged, shows its message above the table and the controls go back to what is stored. None for the challenger asks under its row when it would end the challenge of cards ("3 cards that are not complete will no longer be challenged." in 600 weight), with Cancel and Confirm (danger); the focus stays on the radio, so the arrow keys can move on, and choosing an agent answers it too. "Add agent" sits in the panel header.
 - **Gates**: an ordered list with a drag handle, name, mono command, timeout, and an on/off switch (`role="switch"`). Disabled gates render in `--pyx-text-muted`. "Add gate" sits in the panel header.
 - **Categories**: chips with a remove button each; a chip's name turns it into an inline editor in the chosen color. The editor and the add form after the chips (input, color, Add) share one color choice on a white pill: the three quick colors as swatches, then a fourth swatch that opens the browser's color picker and shows the chosen color while it is not a quick color.
 - **Sandbox**: the Dockerfile in a dark mono editor (`--pyx-coat` background, `#E6E6E3` text). Under it: check and "Built" plus the image tag in mono while the image for the saved Dockerfile is on the machine, and the error and the end of the log when its last build failed, then Build (secondary) and Save (primary). While the image builds, whoever started the build, Build reads Building with a spinner and is disabled. A build started from this page adds Cancel. Beside it: Sign-ins, listing the Claude Code token and the Codex sign-in as Found (green check) or Not found.
+- **Instructions**: a segmented control (Worker, Reviewer, Challenger) over the Markdown editor of the chosen role, with its template fields and a preview, then Restore default (secondary) for that role and Save instructions (primary) for all three.
 
 ## Open questions: raise these rather than invent an answer
 

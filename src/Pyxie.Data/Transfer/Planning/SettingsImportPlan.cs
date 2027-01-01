@@ -33,6 +33,9 @@ internal sealed record SettingsImportPlan(SettingsSnapshot Snapshot, NamePlan<Ag
 		};
 	}
 
+	/// <summary>Gets the challenger the import takes from the project without giving it another, or <see langword="null"/> when the project had none, keeps it, or gets another.</summary>
+	public Agent? LostChallenger => Agents is NamePlan<Agent, AgentInput> agents && !agents.Matched.Any(pair => pair.Incoming.CanChallenge) && !agents.Added.Any(added => added.CanChallenge) ? Snapshot.Agents.FirstOrDefault(agent => agent.CanChallenge) : null;
+
 	private static List<string> ChangedInstructions(InstructionTemplates incoming, InstructionTemplates current)
 	{
 		List<string> changed = [];
@@ -44,6 +47,11 @@ internal sealed record SettingsImportPlan(SettingsSnapshot Snapshot, NamePlan<Ag
 		if (incoming.Reviewer != current.Reviewer)
 		{
 			changed.Add("Reviewer briefing");
+		}
+
+		if (incoming.Challenger != current.Challenger)
+		{
+			changed.Add("Challenger briefing");
 		}
 
 		return changed;

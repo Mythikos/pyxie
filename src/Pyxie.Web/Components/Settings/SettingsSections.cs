@@ -17,7 +17,7 @@ public static class SettingsSections
 	/// <summary>Gets the sandbox section.</summary>
 	public static SettingsSection Sandbox { get; } = new("sandbox", "Sandbox");
 
-	/// <summary>Gets the project instructions for workers and reviewers.</summary>
+	/// <summary>Gets the project instructions for workers, reviewers, and the challenger.</summary>
 	public static SettingsSection Instructions { get; } = new("instructions", "Instructions");
 
 	/// <summary>Gets the global settings, always available.</summary>

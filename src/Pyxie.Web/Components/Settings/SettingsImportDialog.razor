@@ -24,9 +24,16 @@
 									}
 								</ul>
 							}
-							else if (section.Changes.Removed.Count > 0)
+							else
 							{
-								<div class="import-removes">Removes @string.Join(", ", section.Changes.Removed)</div>
+								@if (section.Changes.Removed.Count > 0)
+								{
+									<div class="import-removes">Removes @string.Join(", ", section.Changes.Removed)</div>
+								}
+								@if (section.Notice is not null)
+								{
+									<div class="import-notice">@section.Notice</div>
+								}
 							}
 						</li>
 					}

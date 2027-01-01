@@ -8,9 +8,9 @@ namespace Pyxie.Tests.Services;
 /// <summary>What follows a finished round, row by row from the state machine in docs/pipeline.md, including the setback that uses the last attempt.</summary>
 public sealed class PipelineRulesNextTests
 {
-	private static CardProgress Progress(int attempt = 1, int limit = 3, bool hasGates = true, bool hasReviewer = true, bool approved = false, bool hasMerger = false)
+	private static CardProgress Progress(int attempt = 1, int limit = 3, bool hasGates = true, bool hasReviewer = true, bool approved = false, bool hasMerger = false, CardChallenge challenge = CardChallenge.Never, bool hasChallenger = false, ChallengeStanding standing = ChallengeStanding.Open)
 	{
-		return new CardProgress(attempt, limit, hasGates, hasReviewer, hasMerger, approved);
+		return new CardProgress(attempt, limit, hasGates, hasReviewer, hasMerger, approved, challenge, hasChallenger, standing);
 	}
 
 	[Theory]
@@ -33,17 +33,17 @@ public sealed class PipelineRulesNextTests
 	[Theory]
 	[InlineData(RoundOutcome.Passed)]
 	[InlineData(RoundOutcome.Skipped)]
-	public void Next_AfterPassedOrSkippedGates_OpensTheMergeWhenTheCurrentWorkWasAlreadyApproved(RoundOutcome outcome)
+	public void Next_AfterPassedOrSkippedGates_OpensTheMergeWhenTheCurrentWorkWasAlreadyApprovedAndChallenged(RoundOutcome outcome)
 	{
-		Assert.Equal(PipelineStep.Open(RoundKind.Merge, 2), PipelineRules.Next(RoundKind.Gate, outcome, Progress(attempt: 2, approved: true)));
+		Assert.Equal(PipelineStep.Open(RoundKind.Merge, 2), PipelineRules.Next(RoundKind.Gate, outcome, Progress(attempt: 2, approved: true, standing: ChallengeStanding.Settled)));
 	}
 
 	[Theory]
 	[InlineData(RoundOutcome.Approved)]
 	[InlineData(RoundOutcome.Skipped)]
-	public void Next_AfterAnApprovedOrSkippedReview_OpensTheMergeOnTheSameAttempt(RoundOutcome outcome)
+	public void Next_AfterAnApprovedOrSkippedReview_OpensTheChallengeOnTheSameAttempt(RoundOutcome outcome)
 	{
-		Assert.Equal(PipelineStep.Open(RoundKind.Merge, 3), PipelineRules.Next(RoundKind.Review, outcome, Progress(attempt: 3)));
+		Assert.Equal(PipelineStep.Open(RoundKind.Challenge, 3), PipelineRules.Next(RoundKind.Review, outcome, Progress(attempt: 3)));
 	}
 
 	[Theory]
@@ -105,6 +105,8 @@ public sealed class PipelineRulesNextTests
 	[InlineData(RoundKind.Review)]
 	[InlineData(RoundKind.Merge)]
 	[InlineData(RoundKind.Resolve)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
 	public void Next_AfterAnError_OpensAnotherRoundOfTheSameKindOnTheNextAttempt(RoundKind kind)
 	{
 		Assert.Equal(PipelineStep.Open(kind, 2), PipelineRules.Next(kind, RoundOutcome.Errored, Progress(attempt: 1, limit: 3)));
@@ -117,6 +119,8 @@ public sealed class PipelineRulesNextTests
 	[InlineData(RoundKind.Review)]
 	[InlineData(RoundKind.Merge)]
 	[InlineData(RoundKind.Resolve)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
 	public void Next_AfterAnErrorOnTheLastAttempt_StopsTheCardAndResumesAtTheSameStage(RoundKind kind)
 	{
 		Assert.Equal(PipelineStep.Stop(kind, 3), PipelineRules.Next(kind, RoundOutcome.Errored, Progress(attempt: 3, limit: 3)));
@@ -128,6 +132,8 @@ public sealed class PipelineRulesNextTests
 	[InlineData(RoundKind.Review, 2)]
 	[InlineData(RoundKind.Merge, 3)]
 	[InlineData(RoundKind.Resolve, 2)]
+	[InlineData(RoundKind.Challenge, 1)]
+	[InlineData(RoundKind.ProofCheck, 3)]
 	public void Next_AfterABlock_StopsTheCardAtOnceAndResumesAtTheSameStageWhateverTheAttempt(RoundKind kind, int attempt)
 	{
 		Assert.Equal(PipelineStep.Stop(kind, attempt), PipelineRules.Next(kind, RoundOutcome.Blocked, Progress(attempt, limit: 10)));
@@ -152,6 +158,11 @@ public sealed class PipelineRulesNextTests
 	[InlineData(RoundKind.Resolve, RoundOutcome.Conflicted)]
 	[InlineData(RoundKind.Resolve, RoundOutcome.Skipped)]
 	[InlineData(RoundKind.Resolve, RoundOutcome.Merged)]
+	[InlineData(RoundKind.Review, RoundOutcome.Held)]
+	[InlineData(RoundKind.Challenge, RoundOutcome.Approved)]
+	[InlineData(RoundKind.Challenge, RoundOutcome.Upheld)]
+	[InlineData(RoundKind.ProofCheck, RoundOutcome.Skipped)]
+	[InlineData(RoundKind.ProofCheck, RoundOutcome.Challenged)]
 	public void Next_OfAnOutcomeThatDoesNotFollowFromTheKind_Throws(RoundKind kind, RoundOutcome outcome)
 	{
 		Assert.Throws<ArgumentException>(() => PipelineRules.Next(kind, outcome, Progress()));
@@ -163,6 +174,8 @@ public sealed class PipelineRulesNextTests
 	[InlineData(RoundKind.Review)]
 	[InlineData(RoundKind.Merge)]
 	[InlineData(RoundKind.Resolve)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
 	public void Next_OfAnInterruptedRound_Throws_BecauseAnInterruptedRoundIsResumedNotAdvanced(RoundKind kind)
 	{
 		Assert.Throws<ArgumentException>(() => PipelineRules.Next(kind, RoundOutcome.Interrupted, Progress()));
@@ -220,6 +233,17 @@ public sealed class PipelineRulesNextTests
 				(RoundKind.Resolve, RoundOutcome.Resolved),
 				(RoundKind.Resolve, RoundOutcome.Errored),
 				(RoundKind.Resolve, RoundOutcome.Blocked),
+				(RoundKind.Challenge, RoundOutcome.Skipped),
+				(RoundKind.Challenge, RoundOutcome.Errored),
+				(RoundKind.Challenge, RoundOutcome.Blocked),
+				(RoundKind.Challenge, RoundOutcome.Held),
+				(RoundKind.Challenge, RoundOutcome.Declined),
+				(RoundKind.Challenge, RoundOutcome.Unproven),
+				(RoundKind.Challenge, RoundOutcome.Challenged),
+				(RoundKind.ProofCheck, RoundOutcome.Errored),
+				(RoundKind.ProofCheck, RoundOutcome.Blocked),
+				(RoundKind.ProofCheck, RoundOutcome.Upheld),
+				(RoundKind.ProofCheck, RoundOutcome.Dismissed),
 			],
 			defined);
 	}

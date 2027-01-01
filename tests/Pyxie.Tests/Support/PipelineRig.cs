@@ -17,7 +17,7 @@ namespace Pyxie.Tests.Support;
 /// <list type="bullet">
 /// <item><description>A gate round opens only while a gate is enabled: call <see cref="AddGateAsync"/> first, or the gate stage is recorded as skipped.</description></item>
 /// <item><description>A review round opens only for a card with a reviewer: pass <see cref="TestData.DefaultAgent"/> (or an agent) as the reviewer, or the review stage is recorded as skipped.</description></item>
-/// <item><description>A merge round always follows, and merging completes the card.</description></item>
+/// <item><description>A challenge round opens only for a card that is challenged: call <see cref="AddChallengerAsync"/> before adding the card, or the challenge stage is recorded as skipped. A merge round always follows, and merging completes the card.</description></item>
 /// <item><description>A conflicted merge opens a resolve round only while an agent can merge: call <see cref="AddMergerAsync"/> first, or the conflict goes back to the card's worker as a work round (see <see cref="ConflictAsync"/>).</description></item>
 /// </list>
 /// Cards added through <see cref="CreateCardAsync"/> or <see cref="TestData.AddCardAsync"/> have the default agent as their worker unless a test says otherwise.
@@ -26,6 +26,9 @@ public sealed class PipelineRig : IAsyncDisposable
 {
 	/// <summary>The name <see cref="AddMergerAsync"/> gives the merge agent.</summary>
 	public const string MergerName = "Merger";
+
+	/// <summary>The name <see cref="AddChallengerAsync"/> gives the challenger.</summary>
+	public const string ChallengerName = "Challenger";
 
 	/// <summary>The note <see cref="ConflictAsync"/> records unless given another.</summary>
 	public const string ConflictNote = "Conflicts in src/Login.cs.";
@@ -80,6 +83,14 @@ public sealed class PipelineRig : IAsyncDisposable
 	public async Task<Agent> AddMergerAsync(string name = MergerName)
 	{
 		return await TestData.AddAgentAsync(Database, name, canWork: false, canReview: false, HarnessKind.Codex, "codex", "exec --full-auto", canMerge: true);
+	}
+
+	/// <summary>Adds the project's challenger, so cards created afterwards leave the challenge to its choice and get a challenge round. Like the merge agent it differs from the default agent and has no other role.</summary>
+	/// <param name="name">The agent name.</param>
+	/// <returns>The stored agent.</returns>
+	public async Task<Agent> AddChallengerAsync(string name = ChallengerName)
+	{
+		return await TestData.AddAgentAsync(Database, name, canWork: false, canReview: false, HarnessKind.Antigravity, "agy", "--yes", canChallenge: true);
 	}
 
 	/// <summary>Removes the repository row (see <see cref="TestData.RemoveRepositoryAsync"/>), so the pipeline claims nothing and records any round it is asked to open as blocked.</summary>
@@ -158,7 +169,7 @@ public sealed class PipelineRig : IAsyncDisposable
 
 	/// <summary>Records successes from a running round until a round of the wanted kind is running for the card.</summary>
 	/// <param name="work">The running round.</param>
-	/// <param name="kind">The kind of round to stop at; it must not come before <paramref name="work"/> in the pipeline (work or resolve, gate, review, merge). A resolve round opens only after a conflicted merge, so it can only be the round already running: use <see cref="ConflictAsync"/> to reach one.</param>
+	/// <param name="kind">The kind of round to stop at; it must not come before <paramref name="work"/> in the pipeline (work or resolve, gate, review, challenge, proof check, merge). A resolve round opens only after a conflicted merge, so it can only be the round already running: use <see cref="ConflictAsync"/> to reach one.</param>
 	/// <returns>The running round of that kind.</returns>
 	/// <exception cref="InvalidOperationException">The card went past the wanted kind because that stage does not apply to it: a gate round needs an enabled gate and a review round needs a reviewer. Or a resolve round is wanted from another kind of round, which successes never lead to.</exception>
 	public async Task<PipelineWork> AdvanceToAsync(PipelineWork work, RoundKind kind)
@@ -173,7 +184,7 @@ public sealed class PipelineRig : IAsyncDisposable
 		{
 			if (StageOf(current.Kind) > StageOf(kind))
 			{
-				throw new InvalidOperationException($"No {kind} round opened: the card is at {current.Kind} already. A gate round needs an enabled gate (AddGateAsync) and a review round needs a reviewer.");
+				throw new InvalidOperationException($"No {kind} round opened: the card is at {current.Kind} already. A gate round needs an enabled gate (AddGateAsync), a review round needs a reviewer, a challenge round needs a card that is challenged (AddChallengerAsync), and a proof check needs a proven finding.");
 			}
 
 			current = await SucceedAsync(current);
@@ -190,7 +201,9 @@ public sealed class PipelineRig : IAsyncDisposable
 			RoundKind.Work or RoundKind.Resolve => 0,
 			RoundKind.Gate => 1,
 			RoundKind.Review => 2,
-			RoundKind.Merge => 3,
+			RoundKind.Challenge => 3,
+			RoundKind.ProofCheck => 4,
+			RoundKind.Merge => 5,
 			_ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown round kind."),
 		};
 	}
@@ -201,12 +214,13 @@ public sealed class PipelineRig : IAsyncDisposable
 	/// <param name="reviewerAgentId">The reviewer agent: none unless given, <see cref="TestData.DefaultAgent"/> for the default agent.</param>
 	/// <param name="description">The card description; a non-blank placeholder unless given.</param>
 	/// <param name="attemptLimit">The card's attempt limit; the default limit unless given.</param>
+	/// <param name="challenge">The challenge setting; left to the service's default unless given.</param>
 	/// <returns>The created card.</returns>
-	public async Task<WorkCard> CreateCardAsync(string name, int? workerAgentId = TestData.DefaultAgent, int? reviewerAgentId = null, string description = TestCardInput.DefaultDescription, int attemptLimit = PyxieLimits.DefaultAttemptLimit)
+	public async Task<WorkCard> CreateCardAsync(string name, int? workerAgentId = TestData.DefaultAgent, int? reviewerAgentId = null, string description = TestCardInput.DefaultDescription, int attemptLimit = PyxieLimits.DefaultAttemptLimit, CardChallenge? challenge = null)
 	{
 		CardInput input = await TestCardInput.CreateAsync(Database, name, workerAgentId: workerAgentId, reviewerAgentId: reviewerAgentId, description: description, attemptLimit: attemptLimit);
 
-		return ResultAssert.Succeeded(await Cards.CreateAsync(input, Token));
+		return ResultAssert.Succeeded(await Cards.CreateAsync(input with { Challenge = challenge }, Token));
 	}
 
 	/// <inheritdoc/>

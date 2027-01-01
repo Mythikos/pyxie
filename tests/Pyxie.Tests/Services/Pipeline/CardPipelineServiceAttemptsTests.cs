@@ -137,11 +137,11 @@ public sealed class CardPipelineServiceAttemptsTests
 		Assert.NotNull(merge);
 		Assert.Equal(RoundKind.Merge, merge.Kind);
 		Assert.Equal(1, merge.Attempt);
-		Assert.Equal(["Work@1:Completed", "Gate@1:Skipped", "Review@1:Skipped", "Merge@1:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Skipped", "Review@1:Skipped", "Challenge@1:Skipped", "Merge@1:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 		WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(stored);
 		Assert.Equal(1, stored.Attempt);
-		Assert.Equal(CardLane.Review, stored.Lane);
+		Assert.Equal(CardLane.Challenge, stored.Lane);
 		Assert.Equal(CardState.Ready, stored.State);
 	}
 
@@ -179,7 +179,7 @@ public sealed class CardPipelineServiceAttemptsTests
 			Assert.NotNull(stored);
 			Assert.Equal(2, stored.Attempt);
 			Assert.Equal(CardState.Ready, stored.State);
-			Assert.Equal(CardLane.Review, stored.Lane);
+			Assert.Equal(CardLane.Challenge, stored.Lane);
 		}
 	}
 
@@ -198,7 +198,7 @@ public sealed class CardPipelineServiceAttemptsTests
 
 			string message = ResultAssert.Failed(await rig.Pipeline.RecordResultAsync(running.RoundId, RoundResult.Errored, new RoundReport(note, "Details"), TestContext.Current.CancellationToken));
 
-			Assert.Equal("A note is required when a round fails, is rejected, conflicts, errors, or is blocked.", message);
+			Assert.Equal("A note is required when a round fails, is rejected, conflicts, errors, or is blocked, and when a challenge ends in a finding, a ruling, or a refusal to challenge.", message);
 			await CardAssert.UnchangedAsync(rig.Database, before, expectedCardCount: 1);
 			Assert.Equal(["Work@1:Completed", "Gate@1:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 		}

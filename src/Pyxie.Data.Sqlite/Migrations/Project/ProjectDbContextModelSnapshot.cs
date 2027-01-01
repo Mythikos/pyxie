@@ -31,6 +31,9 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                     b.Property<int>("Authentication")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("CanChallenge")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("CanMerge")
                         .HasColumnType("INTEGER");
 
@@ -54,6 +57,10 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CanChallenge")
+                        .IsUnique()
+                        .HasFilter("\"CanChallenge\" = 1");
 
                     b.HasIndex("CanMerge")
                         .IsUnique()
@@ -288,6 +295,10 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                     b.Property<int>("Id")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Challenger")
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Reviewer")
                         .HasMaxLength(20000)
                         .HasColumnType("TEXT");
@@ -393,6 +404,9 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("CategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Challenge")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("ClosedUtc")

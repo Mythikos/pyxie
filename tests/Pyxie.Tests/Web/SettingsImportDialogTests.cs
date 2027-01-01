@@ -63,6 +63,44 @@ public sealed class SettingsImportDialogTests
 	}
 
 	[Fact]
+	public async Task Dialog_WithAgentsThatLeaveNoChallengerForACardThatNeedsOne_ShowsItsProblem()
+	{
+		await using TestDatabase database = new();
+		await TestData.AddAgentAsync(database, "Breaker", canWork: true, canReview: true, canChallenge: true);
+		await TestData.AddCardAsync(database, "Fix the login", challenge: CardChallenge.Always);
+		ProjectSettings settings = new(Agents: [Agent("Breaker"), Agent(TestData.DefaultAgentName)], Gates: null, Categories: null, Sandbox: null);
+
+		await using SettingsImportDialogUnderTest dialog = await SettingsImportDialogUnderTest.OpenAsync(database, settings);
+
+		Assert.Contains("must always be challenged", Assert.Single(await dialog.ProblemsAsync()), StringComparison.Ordinal);
+		Assert.False(await dialog.CanImportAsync(), "Import should wait while a card would lose the challenger it needs.");
+	}
+
+	[Fact]
+	public async Task Dialog_WithAgentsThatLeaveNoChallenger_SaysHowManyCardsStopBeingChallengedAndAsksAgainWhenThatChanges()
+	{
+		await using TestDatabase database = new();
+		await TestData.AddAgentAsync(database, "Breaker", canWork: true, canReview: true, canChallenge: true);
+		await TestData.AddCardAsync(database, "Fix the login", challenge: CardChallenge.ChallengersChoice);
+		ProjectSettings settings = new(Agents: [Agent("Breaker"), Agent(TestData.DefaultAgentName)], Gates: null, Categories: null, Sandbox: null);
+		await using SettingsImportDialogUnderTest dialog = await SettingsImportDialogUnderTest.OpenAsync(database, settings);
+		Assert.Empty(await dialog.RemovesAsync());
+		Assert.Equal(["1 card that is not complete will no longer be challenged."], await dialog.Host.TextsWithClassAsync("import-notice"));
+		WorkCard second = await TestData.AddCardAsync(database, "Fix the logout", challenge: CardChallenge.ChallengersChoice);
+
+		await dialog.PressImportAsync();
+
+		Assert.Equal([SettingsImportDialogUnderTest.StaleMessage], await dialog.Host.AlertsAsync());
+		Assert.Equal(["2 cards that are not complete will no longer be challenged."], await dialog.Host.TextsWithClassAsync("import-notice"));
+		Assert.Equal(CardChallenge.ChallengersChoice, (await TestData.FindCardAsync(database, second.Id))!.Challenge);
+
+		await dialog.PressImportAsync();
+
+		Assert.Equal([false], dialog.Reported);
+		Assert.Equal(CardChallenge.Never, (await TestData.FindCardAsync(database, second.Id))!.Challenge);
+	}
+
+	[Fact]
 	public async Task Dialog_WithASectionThatBreaksARule_ShowsItsProblemAndWaitsUntilItIsLeftOut()
 	{
 		await using TestDatabase database = new();

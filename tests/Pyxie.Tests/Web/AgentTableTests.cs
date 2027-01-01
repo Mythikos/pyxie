@@ -21,7 +21,7 @@ public sealed class AgentTableTests
 
 		string html = await GateRenderHost.RenderAsync<AgentTable>(database);
 
-		Assert.Equal(["Name", "Harness", "Authentication", "Command", "Work", "Review", "Resolve", "Actions"], HeaderCells(html));
+		Assert.Equal(["Name", "Harness", "Authentication", "Command", "Work", "Review", "Challenge", "Resolve", "Actions"], HeaderCells(html));
 		Assert.Matches(@"<span class=""pyx-visually-hidden""[^>]*>Actions</span>", html);
 	}
 
@@ -64,10 +64,12 @@ public sealed class AgentTableTests
 		{
 			await host.FindNamedCheckboxAsync($"{agent} can work");
 			await host.FindNamedCheckboxAsync($"{agent} can review");
+			await host.FindRadioAsync($"{agent} challenges work before merge");
 			await host.FindRadioAsync($"{agent} resolves merge conflicts");
 			await host.FindButtonAsync($"Edit {agent}");
 		}
 
+		await host.FindRadioAsync("No agent challenges work before merge");
 		await host.FindRadioAsync("No agent resolves merge conflicts");
 		Assert.DoesNotContain(await host.ElementsAsync(), element => element.Attribute("aria-label")?.StartsWith("Delete ", StringComparison.Ordinal) == true);
 	}
@@ -78,19 +80,20 @@ public sealed class AgentTableTests
 		await using TestDatabase database = new();
 		await AgentTestData.AddAsync(database, "Merger", canWork: false, canReview: false, canMerge: true);
 		await AgentTestData.AddAsync(database, "Claude", canWork: true, canReview: true, canMerge: false);
-		await AgentTestData.AddAsync(database, "Codex", canWork: true, canReview: false, canMerge: false);
+		await AgentTestData.AddAsync(database, "Codex", canWork: true, canReview: false, canMerge: false, canChallenge: true);
 		await using ServiceProvider services = GateRenderHost.CreateServices(database);
 		await using GateInteractiveHost host = new(services);
 		await host.StartAsync<AgentTable>();
 
-		Assert.Equal(["false", "false", "true"], await RolesAsync(host, "Merger"));
-		Assert.Equal(["true", "true", "false"], await RolesAsync(host, "Claude"));
-		Assert.Equal(["true", "false", "false"], await RolesAsync(host, "Codex"));
+		Assert.Equal(["false", "false", "false", "true"], await RolesAsync(host, "Merger"));
+		Assert.Equal(["true", "true", "false", "false"], await RolesAsync(host, "Claude"));
+		Assert.Equal(["true", "false", "true", "false"], await RolesAsync(host, "Codex"));
+		Assert.Equal("false", Checked(await host.FindRadioAsync("No agent challenges work before merge")));
 		Assert.Equal("false", Checked(await host.FindRadioAsync("No agent resolves merge conflicts")));
 	}
 
 	[Fact]
-	public async Task Render_ChoosesNoneAsTheMergeAgentWhileNoAgentHasTheRole()
+	public async Task Render_ChoosesNoneAsTheChallengerAndTheMergeAgentWhileNoAgentHasTheRole()
 	{
 		await using TestDatabase database = new();
 		await AgentTestData.AddAsync(database, "Claude", canWork: true, canReview: true, canMerge: false);
@@ -100,10 +103,14 @@ public sealed class AgentTableTests
 
 		Assert.Equal("false", Checked(await host.FindRadioAsync("Claude resolves merge conflicts")));
 		Assert.Equal("true", Checked(await host.FindRadioAsync("No agent resolves merge conflicts")));
+		Assert.Equal("false", Checked(await host.FindRadioAsync("Claude challenges work before merge")));
+		Assert.Equal("true", Checked(await host.FindRadioAsync("No agent challenges work before merge")));
 	}
 
-	[Fact]
-	public async Task Render_PutsEveryMergeChoiceInOneGroupSoOnlyOneCanBeChosen()
+	[Theory]
+	[InlineData("resolves merge conflicts")]
+	[InlineData("challenges work before merge")]
+	public async Task Render_PutsEveryChoiceOfARoleInAGroupOfItsOwnSoOnlyOneCanBeChosen(string role)
 	{
 		await using TestDatabase database = new();
 		await TestData.AddAgentAsync(database, "Claude", canWork: true, canReview: true);
@@ -114,8 +121,8 @@ public sealed class AgentTableTests
 
 		IReadOnlyList<GateRenderedElement> radios = await host.FindElementsAsync("input", element => element.Attribute("type") == "radio");
 
-		Assert.Equal(3, radios.Count);
-		Assert.Single(radios.Select(radio => radio.Attribute("name")).Distinct());
+		string group = Assert.Single(radios.Where(radio => radio.Attribute("aria-label")!.EndsWith(role, StringComparison.Ordinal)).Select(radio => radio.Attribute("name")!).Distinct());
+		Assert.Equal([$"Claude {role}", $"Codex {role}", $"No agent {role}"], radios.Where(radio => radio.Attribute("name") == group).Select(radio => radio.Attribute("aria-label")));
 	}
 
 	[Fact]
@@ -189,13 +196,14 @@ public sealed class AgentTableTests
 		return input.Attribute("checked") ?? "false";
 	}
 
-	// The Work, Review, and Resolve controls of an agent, as "true" or "false" for whether each is ticked or chosen.
+	// The Work, Review, Challenge, and Resolve controls of an agent, as "true" or "false" for whether each is ticked or chosen.
 	private static async Task<List<string>> RolesAsync(GateInteractiveHost host, string agent)
 	{
 		return
 		[
 			Checked(await host.FindNamedCheckboxAsync($"{agent} can work")),
 			Checked(await host.FindNamedCheckboxAsync($"{agent} can review")),
+			Checked(await host.FindRadioAsync($"{agent} challenges work before merge")),
 			Checked(await host.FindRadioAsync($"{agent} resolves merge conflicts")),
 		];
 	}

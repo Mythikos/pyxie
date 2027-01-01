@@ -1,4 +1,5 @@
 using Pyxie.Data.Entities;
+using Pyxie.Data.Enums;
 using Pyxie.Data.Limits;
 using Pyxie.Data.Services.Inputs;
 
@@ -27,6 +28,12 @@ public sealed class CardFormModel
 
 	/// <summary>Gets or sets how many attempts each run of the card gets.</summary>
 	public int AttemptLimit { get; set; } = PyxieLimits.DefaultAttemptLimit;
+
+	/// <summary>Gets or sets the chosen challenge setting, or <see langword="null"/> while none was chosen for a new card.</summary>
+	public CardChallenge? Challenge { get; set; }
+
+	/// <summary>Gets the setting the challenge field shows: the chosen one, or what a new card gets in a project with a challenger, which is the only kind of project that offers the field.</summary>
+	public CardChallenge ShownChallenge => Challenge ?? CardChallenge.ChallengersChoice;
 
 	/// <summary>Gets the message for a name that cannot be saved, or <see langword="null"/>.</summary>
 	public string? NameError => CardInputRules.ValidateName(Name);
@@ -66,6 +73,7 @@ public sealed class CardFormModel
 			WorkerAgentId = card.WorkerAgentId ?? NoSelection,
 			ReviewerAgentId = card.ReviewerAgentId ?? NoSelection,
 			AttemptLimit = card.AttemptLimit,
+			Challenge = card.Challenge,
 		};
 	}
 
@@ -73,7 +81,7 @@ public sealed class CardFormModel
 	/// <returns>The card input.</returns>
 	public CardInput ToInput()
 	{
-		return new CardInput(Name.Trim(), Description.Trim(), CategoryId, ToAssignment(WorkerAgentId), ToAssignment(ReviewerAgentId), AttemptLimit);
+		return new CardInput(Name.Trim(), Description.Trim(), CategoryId, ToAssignment(WorkerAgentId), ToAssignment(ReviewerAgentId), AttemptLimit) { Challenge = Challenge };
 	}
 
 	/// <summary>Determines whether saving the form would change a stored card.</summary>
@@ -81,7 +89,7 @@ public sealed class CardFormModel
 	/// <returns><see langword="true"/> when any field differs from the card's, ignoring the whitespace around text.</returns>
 	public bool DiffersFrom(WorkCard card)
 	{
-		return Name.Trim() != card.Name || Description.Trim() != card.Description || CategoryId != card.CategoryId || ToAssignment(WorkerAgentId) != card.WorkerAgentId || ToAssignment(ReviewerAgentId) != card.ReviewerAgentId || AttemptLimit != card.AttemptLimit;
+		return Name.Trim() != card.Name || Description.Trim() != card.Description || CategoryId != card.CategoryId || ToAssignment(WorkerAgentId) != card.WorkerAgentId || ToAssignment(ReviewerAgentId) != card.ReviewerAgentId || AttemptLimit != card.AttemptLimit || (Challenge is CardChallenge challenge && challenge != card.Challenge);
 	}
 
 	private static int? ToAssignment(int agentId)

@@ -28,7 +28,7 @@ public sealed class CardPipelineServiceResolveTests
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork merge = await rig.ClaimAtAsync(RoundKind.Merge);
 		await TestData.AddCardAsync(rig.Database, "Busy", CardLane.InProgress);
-		Assert.Equal("Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
+		Assert.Equal("Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Challenge));
 
 		PipelineWork? resolve = await rig.RecordAsync(merge, RoundResult.Failed, ConflictNote, ConflictReport);
 
@@ -36,7 +36,7 @@ public sealed class CardPipelineServiceResolveTests
 		Assert.Equal(card.Id, resolve.CardId);
 		Assert.Equal("Card", resolve.CardName);
 		Assert.Equal(RoundKind.Resolve, resolve.Kind);
-		Assert.Equal(5, resolve.Sequence);
+		Assert.Equal(6, resolve.Sequence);
 		Assert.Equal(2, resolve.Attempt);
 		AgentSnapshot? agent = resolve.Agent;
 		Assert.NotNull(agent);
@@ -45,14 +45,14 @@ public sealed class CardPipelineServiceResolveTests
 		Assert.Equal("codex", agent.Command);
 		Assert.Equal("exec --full-auto", agent.Arguments);
 		Assert.NotNull(resolve.Briefing);
-		Assert.Contains("- Stage: Resolve (attempt 2 of 5; round 5 of this card)", resolve.Briefing, StringComparison.Ordinal);
+		Assert.Contains("- Stage: Resolve (attempt 2 of 5; round 6 of this card)", resolve.Briefing, StringComparison.Ordinal);
 		string conflict = BriefingSections.Get(resolve.Briefing, "Why the merge stopped");
 		Assert.Contains(ConflictNote, conflict, StringComparison.Ordinal);
 		Assert.Contains(ConflictReport, conflict, StringComparison.Ordinal);
 		Assert.Equal(["Merge@1:Conflicted", "Resolve@2:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(2));
 		Assert.Equal("Busy,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.InProgress));
 		Assert.Equal("0,1", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.InProgress));
-		Assert.Equal(string.Empty, await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
+		Assert.Equal(string.Empty, await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Challenge));
 		WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(stored);
 		Assert.Equal(CardLane.InProgress, stored.Lane);
@@ -121,7 +121,7 @@ public sealed class CardPipelineServiceResolveTests
 
 		Assert.NotNull(gate);
 		Assert.Equal(RoundKind.Gate, gate.Kind);
-		Assert.Equal(6, gate.Sequence);
+		Assert.Equal(7, gate.Sequence);
 		Assert.Equal(2, gate.Attempt);
 		Assert.Null(gate.Agent);
 		Assert.Null(gate.Briefing);
@@ -137,7 +137,7 @@ public sealed class CardPipelineServiceResolveTests
 		Assert.Contains("## Merge to review", review.Briefing, StringComparison.Ordinal);
 		Assert.DoesNotContain("## Work to review", review.Briefing, StringComparison.Ordinal);
 		string resolution = BriefingSections.Get(review.Briefing, "The resolution");
-		Assert.Contains("Round 5, attempt 2, Resolve, Resolved by Merger.", resolution, StringComparison.Ordinal);
+		Assert.Contains("Round 6, attempt 2, Resolve, Resolved by Merger.", resolution, StringComparison.Ordinal);
 		Assert.Contains("Combined both versions", resolution, StringComparison.Ordinal);
 		Assert.Contains("RESOLUTIONREPORT", resolution, StringComparison.Ordinal);
 		Assert.Contains("SECONDGATEOUTPUT", BriefingSections.Get(review.Briefing, "Gate results"), StringComparison.Ordinal);
@@ -147,7 +147,7 @@ public sealed class CardPipelineServiceResolveTests
 		Assert.Equal(RoundKind.Merge, mergeAgain.Kind);
 		Assert.Equal(2, mergeAgain.Attempt);
 		Assert.Null(await rig.RecordAsync(mergeAgain, RoundResult.Succeeded));
-		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Merge@1:Conflicted", "Resolve@2:Resolved", "Gate@2:Passed", "Review@2:Approved", "Merge@2:Merged"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Challenge@1:Skipped", "Merge@1:Conflicted", "Resolve@2:Resolved", "Gate@2:Passed", "Review@2:Approved", "Challenge@2:Skipped", "Merge@2:Merged"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 		WorkCard? complete = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(complete);
 		Assert.Equal(CardLane.Complete, complete.Lane);
@@ -166,7 +166,7 @@ public sealed class CardPipelineServiceResolveTests
 
 		Assert.Equal(RoundKind.Merge, merge.Kind);
 		Assert.Equal(2, merge.Attempt);
-		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Skipped", "Merge@1:Conflicted", "Resolve@2:Resolved", "Gate@2:Passed", "Review@2:Skipped", "Merge@2:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Skipped", "Challenge@1:Skipped", "Merge@1:Conflicted", "Resolve@2:Resolved", "Gate@2:Passed", "Review@2:Skipped", "Challenge@2:Skipped", "Merge@2:Open"], await PipelineRoundLog.ReadAsync(rig.Database, card.Id));
 	}
 
 	[Fact]
@@ -243,7 +243,7 @@ public sealed class CardPipelineServiceResolveTests
 
 		Assert.Equal(RoundKind.Gate, gate.Kind);
 		Assert.Equal(RoundKind.Merge, next.Kind);
-		Assert.Equal(["Review@2:Approved", "Merge@2:Outdated", "Gate@2:Passed", "Merge@2:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(4));
+		Assert.Equal(["Review@2:Approved", "Challenge@2:Skipped", "Merge@2:Outdated", "Gate@2:Passed", "Merge@2:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(5));
 	}
 
 	[Fact]
@@ -262,8 +262,8 @@ public sealed class CardPipelineServiceResolveTests
 		string conflict = BriefingSections.Get(secondResolve.Briefing, "Why the merge stopped");
 		Assert.Contains("SECONDCONFLICTREPORT", conflict, StringComparison.Ordinal);
 		Assert.DoesNotContain("FIRSTCONFLICTREPORT", conflict, StringComparison.Ordinal);
-		Assert.Contains("- Stage: Resolve (attempt 3 of 5; round 9 of this card)", secondResolve.Briefing, StringComparison.Ordinal);
-		Assert.Equal(["Merge@1:Conflicted", "Resolve@2:Resolved", "Gate@2:Passed", "Review@2:Approved", "Merge@2:Conflicted", "Resolve@3:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(6));
+		Assert.Contains("- Stage: Resolve (attempt 3 of 5; round 11 of this card)", secondResolve.Briefing, StringComparison.Ordinal);
+		Assert.Equal(["Merge@1:Conflicted", "Resolve@2:Resolved", "Gate@2:Passed", "Review@2:Approved", "Challenge@2:Skipped", "Merge@2:Conflicted", "Resolve@3:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(7));
 	}
 
 	[Fact]
@@ -280,7 +280,7 @@ public sealed class CardPipelineServiceResolveTests
 
 		Assert.Equal(RoundKind.Resolve, resolve.Kind);
 		Assert.Equal(3, resolve.Attempt);
-		Assert.Equal(["Merge@1:Conflicted", "Work@2:Completed", "Gate@2:Passed", "Review@2:Approved", "Merge@2:Conflicted", "Resolve@3:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(6));
+		Assert.Equal(["Merge@1:Conflicted", "Work@2:Completed", "Gate@2:Passed", "Review@2:Approved", "Challenge@2:Skipped", "Merge@2:Conflicted", "Resolve@3:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(7));
 	}
 
 	[Fact]

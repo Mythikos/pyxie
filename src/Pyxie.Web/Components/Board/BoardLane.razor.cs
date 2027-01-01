@@ -71,6 +71,7 @@ public partial class BoardLane : ComponentBase
 		CardLane.InProgress => "lane-dot lane-dot-in-progress",
 		CardLane.Gates => "lane-dot lane-dot-gates",
 		CardLane.Review => "lane-dot lane-dot-review",
+		CardLane.Challenge => "lane-dot lane-dot-challenge",
 		CardLane.Complete => "lane-dot lane-dot-complete",
 		_ => "lane-dot",
 	};

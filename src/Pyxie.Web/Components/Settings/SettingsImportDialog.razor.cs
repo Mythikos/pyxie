@@ -8,7 +8,7 @@ using Pyxie.Web.Components.Settings.Models;
 
 namespace Pyxie.Web.Components.Settings;
 
-/// <summary>The dialog an import of a settings file opens in: each section the file holds as a choice, all chosen at first, with what importing it removes, or why it cannot be imported. Import replaces the chosen sections, all or nothing; a refusal stays in the dialog with its reasons and what the import would do now. A file that could not be read shows why, with Close only.</summary>
+/// <summary>The dialog an import of a settings file opens in: each section the file holds as a choice, all chosen at first, with what importing it removes and what it does to cards, or why it cannot be imported. Import replaces the chosen sections, all or nothing; a refusal stays in the dialog with its reasons and what the import would do now. A file that could not be read shows why, with Close only.</summary>
 public partial class SettingsImportDialog : ComponentBase, IDisposable
 {
 	private readonly CancellationTokenSource _cts = new();

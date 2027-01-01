@@ -27,14 +27,14 @@ public sealed class PipelineOrchestratorResolveTests : IClassFixture<ResolveScen
 	[Fact]
 	public void TheFirstCardToBeMerged_RunsThroughTheGateAndTheReviewAndIsMerged()
 	{
-		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Merge:Merged", RoundHistory.Describe(_scenario.WinnerRounds));
+		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(_scenario.WinnerRounds));
 	}
 
 	[Fact]
 	public void TheSecondCard_IsResolvedByTheMergeAgentAndRunsThroughTheGateAndTheReviewAgainBeforeItIsMerged()
 	{
-		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Merge:Conflicted,Resolve:Resolved,Gate:Passed,Review:Approved,Merge:Merged", RoundHistory.Describe(_scenario.LoserRounds));
-		Assert.Equal([1, 1, 1, 1, 2, 2, 2, 2], _scenario.LoserRounds.Select(round => round.Attempt));
+		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Conflicted,Resolve:Resolved,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(_scenario.LoserRounds));
+		Assert.Equal([1, 1, 1, 1, 1, 2, 2, 2, 2, 2], _scenario.LoserRounds.Select(round => round.Attempt));
 		Assert.Equal((CardLane.Complete, 2), (_scenario.Loser.Card.Lane, _scenario.Loser.Card.Attempt));
 	}
 

@@ -12,7 +12,7 @@ public sealed class PipelineRulesResolveTests
 {
 	private static CardProgress Progress(int attempt = 1, int limit = 3, bool hasMerger = true, bool approved = false)
 	{
-		return new CardProgress(attempt, limit, HasGates: true, HasReviewer: true, hasMerger, approved);
+		return new CardProgress(attempt, limit, HasGates: true, HasReviewer: true, hasMerger, approved, CardChallenge.Never, HasChallenger: false, ChallengeStanding.Open);
 	}
 
 	[Theory]
@@ -68,7 +68,7 @@ public sealed class PipelineRulesResolveTests
 	}
 
 	[Fact]
-	public void Next_AfterTheResolutionIsApproved_OpensTheMergeAgain()
+	public void Next_AfterTheResolutionIsApproved_OpensTheChallengeAgain()
 	{
 		CardRound[] rounds =
 		[
@@ -80,7 +80,7 @@ public sealed class PipelineRulesResolveTests
 			TestRound.Create(6, RoundKind.Review, RoundOutcome.Approved),
 		];
 
-		Assert.Equal(PipelineStep.Open(RoundKind.Merge, 2), PipelineRules.Next(RoundKind.Review, RoundOutcome.Approved, Progress(attempt: 2, approved: PipelineRules.IsApprovedSinceLastWork(rounds))));
+		Assert.Equal(PipelineStep.Open(RoundKind.Challenge, 2), PipelineRules.Next(RoundKind.Review, RoundOutcome.Approved, Progress(attempt: 2, approved: PipelineRules.IsApprovedSinceLastWork(rounds))));
 	}
 
 	[Theory]
@@ -112,7 +112,7 @@ public sealed class PipelineRulesResolveTests
 	[InlineData(false)]
 	public void SkipReason_OfAResolveRound_IsNullBecauseTheStageAlwaysApplies(bool hasMerger)
 	{
-		Assert.Null(PipelineRules.SkipReason(RoundKind.Resolve, new CardProgress(1, 3, HasGates: false, HasReviewer: false, hasMerger, ApprovedSinceLastWork: false)));
+		Assert.Null(PipelineRules.SkipReason(RoundKind.Resolve, new CardProgress(1, 3, HasGates: false, HasReviewer: false, hasMerger, ApprovedSinceLastWork: false, CardChallenge.Never, HasChallenger: false, ChallengeStanding.Open)));
 	}
 
 	[Theory]

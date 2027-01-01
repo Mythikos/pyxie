@@ -14,6 +14,7 @@ public static class CardLaneExtensions
 			CardLane.InProgress => "In Progress",
 			CardLane.Gates => "Gates",
 			CardLane.Review => "Review",
+			CardLane.Challenge => "Challenge",
 			CardLane.Complete => "Complete",
 			CardLane.Closed => "Closed",
 			_ => lane.ToString(),

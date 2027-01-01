@@ -6,19 +6,20 @@ namespace Pyxie.Data.Services.Inputs;
 /// <summary>The editor's and importer's shared rules for the text sent to each role.</summary>
 public static class InstructionSettingsInputRules
 {
-	/// <summary>Checks both roles without modifying the authored text.</summary>
-	/// <param name="templates">The two briefings from the editor or settings file.</param>
+	/// <summary>Checks every role without modifying the authored text.</summary>
+	/// <param name="templates">The briefings from the editor or settings file.</param>
 	/// <returns>The problems that prevent saving.</returns>
 	public static IReadOnlyList<string> Check(InstructionTemplates? templates)
 	{
 		if (templates is null)
 		{
-			return ["Supply the worker and reviewer instructions."];
+			return ["Supply the worker, reviewer, and challenger instructions."];
 		}
 
 		List<string> problems = [];
 		CheckRole("Worker", RoundKind.Work, templates.Worker, problems);
 		CheckRole("Reviewer", RoundKind.Review, templates.Reviewer, problems);
+		CheckRole("Challenger", RoundKind.Challenge, templates.Challenger, problems);
 		return problems;
 	}
 

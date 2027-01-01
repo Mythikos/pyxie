@@ -51,11 +51,11 @@ public sealed class CardPipelineServiceHappyPathTests
 
 			PipelineWork merge = await rig.SucceedAsync(review, "Looks good");
 			Assert.Equal(RoundKind.Merge, merge.Kind);
-			Assert.Equal(4, merge.Sequence);
+			Assert.Equal(5, merge.Sequence);
 			Assert.Equal(1, merge.Attempt);
 			Assert.Null(merge.Agent);
 			Assert.Null(merge.Briefing);
-			Assert.Equal(CardLane.Review, (await TestData.FindCardAsync(rig.Database, card.Id))?.Lane);
+			Assert.Equal(CardLane.Challenge, (await TestData.FindCardAsync(rig.Database, card.Id))?.Lane);
 
 			PipelineWork? done = await rig.RecordAsync(merge, RoundResult.Succeeded, report: "Merged into main");
 			Assert.Null(done);
@@ -82,16 +82,16 @@ public sealed class CardPipelineServiceHappyPathTests
 
 			List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
 
-			Assert.Equal([RoundKind.Work, RoundKind.Gate, RoundKind.Review, RoundKind.Merge], rounds.Select(round => round.Kind));
-			Assert.Equal([1, 2, 3, 4], rounds.Select(round => round.Sequence));
-			Assert.Equal([1, 1, 1, 1], rounds.Select(round => round.Attempt));
-			Assert.Equal([RoundOutcome.Completed, RoundOutcome.Passed, RoundOutcome.Approved, RoundOutcome.Merged], rounds.Select(round => round.Outcome));
-			Assert.Equal(["Implemented the fix", "42 tests passed", "Looks good", "Merged into main"], rounds.Select(round => round.Report));
-			Assert.Equal(["Wanda", null, "Rita", null], rounds.Select(round => round.Agent?.Name));
-			Assert.All(rounds, round => Assert.Null(round.Note));
-			Assert.Equal([workStarted, gateStarted, reviewStarted, mergeStarted], rounds.Select(round => round.StartedUtc));
-			Assert.Equal([gateStarted, reviewStarted, mergeStarted, merged], rounds.Select(round => round.EndedUtc));
-			Assert.Equal([work.RoundId, gate.RoundId, review.RoundId, merge.RoundId], rounds.Select(round => round.Id));
+			Assert.Equal([RoundKind.Work, RoundKind.Gate, RoundKind.Review, RoundKind.Challenge, RoundKind.Merge], rounds.Select(round => round.Kind));
+			Assert.Equal([1, 2, 3, 4, 5], rounds.Select(round => round.Sequence));
+			Assert.Equal([1, 1, 1, 1, 1], rounds.Select(round => round.Attempt));
+			Assert.Equal([RoundOutcome.Completed, RoundOutcome.Passed, RoundOutcome.Approved, RoundOutcome.Skipped, RoundOutcome.Merged], rounds.Select(round => round.Outcome));
+			Assert.Equal(["Implemented the fix", "42 tests passed", "Looks good", null, "Merged into main"], rounds.Select(round => round.Report));
+			Assert.Equal(["Wanda", null, "Rita", null, null], rounds.Select(round => round.Agent?.Name));
+			Assert.Equal([null, null, null, "This card is not challenged.", null], rounds.Select(round => round.Note));
+			Assert.Equal([workStarted, gateStarted, reviewStarted, mergeStarted, mergeStarted], rounds.Select(round => round.StartedUtc));
+			Assert.Equal([gateStarted, reviewStarted, mergeStarted, mergeStarted, merged], rounds.Select(round => round.EndedUtc));
+			Assert.Equal([work.RoundId, gate.RoundId, review.RoundId, merge.RoundId], rounds.Where(round => round.Kind != RoundKind.Challenge).Select(round => round.Id));
 		}
 	}
 
@@ -150,6 +150,7 @@ public sealed class CardPipelineServiceHappyPathTests
 		{
 			await TestData.AddCardAsync(rig.Database, "Waiting in gates", CardLane.Gates);
 			await TestData.AddCardAsync(rig.Database, "Waiting in review", CardLane.Review);
+			await TestData.AddCardAsync(rig.Database, "Waiting to be challenged", CardLane.Challenge);
 			await TestData.AddCardAsync(rig.Database, "Already done", CardLane.Complete);
 
 			PipelineWork work = await rig.ClaimAsync();
@@ -164,14 +165,16 @@ public sealed class CardPipelineServiceHappyPathTests
 			Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Gates));
 
 			PipelineWork merge = await rig.SucceedAsync(review);
-			Assert.Equal("Waiting in review,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
-			Assert.Equal("0,1", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Review));
+			Assert.Equal("Waiting to be challenged,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Challenge));
+			Assert.Equal("0,1", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Challenge));
+			Assert.Equal("Waiting in review", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
+			Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Review));
 
 			await rig.RecordAsync(merge, RoundResult.Succeeded);
 			Assert.Equal("Already done,Card", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Complete));
 			Assert.Equal("0,1", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Complete));
-			Assert.Equal("Waiting in review", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Review));
-			Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Review));
+			Assert.Equal("Waiting to be challenged", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Challenge));
+			Assert.Equal("0", await TestData.ReadLaneSortOrdersAsync(rig.Database, CardLane.Challenge));
 			Assert.Equal(card.Id, (await TestData.ReadLaneAsync(rig.Database, CardLane.Complete))[1].Id);
 		}
 	}
@@ -264,7 +267,7 @@ public sealed class CardPipelineServiceHappyPathTests
 			WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 			Assert.NotNull(stored);
 			Assert.Equal(CardLane.Closed, stored.Lane);
-			Assert.Equal(4, (await TestData.ReadRoundsAsync(rig.Database, card.Id)).Count);
+			Assert.Equal(5, (await TestData.ReadRoundsAsync(rig.Database, card.Id)).Count);
 		}
 	}
 }

@@ -52,6 +52,18 @@ internal sealed class RefusingAgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
+	public Task<ServiceResult> SetChallengerAsync(int? agentId, CancellationToken cancellationToken)
+	{
+		return Task.FromResult(ServiceResult.Failure(_message));
+	}
+
+	/// <inheritdoc/>
+	public Task<ServiceResult<string?>> PreviewClearingChallengerAsync(CancellationToken cancellationToken)
+	{
+		return Task.FromResult(ServiceResult<string?>.Failure(_message));
+	}
+
+	/// <inheritdoc/>
 	public Task<ServiceResult> DeleteAsync(int id, CancellationToken cancellationToken) => DeleteIfCurrentAsync(id, null, cancellationToken);
 
 	/// <inheritdoc/>

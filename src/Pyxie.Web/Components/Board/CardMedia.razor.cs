@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
 using Pyxie.Data.Entities;
+using Pyxie.Data.Enums;
 using Pyxie.Data.Media;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
@@ -253,7 +254,7 @@ public partial class CardMedia : IAsyncDisposable
 	private string Href(MediaFile file, bool download = false) => $"media/{Project.Id}/files/{file.Id}?{(file.CardId is int card ? $"card={card}" : $"upload={_uploadId}")}{(download ? "&download=1" : string.Empty)}";
 	private static bool CanPreview(MediaFile file) => file.ContentType.StartsWith("image/", StringComparison.Ordinal) || file.ContentType.StartsWith("video/", StringComparison.Ordinal) || file.ContentType.StartsWith("audio/", StringComparison.Ordinal);
 	private static string SizeText(long bytes) => bytes >= 1024 * 1024 ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024d * 1024):0.#} MB") : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, bytes / 1024d):0.#} KB");
-	private string RoundLabel(int? id) => Rounds.FirstOrDefault(round => round.Id == id) is CardRound round ? $"{round.Kind} · Round {round.Sequence}" : $"Output · Round {id}";
+	private string RoundLabel(int? id) => Rounds.FirstOrDefault(round => round.Id == id) is CardRound round ? $"{round.Kind.DisplayName()} · Round {round.Sequence}" : $"Output · Round {id}";
 	private void ShowOlder() => _shownGroups += 3;
 	private void Preview(MediaFile file) { _preview = file; _focusSection = true; }
 	private void ClosePreview() => DismissPreview();

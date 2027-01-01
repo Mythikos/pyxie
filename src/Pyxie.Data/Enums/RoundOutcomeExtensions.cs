@@ -24,16 +24,22 @@ public static class RoundOutcomeExtensions
 			RoundOutcome.Errored => "Errored",
 			RoundOutcome.Blocked => "Blocked",
 			RoundOutcome.Interrupted => "Interrupted",
+			RoundOutcome.Held => "Held",
+			RoundOutcome.Declined => "Declined",
+			RoundOutcome.Unproven => "Unproven",
+			RoundOutcome.Challenged => "Challenged",
+			RoundOutcome.Upheld => "Upheld",
+			RoundOutcome.Dismissed => "Dismissed",
 			_ => outcome.Value.ToString(),
 		};
 	}
 
-	/// <summary>Determines whether an outcome sent the card back for more work: a failed gate, a rejection, or a merge conflict.</summary>
+	/// <summary>Determines whether an outcome always sent the card back for more work: a failed gate, a rejection, a merge conflict, or an upheld challenge. A <see cref="RoundOutcome.Challenged"/> round is not one: it sent the card back only when the card had no reviewer, which only the rounds after it tell (<see cref="Services.Rules.PipelineRules.RulingOn"/>).</summary>
 	/// <param name="outcome">The outcome.</param>
-	/// <returns><see langword="true"/> for <see cref="RoundOutcome.Failed"/>, <see cref="RoundOutcome.Rejected"/>, and <see cref="RoundOutcome.Conflicted"/>.</returns>
+	/// <returns><see langword="true"/> for <see cref="RoundOutcome.Failed"/>, <see cref="RoundOutcome.Rejected"/>, <see cref="RoundOutcome.Conflicted"/>, and <see cref="RoundOutcome.Upheld"/>.</returns>
 	public static bool IsSendBack(this RoundOutcome outcome)
 	{
-		return outcome is RoundOutcome.Failed or RoundOutcome.Rejected or RoundOutcome.Conflicted;
+		return outcome is RoundOutcome.Failed or RoundOutcome.Rejected or RoundOutcome.Conflicted or RoundOutcome.Upheld;
 	}
 
 	/// <summary>Determines whether an outcome uses up one of the card's attempts: every send-back and every recoverable error.</summary>

@@ -24,14 +24,14 @@ internal sealed class SettingsFileTools(PipelineController pipeline, PipelineAct
 		return Encoding.UTF8.GetString(SettingsFileWriter.Write(settings));
 	}
 
-	[McpServerTool(ReadOnly = true), Description("Preview settings-file JSON. Inspect additions, changes, removals and blockers. Each section has a previewId to pass to import_settings.")]
+	[McpServerTool(ReadOnly = true), Description("Preview settings-file JSON. Inspect additions, changes, removals and blockers, and the notice, which says how the import changes cards. Each section has a previewId to pass to import_settings.")]
 	public async Task<object> PreviewSettingsImportAsync(int projectId, string file, CancellationToken cancellationToken)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
 		ProjectSettings settings = Read(file);
 		SettingsImportPreview preview = (await transfer.PreviewAsync(projectId, settings, cancellationToken)).Value();
 		string fileHash = FileHash(file);
-		return new { Sections = preview.Sections.Select(section => new { section.Section, section.Changes, section.Problems, section.CanImport, PreviewId = PreviewId(projectId, fileHash, section) }).ToArray() };
+		return new { Sections = preview.Sections.Select(section => new { section.Section, section.Changes, section.Problems, section.Notice, section.CanImport, PreviewId = PreviewId(projectId, fileHash, section) }).ToArray() };
 	}
 
 	[McpServerTool(Destructive = true), Description("Replace selected settings sections using the reviewed file text. Pass sections as an object mapping each chosen section name (Agents, Gates, Categories, Sandbox, Instructions) to its previewId from preview_settings_import.")]

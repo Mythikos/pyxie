@@ -22,7 +22,7 @@ public sealed class CardHistorySummaryTests
 		CardHistorySummary summary = CardHistorySummary.From(CardState.Ready, []);
 
 		Assert.Same(CardHistorySummary.Empty, summary);
-		Assert.Equal(new CardHistorySummary(0, 0, 0, 0, 0, false, null), summary);
+		Assert.Equal(new CardHistorySummary(0, 0, 0, 0, 0, 0, 0, false, null), summary);
 	}
 
 	[Fact]
@@ -52,7 +52,7 @@ public sealed class CardHistorySummaryTests
 
 		CardHistorySummary summary = CardHistorySummary.From(CardState.Ready, rounds);
 
-		Assert.Equal(new CardHistorySummary(3, 3, 2, 0, 2, false, null), summary);
+		Assert.Equal(new CardHistorySummary(3, 3, 2, 0, 0, 0, 2, false, null), summary);
 	}
 
 	[Fact]
@@ -72,7 +72,26 @@ public sealed class CardHistorySummaryTests
 
 		CardHistorySummary summary = CardHistorySummary.From(CardState.Ready, rounds);
 
-		Assert.Equal(new CardHistorySummary(1, 2, 2, 1, 1, false, null), summary);
+		Assert.Equal(new CardHistorySummary(1, 2, 2, 1, 0, 0, 1, false, null), summary);
+	}
+
+	[Fact]
+	public void From_CountsChallengesAndProofChecksAndAFindingWithoutARulingAsASendBack()
+	{
+		List<RoundSummary> rounds =
+		[
+			Round(1, RoundKind.Work, RoundOutcome.Completed),
+			Round(2, RoundKind.Challenge, RoundOutcome.Challenged),
+			Round(3, RoundKind.ProofCheck, RoundOutcome.Upheld),
+			Round(4, RoundKind.Work, RoundOutcome.Completed, attempt: 2),
+			Round(5, RoundKind.Challenge, RoundOutcome.Challenged, attempt: 2),
+			Round(6, RoundKind.Work, RoundOutcome.Completed, attempt: 3),
+			Round(7, RoundKind.Challenge, RoundOutcome.Challenged, attempt: 3),
+			Round(8, RoundKind.ProofCheck, RoundOutcome.Dismissed, attempt: 3),
+			Round(9, RoundKind.Merge, RoundOutcome.Merged, attempt: 3),
+		];
+
+		Assert.Equal(new CardHistorySummary(3, 0, 0, 0, 3, 2, 2, false, null), CardHistorySummary.From(CardState.Ready, rounds));
 	}
 
 	[Fact]

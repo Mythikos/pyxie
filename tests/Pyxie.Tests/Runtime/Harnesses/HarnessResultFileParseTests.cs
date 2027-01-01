@@ -23,6 +23,15 @@ public sealed class HarnessResultFileParseTests
 	[InlineData(RoundKind.Resolve, "resolved", RoundResult.Succeeded)]
 	[InlineData(RoundKind.Resolve, "errored", RoundResult.Errored)]
 	[InlineData(RoundKind.Resolve, "blocked", RoundResult.Blocked)]
+	[InlineData(RoundKind.Challenge, "held", RoundResult.Succeeded)]
+	[InlineData(RoundKind.Challenge, "challenged", RoundResult.Unproven)]
+	[InlineData(RoundKind.Challenge, "declined", RoundResult.Declined)]
+	[InlineData(RoundKind.Challenge, "errored", RoundResult.Errored)]
+	[InlineData(RoundKind.Challenge, "blocked", RoundResult.Blocked)]
+	[InlineData(RoundKind.ProofCheck, "upheld", RoundResult.Failed)]
+	[InlineData(RoundKind.ProofCheck, "dismissed", RoundResult.Succeeded)]
+	[InlineData(RoundKind.ProofCheck, "errored", RoundResult.Errored)]
+	[InlineData(RoundKind.ProofCheck, "blocked", RoundResult.Blocked)]
 	public void Parse_ReadsEachOutcomeWordOfTheRoundKind(RoundKind kind, string word, RoundResult expected)
 	{
 		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse(JsonSerializer.Serialize(new { outcome = word }), kind);
@@ -58,6 +67,10 @@ public sealed class HarnessResultFileParseTests
 	[InlineData(RoundKind.Work, "resolved")]
 	[InlineData(RoundKind.Resolve, "completed")]
 	[InlineData(RoundKind.Resolve, "approved")]
+	[InlineData(RoundKind.Challenge, "approved")]
+	[InlineData(RoundKind.Challenge, "upheld")]
+	[InlineData(RoundKind.ProofCheck, "rejected")]
+	[InlineData(RoundKind.ProofCheck, "declined")]
 	public void Parse_RefusesAnOutcomeWordTheRoundKindDoesNotUse_AndListsTheWordsItDoes(RoundKind kind, string word)
 	{
 		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse(JsonSerializer.Serialize(new { outcome = word, note = "n" }), kind);
@@ -123,6 +136,53 @@ public sealed class HarnessResultFileParseTests
 		Assert.NotNull(problem);
 		Assert.Contains("is not valid JSON", problem, StringComparison.Ordinal);
 		Assert.Contains(PipelineContract.ResultFile, problem, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void Parse_AFindingWithProof_IsChallengedAndItsReportEndsWithTheProof()
+	{
+		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse("""{"outcome": "challenged", "note": "Empty names crash", "report": "Saving fails.", "Proof": "Run repro.sh: exit code 1."}""", RoundKind.Challenge);
+
+		Assert.Null(problem);
+		Assert.Equal(new RoundVerdict(RoundResult.Failed, "Empty names crash", "Saving fails.\n\n## Proof\n\nRun repro.sh: exit code 1."), verdict);
+	}
+
+	[Theory]
+	[InlineData("")]
+	[InlineData(", \"proof\": null")]
+	[InlineData(", \"proof\": \"  \\n \"")]
+	[InlineData(", \"proof\": []")]
+	[InlineData(", \"proof\": {}")]
+	[InlineData(", \"proof\": false")]
+	[InlineData(", \"proof\": true")]
+	[InlineData(", \"proof\": [\" \", null, {\"script\": \"\"}]")]
+	public void Parse_AFindingWithoutProof_IsUnprovenAndKeepsItsReport(string proof)
+	{
+		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse($$"""{"outcome": "challenged", "note": "Empty names crash", "report": "Saving fails."{{proof}}}""", RoundKind.Challenge);
+
+		Assert.Null(problem);
+		Assert.Equal(new RoundVerdict(RoundResult.Unproven, "Empty names crash", "Saving fails."), verdict);
+	}
+
+	[Theory]
+	[InlineData("""["", "Run repro.sh."]""")]
+	[InlineData("""{"input": "", "printed": 5}""")]
+	public void Parse_AFindingWhoseProofIsAListOrAnObject_KeepsItsJsonTextAsTheProof(string proof)
+	{
+		(RoundVerdict? verdict, _) = HarnessResultFile.Parse($$"""{"outcome": "challenged", "note": "n", "proof": {{proof}} }""", RoundKind.Challenge);
+
+		Assert.Equal(new RoundVerdict(RoundResult.Failed, "n", "## Proof\n\n" + proof), verdict);
+	}
+
+	[Theory]
+	[InlineData(RoundKind.Review, "rejected", RoundResult.Failed)]
+	[InlineData(RoundKind.ProofCheck, "upheld", RoundResult.Failed)]
+	[InlineData(RoundKind.Challenge, "held", RoundResult.Succeeded)]
+	public void Parse_ProofWithAnyOtherOutcome_IsLeftOut(RoundKind kind, string word, RoundResult expected)
+	{
+		(RoundVerdict? verdict, _) = HarnessResultFile.Parse($$"""{"outcome": "{{word}}", "note": "n", "report": "r", "proof": "p"}""", kind);
+
+		Assert.Equal(new RoundVerdict(expected, "n", "r"), verdict);
 	}
 
 	[Fact]

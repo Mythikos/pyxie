@@ -42,8 +42,9 @@ public static class TestData
 	/// <param name="command">The command; <c>claude</c> unless given.</param>
 	/// <param name="arguments">The arguments; none unless given.</param>
 	/// <param name="canMerge">Whether the agent is the project's merge agent; no unless given. The database refuses a second merge agent.</param>
+	/// <param name="canChallenge">Whether the agent is the project's challenger; no unless given. The database refuses a second challenger.</param>
 	/// <returns>The stored agent.</returns>
-	public static async Task<Agent> AddAgentAsync(TestDatabase database, string name, bool canWork, bool canReview, HarnessKind harness = HarnessKind.ClaudeCode, string command = "claude", string arguments = "", bool canMerge = false)
+	public static async Task<Agent> AddAgentAsync(TestDatabase database, string name, bool canWork, bool canReview, HarnessKind harness = HarnessKind.ClaudeCode, string command = "claude", string arguments = "", bool canMerge = false, bool canChallenge = false)
 	{
 		await using ProjectDbContext context = database.CreateContext();
 		Agent agent = new()
@@ -56,6 +57,7 @@ public static class TestData
 			CanWork = canWork,
 			CanReview = canReview,
 			CanMerge = canMerge,
+			CanChallenge = canChallenge,
 		};
 
 		context.Agents.Add(agent);
@@ -86,8 +88,9 @@ public static class TestData
 	/// <param name="attempt">The attempt the card is on; 0 (never claimed) unless given.</param>
 	/// <param name="attemptLimit">The card's attempt limit; the default limit unless given.</param>
 	/// <param name="resumeRound">The stage the pipeline resumes at when it claims the card from the Queue; none (start at work) unless given.</param>
+	/// <param name="challenge">Whether the card is challenged; never unless given.</param>
 	/// <returns>The stored card.</returns>
-	public static async Task<WorkCard> AddCardAsync(TestDatabase database, string name, CardLane lane = CardLane.Queue, int categoryId = PyxieSeedData.FeatureCategoryId, int? workerAgentId = DefaultAgent, int? reviewerAgentId = null, string description = TestCardInput.DefaultDescription, DateTime? stampedUtc = null, CardState state = CardState.Ready, int attempt = 0, int attemptLimit = PyxieLimits.DefaultAttemptLimit, RoundKind? resumeRound = null)
+	public static async Task<WorkCard> AddCardAsync(TestDatabase database, string name, CardLane lane = CardLane.Queue, int categoryId = PyxieSeedData.FeatureCategoryId, int? workerAgentId = DefaultAgent, int? reviewerAgentId = null, string description = TestCardInput.DefaultDescription, DateTime? stampedUtc = null, CardState state = CardState.Ready, int attempt = 0, int attemptLimit = PyxieLimits.DefaultAttemptLimit, RoundKind? resumeRound = null, CardChallenge challenge = CardChallenge.Never)
 	{
 		CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 		int? worker = await ResolveAgentAsync(database, workerAgentId);
@@ -105,6 +108,7 @@ public static class TestData
 			AttemptLimit = attemptLimit,
 			Attempt = attempt,
 			ResumeRound = resumeRound,
+			Challenge = challenge,
 			CategoryId = categoryId,
 			WorkerAgentId = worker,
 			ReviewerAgentId = reviewer,

@@ -83,9 +83,9 @@ public sealed class CardPipelineServiceSnapshotTests
 		Assert.Null(merge.Briefing);
 		Assert.Null(merge.LaunchMessage);
 		List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
-		Assert.Equal([RoundKind.Work, RoundKind.Gate, RoundKind.Review, RoundKind.Merge], rounds.Select(round => round.Kind));
-		Assert.Equal(["Wanda", null, "Wanda", null], rounds.Select(round => round.Agent?.Name));
-		Assert.Equal([true, false, true, false], rounds.Select(round => round.Briefing is not null));
-		Assert.Equal([PipelineContract.Prompt, null, PipelineContract.Prompt, null], rounds.Select(round => round.LaunchMessage));
+		Assert.Equal([RoundKind.Work, RoundKind.Gate, RoundKind.Review, RoundKind.Challenge, RoundKind.Merge], rounds.Select(round => round.Kind));
+		Assert.Equal(["Wanda", null, "Wanda", null, null], rounds.Select(round => round.Agent?.Name));
+		Assert.Equal([true, false, true, false, false], rounds.Select(round => round.Briefing is not null));
+		Assert.Equal([PipelineContract.Prompt, null, PipelineContract.Prompt, null, null], rounds.Select(round => round.LaunchMessage));
 	}
 }

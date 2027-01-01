@@ -30,7 +30,7 @@
 
 .round-row {
 	display: grid;
-	grid-template-columns: 28px 64px 76px minmax(0, 1fr) 96px 132px;
+	grid-template-columns: 28px 80px 76px minmax(0, 1fr) 96px 132px;
 	align-items: baseline;
 	gap: 8px;
 	width: 100%;

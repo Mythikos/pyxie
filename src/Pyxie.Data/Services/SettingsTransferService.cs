@@ -68,13 +68,13 @@ public sealed class SettingsTransferService : ISettingsTransferService
 			IReadOnlyList<string> problems = SettingsRules.Check(normalized, section);
 			if (problems.Count > 0)
 			{
-				sections.Add(new SectionPreview(SectionChanges.None(section), problems, revision));
+				sections.Add(new SectionPreview(SectionChanges.None(section), problems, null, revision));
 				continue;
 			}
 
 			// Read-only: the counts of unfinished cards do not depend on releasing finished ones, so the preview names every blocker in the words the import would, without writing.
 			SettingsImportPlan plan = SettingsImportPlanner.Plan(snapshot, normalized, new HashSet<TransferSection> { section });
-			sections.Add(new SectionPreview(plan.ChangesOf(section), await BlockersAsync(context, plan, releasedAt: null, cancellationToken), revision));
+			sections.Add(new SectionPreview(plan.ChangesOf(section), await BlockersAsync(context, plan, releasedAt: null, cancellationToken), await NoticeAsync(context, plan, cancellationToken), revision));
 		}
 
 		return ServiceResult<SettingsImportPreview>.Success(new SettingsImportPreview(projectId, sections));
@@ -123,11 +123,18 @@ public sealed class SettingsTransferService : ISettingsTransferService
 			return ServiceResult.Failure(StaleMessage);
 		}
 
+		// Read before the cards are released, and compared after the blockers, whose reasons say more than that something changed.
+		string? notice = await NoticeAsync(context, plan, cancellationToken);
 		DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
 		IReadOnlyList<string> blockers = await BlockersAsync(context, plan, now, cancellationToken);
 		if (blockers.Count > 0)
 		{
 			return Refused(blockers);
+		}
+
+		if (notice is not null && preview.Find(TransferSection.Agents)?.Notice != notice)
+		{
+			return ServiceResult.Failure(StaleMessage);
 		}
 
 		if (await ApplyAsync(context, plan, normalized, now, cancellationToken) is string refusal)
@@ -176,7 +183,7 @@ public sealed class SettingsTransferService : ISettingsTransferService
 		};
 	}
 
-	// What stops the plan, in the editors' words: an agent the file removes, or takes a role from, that unfinished cards still have in it, and a category the file removes that any card uses. Given a time, each agent's finished cards are released first, as the transaction's first writes, so each count follows a write (AgentStore.ReleaseAsync); only an agent that is removed or loses a role is released, so no other card changes. Without one, nothing is written.
+	// What stops the plan, in the editors' words: an agent the file removes, or takes a role from, that unfinished cards still have in it, a challenger the project would be left without while unfinished cards must be challenged, and a category the file removes that any card uses. Given a time, each agent's finished cards are released first, as the transaction's first writes, so each count follows a write (AgentStore.ReleaseAsync); only an agent that is removed or loses a role is released, so no other card changes. Without one, nothing is written.
 	private static async Task<IReadOnlyList<string>> BlockersAsync(ProjectDbContext context, SettingsImportPlan plan, DateTime? releasedAt, CancellationToken cancellationToken)
 	{
 		List<string> blockers = [];
@@ -213,6 +220,15 @@ public sealed class SettingsTransferService : ISettingsTransferService
 			}
 		}
 
+		if (plan.LostChallenger is Agent challenger)
+		{
+			int challenged = releasedAt is DateTime now ? await AgentStore.ReleaseChallengesAsync(context, now, cancellationToken) : await AgentStore.CountAlwaysChallengedAsync(context, cancellationToken);
+			if (challenged > 0)
+			{
+				blockers.Add(AgentStore.KeepChallengerRefusal(challenger.Name, challenged));
+			}
+		}
+
 		if (plan.Categories is NamePlan<Category, CategoryInput> categories)
 		{
 			foreach (Category removed in categories.Removed)
@@ -228,6 +244,12 @@ public sealed class SettingsTransferService : ISettingsTransferService
 		return blockers;
 	}
 
+	// Only losing the challenger changes cards a person still works with: an agent that is removed or loses another role is only taken off finished ones.
+	private static async Task<string?> NoticeAsync(ProjectDbContext context, SettingsImportPlan plan, CancellationToken cancellationToken)
+	{
+		return plan.LostChallenger is null ? null : await AgentStore.EndedChallengesNoticeAsync(context, cancellationToken);
+	}
+
 	private static Task<(int Working, int Reviewing, int Cards)> HeldAsync(ProjectDbContext context, int agentId, bool worker, bool reviewer, DateTime? releasedAt, CancellationToken cancellationToken)
 	{
 		return releasedAt is DateTime now ? AgentStore.ReleaseAsync(context, agentId, worker, reviewer, now, cancellationToken) : AgentStore.CountUnfinishedAsync(context, agentId, worker, reviewer, cancellationToken);
@@ -239,9 +261,11 @@ public sealed class SettingsTransferService : ISettingsTransferService
 		// A section the import does not change is not written at all, so nothing in it moves, such as gate positions an older write left with gaps.
 		if (plan.Agents is NamePlan<Agent, AgentInput> agents && plan.ChangesOf(TransferSection.Agents).HasChanges)
 		{
-			// The unique index on the merge role checks each row as it is written, in whatever order EF sends them, so the role is cleared from every agent but the one the file keeps it on before any tracked write; the agents are loaded after, so the tracker holds what the clear left. The tracked writes then give the role only to that agent, or to a new one when the file's merge agent is new.
+			// The unique indexes on the merge and challenger roles check each row as it is written, in whatever order EF sends them, so each role is cleared from every agent but the one the file keeps it on before any tracked write; the agents are loaded after, so the tracker holds what the clear left. The tracked writes then give each role only to that agent, or to a new one when the file gives it to a new agent.
 			int? keptMergeAgentId = agents.Matched.Where(pair => pair.Incoming.CanMerge).Select(pair => (int?)pair.Existing.Id).FirstOrDefault();
 			await AgentStore.ClearMergeRoleExceptAsync(context, keptMergeAgentId, cancellationToken);
+			int? keptChallengerId = agents.Matched.Where(pair => pair.Incoming.CanChallenge).Select(pair => (int?)pair.Existing.Id).FirstOrDefault();
+			await AgentStore.ClearChallengerRoleExceptAsync(context, keptChallengerId, cancellationToken);
 
 			Dictionary<int, Agent> tracked = await context.Agents.ToDictionaryAsync(agent => agent.Id, cancellationToken);
 			foreach ((Agent existing, AgentInput incoming) in agents.Matched)

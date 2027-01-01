@@ -28,7 +28,7 @@ public sealed class PipelineOrchestratorPushedCommitTests
 		await harness.WaitForLaneAsync(card.Id, CardLane.Complete, RuntimeTestTimeouts.Wait);
 		await harness.StopOrchestratorAsync();
 
-		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
 		Assert.True(await harness.Git.IsAncestorAsync(harness.Clone.Folder, pushed, "main", Token), "The merged target branch must contain the commit the person pushed.");
 		Assert.Equal("from a person", await harness.Clone.ReadFileAtAsync("main", "pushed.txt"));
 		Assert.Equal("hello", await harness.Clone.ReadFileAtAsync("main", "feature.txt"));

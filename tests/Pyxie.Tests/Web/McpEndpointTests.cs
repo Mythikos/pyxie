@@ -68,7 +68,7 @@ public sealed class McpEndpointTests
 		Assert.Contains(tools, tool => tool.Name == "get_harness_setup");
 		McpClientTool saveInstructions = Assert.Single(tools, tool => tool.Name == "save_project_instructions");
 		JsonElement editable = saveInstructions.JsonSchema.GetProperty("properties").GetProperty("templates").GetProperty("properties");
-		Assert.Equal(["reviewer", "worker"], editable.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
+		Assert.Equal(["challenger", "reviewer", "worker"], editable.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
 		Assert.Equal("[]", await CallAsync(client, "list_projects", new { }));
 		JsonElement imported = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "import_repository", new { folder = source.Folder }));
 		int projectId = imported.GetProperty("projectId").GetInt32();
@@ -96,12 +96,20 @@ public sealed class McpEndpointTests
 		int categoryId = settings.GetProperty("categories")[0].GetProperty("id").GetInt32();
 		string created = await CallAsync(client, "create_card", new { projectId, name = "Capture", description = "Attach a screenshot.", categoryId, workerAgentId = agent.GetProperty("id").GetInt32() });
 		Assert.Contains("Queue", created, StringComparison.Ordinal);
+		JsonElement card = JsonSerializer.Deserialize<JsonElement>(created);
+		Assert.Equal("Never", card.GetProperty("challenge").GetString());
+		int challengerId = agent.GetProperty("id").GetInt32();
+		await CallAsync(client, "set_challenger", new { projectId, agentId = challengerId });
+		var edit = new { projectId, cardId = card.GetProperty("id").GetInt32(), expectedVersion = card.GetProperty("version").GetInt32(), name = "Capture", description = "Attach a screenshot.", categoryId, workerAgentId = challengerId, reviewerAgentId = (int?)null, attemptLimit = 5, challenge = "ChallengersChoice" };
+		Assert.Equal("ChallengersChoice", JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "update_card", edit)).GetProperty("challenge").GetString());
 		Assert.Equal("0", await CallAsync(client, "close_completed_cards", new { projectId }));
 		Assert.Contains("Capture", await CallAsync(client, "get_board", new { projectId }), StringComparison.Ordinal);
 		Assert.Contains("Complete", await CallAsync(client, "close_card", new { projectId, cardId = 1 }, expectError: true), StringComparison.OrdinalIgnoreCase);
 
 		string file = await CallAsync(client, "export_settings", new { projectId });
 		JsonElement preview = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "preview_settings_import", new { projectId, file }));
+		JsonElement unchallenged = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "preview_settings_import", new { projectId, file = file.Replace("\"canChallenge\": true", "\"canChallenge\": false", StringComparison.Ordinal) }));
+		Assert.Equal("1 card that is not complete will no longer be challenged.", unchallenged.GetProperty("sections").EnumerateArray().Single(section => section.GetProperty("section").GetString() == "Agents").GetProperty("notice").GetString());
 		string? categoryPreview = preview.GetProperty("sections").EnumerateArray().Single(section => section.GetProperty("section").GetString() == "Categories").GetProperty("previewId").GetString();
 		var sections = new { Categories = categoryPreview };
 		await CallAsync(client, "save_gate", new { projectId, gate = new { name = "Compile", command = "make", arguments = "", timeoutMinutes = 5, isEnabled = true } });
@@ -128,17 +136,19 @@ public sealed class McpEndpointTests
 		JsonElement initial = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "get_project_instructions", new { projectId }));
 		Assert.Contains("{CARD_DESCRIPTION}", initial.GetProperty("templates").GetProperty("worker").GetString(), StringComparison.Ordinal);
 		int expectedVersion = initial.GetProperty("version").GetInt32();
-		var templates = new { worker = "Build {CARD_NAME}.", reviewer = "Review {CARD_NAME}." };
+		var templates = new { worker = "Build {CARD_NAME}.", reviewer = "Review {CARD_NAME}.", challenger = "Challenge {CARD_NAME}." };
 		var input = new { projectId, templates, expectedVersion };
 		await CallAsync(client, "save_project_instructions", new { projectId, templates = new { worker = "Incomplete." }, expectedVersion }, expectError: true);
+		Assert.Contains("Challenger", await CallAsync(client, "save_project_instructions", new { projectId, templates = new { templates.worker, templates.reviewer }, expectedVersion }, expectError: true), StringComparison.Ordinal);
 		await CallAsync(client, "save_project_instructions", input);
 		await CallAsync(client, "save_project_instructions", input, expectError: true);
 		await CallAsync(client, "save_project_instructions", new { projectId = projectId + 1, templates, expectedVersion }, expectError: true);
 		JsonElement saved = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "get_project_instructions", new { projectId }));
 		JsonElement stored = saved.GetProperty("templates");
-		Assert.Equal(["reviewer", "worker"], stored.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
+		Assert.Equal(["challenger", "reviewer", "worker"], stored.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
 		Assert.Equal(templates.worker, stored.GetProperty("worker").GetString());
 		Assert.Equal(templates.reviewer, stored.GetProperty("reviewer").GetString());
+		Assert.Equal(templates.challenger, stored.GetProperty("challenger").GetString());
 		Assert.Equal(expectedVersion + 1, saved.GetProperty("version").GetInt32());
 	}
 

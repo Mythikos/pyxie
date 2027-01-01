@@ -16,8 +16,8 @@ namespace Pyxie.Tests.Runtime.Orchestration;
 /// <summary>A card that stopped at its merge resumes there, on the branch that holds its work in the project's hub. A card whose branch is gone is blocked with a message that says so, and editing it starts it again at work. A lock on the target branch in the hub stops the merge round, which is how these tests stop a card there.</summary>
 public sealed class PipelineOrchestratorStoppedAtMergeTests
 {
-	private const string StoppedAtMerge = "Work:Completed,Gate:Skipped,Review:Skipped,Merge:Blocked";
-	private const string RestartedAndMerged = "Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged";
+	private const string StoppedAtMerge = "Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Blocked";
+	private const string RestartedAndMerged = "Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged";
 
 	private static CancellationToken Token => TestContext.Current.CancellationToken;
 

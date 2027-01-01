@@ -44,6 +44,24 @@ public sealed class HistorySummaryTextTests
 	}
 
 	[Fact]
+	public void Of_CountsChallengesAndProofChecksOnACardThatHadThemButNotASkippedChallenge()
+	{
+		CardHistorySummary summary = CardHistorySummary.From(
+			CardState.Ready,
+			[
+				RoundSummary.From(TestRound.Create(1, RoundKind.Work, RoundOutcome.Completed, "Claude")),
+				RoundSummary.From(TestRound.Create(2, RoundKind.Gate, RoundOutcome.Passed)),
+				RoundSummary.From(TestRound.Create(3, RoundKind.Review, RoundOutcome.Approved, "Codex")),
+				RoundSummary.From(TestRound.Create(4, RoundKind.Challenge, RoundOutcome.Challenged, "Breaker", note: "Empty names crash.")),
+				RoundSummary.From(TestRound.Create(5, RoundKind.ProofCheck, RoundOutcome.Upheld, "Codex", note: "It does.")),
+				RoundSummary.From(TestRound.Create(6, RoundKind.Work, RoundOutcome.Completed, "Claude", attempt: 2)),
+				RoundSummary.From(TestRound.Create(7, RoundKind.Challenge, RoundOutcome.Skipped, attempt: 2)),
+			]);
+
+		Assert.Equal("2 work, 1 gate, 1 review, 1 challenge, 1 proof check, 1 sent back", HistorySummaryText.Of(summary));
+	}
+
+	[Fact]
 	public void Of_SaysRunningWhileARoundIsInProgress()
 	{
 		CardHistorySummary summary = CardHistorySummary.From(CardState.Ready, [RoundSummary.From(TestRound.Create(1, RoundKind.Work, outcome: null, agentName: "Claude"))]);

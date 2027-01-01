@@ -6,7 +6,7 @@
 	min-width: 0;
 }
 
-/* Lanes never stack: on a narrow screen the board scrolls sideways. */
+/* Lanes never stack: on a narrow screen the board scrolls sideways. The narrowest lane lets all six fit a 1440 px wide window. */
 .board-scroll {
 	display: flex;
 	flex: 1 0 auto;
@@ -18,7 +18,7 @@
 .board {
 	display: grid;
 	flex: 1 0 auto;
-	grid-template-columns: repeat(var(--lane-count), minmax(264px, 1fr));
+	grid-template-columns: repeat(var(--lane-count), minmax(216px, 1fr));
 	align-items: stretch;
 	gap: 14px;
 }

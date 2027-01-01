@@ -31,6 +31,9 @@ public sealed class AgentFormModel
 	/// <summary>Gets or sets a value indicating whether the agent is the project's merge agent. A new agent is not: only one agent per project can be, and the service refuses a second.</summary>
 	public bool CanMerge { get; set; }
 
+	/// <summary>Gets or sets a value indicating whether the agent is the project's challenger. A new agent is not, for the same reason.</summary>
+	public bool CanChallenge { get; set; }
+
 	/// <summary>Creates the form state for a new agent using the default harness command and arguments.</summary>
 	/// <returns>A new form model.</returns>
 	public static AgentFormModel CreateNew()
@@ -57,6 +60,7 @@ public sealed class AgentFormModel
 		CanWork = agent.CanWork,
 		CanReview = agent.CanReview,
 		CanMerge = agent.CanMerge,
+		CanChallenge = agent.CanChallenge,
 	};
 
 	/// <summary>
@@ -84,7 +88,7 @@ public sealed class AgentFormModel
 
 	/// <summary>Converts the form state into a service input with trimmed text.</summary>
 	/// <returns>The agent input.</returns>
-	public AgentInput ToInput() => new AgentInput(Name.Trim(), Harness, Command.Trim(), Arguments.Trim(), CanWork, CanReview, CanMerge) { Authentication = Authentication };
+	public AgentInput ToInput() => new AgentInput(Name.Trim(), Harness, Command.Trim(), Arguments.Trim(), CanWork, CanReview, CanMerge, CanChallenge) { Authentication = Authentication };
 
 	private static string Prefill(string current, string previousDefault, string newDefault)
 	{

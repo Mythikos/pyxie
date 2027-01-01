@@ -8,14 +8,14 @@ Requests such as “attach a screenshot” or “record the console output” be
 
 ## Sandbox exchange
 
-Agent rounds (Work, Review, Resolve) receive an immutable snapshot at:
+Agent rounds (Work, Review, Challenge, Proof check, Resolve) receive an immutable snapshot at:
 
 ```
 /pyxie/in/media/manifest.json
 /pyxie/in/media/files/<object-id>
 ```
 
-The input mount is read-only. The manifest lists the original filename, caption, source, byte length, SHA-256 digest, and path relative to `/pyxie/in/media`. The snapshot contains active user context and the latest output-producing round from each agent stage. A review therefore receives the worker's output; another work attempt also receives the latest review evidence. Older files remain on the card. Pyxie verifies stored bytes before hand-in. Missing or altered context stops the round with an actionable error.
+The input mount is read-only. The manifest lists the original filename, caption, source (the person's context, or the round that produced the file, numbered as in the card's history), byte length, SHA-256 digest, and path relative to `/pyxie/in/media`. The snapshot contains active user context and the latest output-producing round from each agent stage. A review therefore receives the worker's output; another work attempt also receives the latest review evidence. Challenges and proof checks are the exception: the files of all of them are handed on, because a finding, its proof, or a ruling can name a file that an earlier round attached before it was interrupted, or that proved an earlier finding. So the files a challenger attaches as proof reach the proof check that judges them and later work and review rounds. A challenge round gets no file that a review or proof check produced, because the challenger is not told what the reviewer thought. Older files remain on the card. Pyxie verifies stored bytes before hand-in. Missing or altered context stops the round with an actionable error.
 
 To attach an existing file, an agent runs:
 

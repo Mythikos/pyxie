@@ -127,7 +127,7 @@ public sealed class PipelineOrchestratorAttemptLimitTests
 		await harness.StopOrchestratorAsync();
 
 		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
-		Assert.Equal("Work:Completed,Gate:Failed,Work:Completed,Gate:Failed,Work:Completed,Gate:Passed,Review:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
+		Assert.Equal("Work:Completed,Gate:Failed,Work:Completed,Gate:Failed,Work:Completed,Gate:Passed,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
 		Assert.Equal("hello", await harness.Clone.ReadFileAtAsync("main", "feature.txt"));
 	}
 }

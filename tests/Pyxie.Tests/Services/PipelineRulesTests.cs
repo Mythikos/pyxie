@@ -18,6 +18,12 @@ public sealed class PipelineRulesTests
 	[InlineData(RoundKind.Merge, RoundResult.Failed, RoundOutcome.Conflicted)]
 	[InlineData(RoundKind.Merge, RoundResult.Outdated, RoundOutcome.Outdated)]
 	[InlineData(RoundKind.Resolve, RoundResult.Succeeded, RoundOutcome.Resolved)]
+	[InlineData(RoundKind.Challenge, RoundResult.Succeeded, RoundOutcome.Held)]
+	[InlineData(RoundKind.Challenge, RoundResult.Failed, RoundOutcome.Challenged)]
+	[InlineData(RoundKind.Challenge, RoundResult.Declined, RoundOutcome.Declined)]
+	[InlineData(RoundKind.Challenge, RoundResult.Unproven, RoundOutcome.Unproven)]
+	[InlineData(RoundKind.ProofCheck, RoundResult.Failed, RoundOutcome.Upheld)]
+	[InlineData(RoundKind.ProofCheck, RoundResult.Succeeded, RoundOutcome.Dismissed)]
 	public void OutcomeOf_TurnsTheReportedResultIntoTheOutcomeOfThatKindOfRound(RoundKind kind, RoundResult result, RoundOutcome expected)
 	{
 		Assert.Equal(expected, PipelineRules.OutcomeOf(kind, result));
@@ -29,6 +35,8 @@ public sealed class PipelineRulesTests
 	[InlineData(RoundKind.Review)]
 	[InlineData(RoundKind.Merge)]
 	[InlineData(RoundKind.Resolve)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
 	public void OutcomeOf_ReadsAnErrorOrABlockForEveryKindOfRound(RoundKind kind)
 	{
 		Assert.Equal(RoundOutcome.Errored, PipelineRules.OutcomeOf(kind, RoundResult.Errored));
@@ -42,6 +50,10 @@ public sealed class PipelineRulesTests
 	[InlineData(RoundKind.Review, RoundResult.Outdated)]
 	[InlineData(RoundKind.Resolve, RoundResult.Failed)]
 	[InlineData(RoundKind.Resolve, RoundResult.Outdated)]
+	[InlineData(RoundKind.Review, RoundResult.Declined)]
+	[InlineData(RoundKind.Review, RoundResult.Unproven)]
+	[InlineData(RoundKind.ProofCheck, RoundResult.Declined)]
+	[InlineData(RoundKind.Challenge, RoundResult.Outdated)]
 	[InlineData(RoundKind.Work, (RoundResult)99)]
 	[InlineData(RoundKind.Gate, (RoundResult)99)]
 	[InlineData(RoundKind.Review, (RoundResult)99)]
@@ -94,6 +106,16 @@ public sealed class PipelineRulesTests
 				(RoundKind.Resolve, RoundResult.Succeeded),
 				(RoundKind.Resolve, RoundResult.Errored),
 				(RoundKind.Resolve, RoundResult.Blocked),
+				(RoundKind.Challenge, RoundResult.Succeeded),
+				(RoundKind.Challenge, RoundResult.Failed),
+				(RoundKind.Challenge, RoundResult.Errored),
+				(RoundKind.Challenge, RoundResult.Blocked),
+				(RoundKind.Challenge, RoundResult.Declined),
+				(RoundKind.Challenge, RoundResult.Unproven),
+				(RoundKind.ProofCheck, RoundResult.Succeeded),
+				(RoundKind.ProofCheck, RoundResult.Failed),
+				(RoundKind.ProofCheck, RoundResult.Errored),
+				(RoundKind.ProofCheck, RoundResult.Blocked),
 			],
 			defined);
 	}
@@ -112,8 +134,14 @@ public sealed class PipelineRulesTests
 	[InlineData(RoundOutcome.Errored, true)]
 	[InlineData(RoundOutcome.Blocked, true)]
 	[InlineData(RoundOutcome.Interrupted, false)]
+	[InlineData(RoundOutcome.Held, false)]
+	[InlineData(RoundOutcome.Challenged, true)]
+	[InlineData(RoundOutcome.Declined, true)]
+	[InlineData(RoundOutcome.Unproven, true)]
+	[InlineData(RoundOutcome.Upheld, true)]
+	[InlineData(RoundOutcome.Dismissed, true)]
 	[InlineData((RoundOutcome)99, false)]
-	public void RequiresNote_IsTrueForFailedRejectedConflictedErroredAndBlockedRounds(RoundOutcome outcome, bool expected)
+	public void RequiresNote_IsTrueForSetbacksBlocksAndEveryChallengeOrRulingButHeld(RoundOutcome outcome, bool expected)
 	{
 		Assert.Equal(expected, PipelineRules.RequiresNote(outcome));
 	}
@@ -122,9 +150,11 @@ public sealed class PipelineRulesTests
 	[InlineData(RoundKind.Work, CardLane.InProgress)]
 	[InlineData(RoundKind.Gate, CardLane.Gates)]
 	[InlineData(RoundKind.Review, CardLane.Review)]
-	[InlineData(RoundKind.Merge, CardLane.Review)]
+	[InlineData(RoundKind.Merge, CardLane.Challenge)]
+	[InlineData(RoundKind.Challenge, CardLane.Challenge)]
+	[InlineData(RoundKind.ProofCheck, CardLane.Challenge)]
 	[InlineData(RoundKind.Resolve, CardLane.InProgress)]
-	public void LaneOf_NamesTheLaneARoundRunsIn_TheMergeRunsInReviewWithTheReviewAndAResolutionInProgressWithTheWork(RoundKind kind, CardLane lane)
+	public void LaneOf_NamesTheLaneARoundRunsIn_TheMergeRunsInChallengeAndAResolutionInProgressWithTheWork(RoundKind kind, CardLane lane)
 	{
 		Assert.Equal(lane, PipelineRules.LaneOf(kind));
 	}
@@ -146,6 +176,7 @@ public sealed class PipelineRulesTests
 	[InlineData(CardLane.InProgress, true)]
 	[InlineData(CardLane.Gates, true)]
 	[InlineData(CardLane.Review, true)]
+	[InlineData(CardLane.Challenge, true)]
 	[InlineData(CardLane.Complete, false)]
 	[InlineData(CardLane.Closed, false)]
 	[InlineData((CardLane)99, false)]
@@ -157,8 +188,8 @@ public sealed class PipelineRulesTests
 	[Fact]
 	public void ActiveLanes_AreInPipelineOrderAgreeWithIsActiveAndAreAReadOnlyView()
 	{
-		Assert.Equal([CardLane.InProgress, CardLane.Gates, CardLane.Review], PipelineRules.ActiveLanes);
-		Assert.Equal(Enum.GetValues<CardLane>().Where(PipelineRules.IsActive), PipelineRules.ActiveLanes);
+		Assert.Equal([CardLane.InProgress, CardLane.Gates, CardLane.Review, CardLane.Challenge], PipelineRules.ActiveLanes);
+		Assert.Equal(CardLifecycleRules.BoardLanes.Where(PipelineRules.IsActive), PipelineRules.ActiveLanes);
 		Assert.True(((ICollection<CardLane>)PipelineRules.ActiveLanes).IsReadOnly, "Callers must not be able to change the lanes the pipeline owns.");
 	}
 }

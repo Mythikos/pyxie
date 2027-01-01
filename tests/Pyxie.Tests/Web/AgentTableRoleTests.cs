@@ -13,14 +13,14 @@ using Xunit;
 
 namespace Pyxie.Tests.Web;
 
-/// <summary>The roles in the agents table save at once: Work and Review are checkboxes, and Resolve is one choice among the agents and None. A refusal shows its message and the controls show what is stored.</summary>
+/// <summary>The roles in the agents table save at once: Work and Review are checkboxes, and Challenge and Resolve are each one choice among the agents and None. A refusal shows its message and the controls show what is stored.</summary>
 public sealed class AgentTableRoleTests
 {
 	[Fact]
 	public async Task ClearingWork_SavesAtOnceAndKeepsEveryOtherFieldOfTheAgent()
 	{
 		await using TestDatabase database = new();
-		Agent merger = await TestData.AddAgentAsync(database, "Merger", canWork: true, canReview: true, HarnessKind.Codex, "codex", "exec --name {CARD_NAME}", canMerge: true);
+		Agent merger = await TestData.AddAgentAsync(database, "Merger", canWork: true, canReview: true, HarnessKind.Codex, "codex", "exec --name {CARD_NAME}", canMerge: true, canChallenge: true);
 		await using ServiceProvider services = GateRenderHost.CreateServices(database);
 		await using GateInteractiveHost host = new(services);
 		await host.StartAsync<AgentTable>();
@@ -28,7 +28,7 @@ public sealed class AgentTableRoleTests
 		await host.SetCheckedAsync(await host.FindNamedCheckboxAsync("Merger can work"), false);
 
 		Agent stored = Assert.Single(await ReadAgentsAsync(database));
-		Assert.Equal((merger.Id, "Merger", HarnessKind.Codex, "codex", "exec --name {CARD_NAME}", false, true, true), (stored.Id, stored.Name, stored.Harness, stored.Command, stored.Arguments, stored.CanWork, stored.CanReview, stored.CanMerge));
+		Assert.Equal((merger.Id, "Merger", HarnessKind.Codex, "codex", "exec --name {CARD_NAME}", false, true, true, true), (stored.Id, stored.Name, stored.Harness, stored.Command, stored.Arguments, stored.CanWork, stored.CanReview, stored.CanMerge, stored.CanChallenge));
 		Assert.Empty(await host.AlertsAsync());
 		Assert.Null((await host.FindNamedCheckboxAsync("Merger can work")).Attribute("checked"));
 		Assert.Equal("true", (await host.FindNamedCheckboxAsync("Merger can review")).Attribute("checked"));
@@ -187,7 +187,7 @@ public sealed class AgentTableRoleTests
 			await service.Started.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
 			IReadOnlyList<GateRenderedElement> inputs = await RoleInputsAsync(host);
-			Assert.Equal(7, inputs.Count);
+			Assert.Equal(10, inputs.Count);
 			Assert.All(inputs, input => Assert.True(input.Attributes.ContainsKey("disabled"), $"The input '{input.Attribute("aria-label")}' should be disabled while a role is saved."));
 			Assert.False((await host.FindButtonAsync("Edit Claude")).IsClickable, "An agent cannot be opened while a role is saved.");
 			Assert.False((await host.FindButtonAsync("Add agent")).IsClickable, "An agent cannot be added while a role is saved.");

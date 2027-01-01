@@ -24,12 +24,14 @@ public sealed class ProjectInstructionDeliveryTests
 		string reviewRecord = harness.Combine("review.jsonl");
 		Agent worker = ResultAssert.Succeeded(await pipeline.Agents.CreateAsync(FakeHarnessAgent.Input("Builder", HarnessKind.Other, true, false, "--record", workRecord), token));
 		Agent reviewer = ResultAssert.Succeeded(await pipeline.Agents.CreateAsync(FakeHarnessAgent.Input("Inspector", HarnessKind.Other, false, true, "--record", reviewRecord, "--outcome", "approved"), token));
+		string challengeRecord = harness.Combine("challenge.jsonl");
+		ResultAssert.Succeeded(await pipeline.Agents.CreateAsync(FakeHarnessAgent.Input("Skeptic", HarnessKind.Other, false, false, "--record", challengeRecord, "--outcome", "held") with { CanChallenge = true }, token));
 		WorkCard card = await pipeline.CreateCardAsync("Widget", worker.Id, reviewer.Id, "Print {CARD_NAME} literally.");
 		InstructionSettingsService settings = new(pipeline.Database.ContextFactory);
-		InstructionTemplates first = new("Implement {CARD_DESCRIPTION}", "Earlier criteria.");
+		InstructionTemplates first = new("Implement {CARD_DESCRIPTION}", "Earlier criteria.", "Earlier attack.");
 		InstructionSettings saved = ResultAssert.Succeeded(await settings.SaveAsync(first, 0, token));
 		PipelineWork work = await pipeline.ClaimAsync();
-		InstructionTemplates second = new("New worker policy.", "Check {CARD_NAME} and its tests.");
+		InstructionTemplates second = new("New worker policy.", "Check {CARD_NAME} and its tests.", "Attack {CARD_NAME}.");
 		ResultAssert.Succeeded(await settings.SaveAsync(second, saved.Version, token));
 
 		RoundVerdict worked = await harness.StartAsync(work, RuntimeTestTimeouts.Wait, token);
@@ -48,6 +50,15 @@ public sealed class ProjectInstructionDeliveryTests
 		string reviewInput = (await FakeHarnessRecord.ReadSingleAsync(reviewRecord)).Input;
 		Assert.Equal(PipelineContract.Prompt, reviewInput);
 
+		PipelineWork challenge = Assert.IsType<PipelineWork>(await pipeline.RecordAsync(review, reviewed.Result, reviewed.Note, reviewed.Report));
+		Assert.Equal(RoundKind.Challenge, challenge.Kind);
+		RoundVerdict challenged = await harness.StartAsync(challenge, RuntimeTestTimeouts.Wait, token);
+		Assert.Equal(RoundResult.Succeeded, challenged.Result);
+		string challengeFile = await File.ReadAllTextAsync(harness.BriefingFile, token);
+		Assert.Equal("Attack Widget.", challengeFile);
+		string challengeInput = (await FakeHarnessRecord.ReadSingleAsync(challengeRecord)).Input;
+		Assert.Equal(PipelineContract.Prompt, challengeInput);
+
 		IReadOnlyList<CardRound> history = ResultAssert.Succeeded(await pipeline.Cards.GetHistoryAsync(card.Id, token));
 		CardRound recordedWork = Assert.Single(history, round => round.Kind == RoundKind.Work);
 		CardRound recordedReview = Assert.Single(history, round => round.Kind == RoundKind.Review);
@@ -55,5 +66,8 @@ public sealed class ProjectInstructionDeliveryTests
 		Assert.Equal(workInput, recordedWork.LaunchMessage);
 		Assert.Equal(reviewFile, recordedReview.Briefing);
 		Assert.Equal(reviewInput, recordedReview.LaunchMessage);
+		CardRound recordedChallenge = Assert.Single(history, round => round.Kind == RoundKind.Challenge);
+		Assert.Equal(challengeFile, recordedChallenge.Briefing);
+		Assert.Equal(challengeInput, recordedChallenge.LaunchMessage);
 	}
 }

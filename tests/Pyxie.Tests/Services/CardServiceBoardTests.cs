@@ -49,14 +49,34 @@ public sealed class CardServiceBoardTests
 
 		Assert.Equal(["Fresh", "Exhausted", "Blocked", "Looping", "Done", "Unchecked"], board.Select(entry => entry.Card.Name));
 		Assert.Same(CardHistorySummary.Empty, board.Single(entry => entry.Card.Id == fresh.Id).History);
-		Assert.Equal(new CardHistorySummary(3, 3, 0, 0, 3, false, "Stopped after 3 attempts. Gates Failed: Build failed"), board.Single(entry => entry.Card.Id == exhausted.Id).History);
-		Assert.Equal(new CardHistorySummary(1, 0, 0, 0, 0, false, "Needs the API key."), board.Single(entry => entry.Card.Id == blocked.Id).History);
-		Assert.Equal(new CardHistorySummary(2, 1, 0, 0, 1, true, null), board.Single(entry => entry.Card.Id == looping.Id).History);
-		Assert.Equal(new CardHistorySummary(2, 2, 2, 0, 1, false, null), board.Single(entry => entry.Card.Id == done.Id).History);
-		Assert.Equal(new CardHistorySummary(1, 0, 0, 0, 0, false, null), board.Single(entry => entry.Card.Id == skippedStages.Id).History);
+		Assert.Equal(new CardHistorySummary(3, 3, 0, 0, 0, 0, 3, false, "Stopped after 3 attempts. Gates Failed: Build failed"), board.Single(entry => entry.Card.Id == exhausted.Id).History);
+		Assert.Equal(new CardHistorySummary(1, 0, 0, 0, 0, 0, 0, false, "Needs the API key."), board.Single(entry => entry.Card.Id == blocked.Id).History);
+		Assert.Equal(new CardHistorySummary(2, 1, 0, 0, 0, 0, 1, true, null), board.Single(entry => entry.Card.Id == looping.Id).History);
+		Assert.Equal(new CardHistorySummary(2, 2, 2, 0, 0, 0, 1, false, null), board.Single(entry => entry.Card.Id == done.Id).History);
+		Assert.Equal(new CardHistorySummary(1, 0, 0, 0, 0, 0, 0, false, null), board.Single(entry => entry.Card.Id == skippedStages.Id).History);
 
 		IReadOnlyList<BoardCardSummary> page = await service.GetBoardPageAsync(0, board.Count, TestContext.Current.CancellationToken);
 		Assert.Equal(board.OrderBy(row => row.Card.Id).Select(row => row.History), page.Select(row => row.History));
+	}
+
+	[Theory]
+	[InlineData(RoundKind.ProofCheck, RoundOutcome.Dismissed, 0)]
+	[InlineData(RoundKind.ProofCheck, RoundOutcome.Upheld, 1)]
+	[InlineData(RoundKind.Work, RoundOutcome.Completed, 1)]
+	public async Task BothBoardReads_CountAProvenFindingAsASendBackOnlyWhenItSentTheCardBack(RoundKind next, RoundOutcome outcome, int expected)
+	{
+		CancellationToken token = TestContext.Current.CancellationToken;
+		await using TestDatabase database = new();
+		WorkCard card = await TestData.AddCardAsync(database, "Challenged", CardLane.Challenge);
+		await TestData.AddRoundAsync(database, card.Id, 1, RoundKind.Work, RoundOutcome.Completed, "Wanda");
+		await TestData.AddRoundAsync(database, card.Id, 2, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", note: "It breaks");
+		await TestData.AddRoundAsync(database, card.Id, 3, next, outcome, "Rita", note: "Checked");
+		CardService service = new(database.ContextFactory, database.Clock);
+
+		CardHistorySummary paged = Assert.Single(await service.GetBoardPageAsync(0, 1, token)).History;
+
+		Assert.Equal(expected, paged.SendBacks);
+		Assert.Equal(Assert.Single(await service.GetBoardAsync(token)).History, paged);
 	}
 
 	[Fact]
@@ -181,7 +201,7 @@ public sealed class CardServiceBoardTests
 		Assert.Equal(CardLane.InProgress, onBoard.Card.Lane);
 		Assert.Equal(CardState.Ready, onBoard.Card.State);
 		Assert.Equal(2, onBoard.Card.Attempt);
-		Assert.Equal(new CardHistorySummary(2, 1, 0, 0, 1, true, null), onBoard.History);
+		Assert.Equal(new CardHistorySummary(2, 1, 0, 0, 0, 0, 1, true, null), onBoard.History);
 	}
 
 	[Fact]

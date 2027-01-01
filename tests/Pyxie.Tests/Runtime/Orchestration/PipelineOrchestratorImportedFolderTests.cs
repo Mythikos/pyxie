@@ -33,7 +33,7 @@ public sealed class PipelineOrchestratorImportedFolderTests
 		await harness.WaitForLaneAsync(card.Id, CardLane.Complete, RuntimeTestTimeouts.Wait);
 		await harness.StopOrchestratorAsync();
 
-		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
+		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
 		string[] mergeCommit = (await harness.Clone.RunGitAsync("rev-list", "--parents", "-n", "1", "main")).Split(' ');
 		Assert.Equal(connected.Path, harness.Clone.Folder);
 		Assert.Equal(3, mergeCommit.Length);
@@ -75,7 +75,7 @@ public sealed class PipelineOrchestratorImportedFolderTests
 		await harness.WaitForLaneAsync(card.Id, CardLane.Complete, RuntimeTestTimeouts.Wait);
 		await harness.StopOrchestratorAsync();
 
-		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(await harness.GetHistoryAsync(card.Id)));
 		Assert.Equal("from the card", await harness.Clone.ReadFileAtAsync("main", "shared.txt"));
 		Assert.Equal("from the card too", await harness.Clone.ReadFileAtAsync("main", "staged.txt"));
 		Assert.Equal("committed too", await harness.Clone.ReadFileAtAsync("main", "other.txt"));

@@ -22,6 +22,7 @@
 							<th scope="col">Command</th>
 							<th scope="col" class="agent-role">Work</th>
 							<th scope="col" class="agent-role">Review</th>
+							<th scope="col" class="agent-role">Challenge</th>
 							<th scope="col" class="agent-role">Resolve</th>
 							<th scope="col" class="agent-edit"><span class="pyx-visually-hidden">Actions</span></th>
 						</tr>
@@ -41,6 +42,9 @@
 									<Check Value="@agent.CanReview" ValueChanged="@((bool canReview) => SetReviewAsync(agent, canReview))" Disabled="@_busy" aria-label="@($"{agent.Name} can review")" />
 								</td>
 								<td class="agent-role">
+									<input @ref="_challengerRadios[agent.Id]" type="radio" name="challenger" class="agent-radio" checked="@agent.CanChallenge" disabled="@_busy" aria-label="@($"{agent.Name} challenges work before merge")" @onchange="@(() => SetChallengerAsync(agent.Id))" />
+								</td>
+								<td class="agent-role">
 									<input type="radio" name="merge-agent" class="agent-radio" checked="@agent.CanMerge" disabled="@_busy" aria-label="@($"{agent.Name} resolves merge conflicts")" @onchange="@(() => SetMergeAgentAsync(agent.Id))" />
 								</td>
 								<td class="agent-edit">
@@ -48,13 +52,28 @@
 								</td>
 							</tr>
 						}
-						<tr @key="@((0, _revision))">
+						<tr @key="@((NoAgent, _revision))">
 							<td class="agent-first agent-none" colspan="6">None</td>
+							<td class="agent-role">
+								<input @ref="_challengerRadios[NoAgent]" type="radio" name="challenger" class="agent-radio" checked="@(!_agents.Any(agent => agent.CanChallenge))" disabled="@_busy" aria-label="No agent challenges work before merge" @onchange="@ClearChallengerAsync" />
+							</td>
 							<td class="agent-role">
 								<input type="radio" name="merge-agent" class="agent-radio" checked="@(!_agents.Any(agent => agent.CanMerge))" disabled="@_busy" aria-label="No agent resolves merge conflicts" @onchange="@(() => SetMergeAgentAsync(null))" />
 							</td>
 							<td class="agent-edit"></td>
 						</tr>
+						@if (IsConfirmingNoChallenger)
+						{
+							<tr>
+								<td class="agent-confirm" colspan="9">
+									<div class="agent-confirm-content">
+										<span class="agent-confirm-text" id="agent-confirm-text" role="alert">@_challengerNotice</span>
+										<Button Color="Color.Default" Size="Size.Small" Disabled="@_busy" Clicked="@CancelNoChallenger" aria-label="Cancel removing the challenger">Cancel</Button>
+										<Button Color="Color.Danger" Size="Size.Small" Disabled="@_busy" Clicked="@ConfirmNoChallengerAsync" aria-label="Confirm removing the challenger" aria-describedby="agent-confirm-text">Confirm</Button>
+									</div>
+								</td>
+							</tr>
+						}
 					</tbody>
 				</table>
 			</div>

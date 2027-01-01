@@ -4,6 +4,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 using Pyxie.Data.Entities;
+using Pyxie.Data.Enums;
 using Pyxie.Data.Limits;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
@@ -59,20 +60,20 @@ internal sealed class CardTools(PipelineController pipeline, PipelineActivity ac
 		return await cards.GetCompletedAsync(from.UtcDateTime, until.UtcDateTime, offset, count, cancellationToken);
 	}
 
-	[McpServerTool, Description("Add a Queue card using category and worker IDs from get_project_settings. Omit the reviewer to skip review.")]
-	public async Task<object> CreateCardAsync(int projectId, string name, string description, int categoryId, int workerAgentId, CancellationToken cancellationToken, int? reviewerAgentId = null, int attemptLimit = PyxieLimits.DefaultAttemptLimit)
+	[McpServerTool, Description("Add a Queue card using category and worker IDs from get_project_settings. Omit the reviewer to skip review; a proven finding of the challenger then goes to the worker unchecked. challenge says whether the project's challenger tries to break the work before it merges: Never, ChallengersChoice or Always. Omitted, it is ChallengersChoice when the project has a challenger and Never when it has none.")]
+	public async Task<object> CreateCardAsync(int projectId, string name, string description, int categoryId, int workerAgentId, CancellationToken cancellationToken, int? reviewerAgentId = null, int attemptLimit = PyxieLimits.DefaultAttemptLimit, CardChallenge? challenge = null)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
-		WorkCard card = (await cards.CreateAsync(new CardInput(name, description, categoryId, workerAgentId, reviewerAgentId, attemptLimit), cancellationToken)).Value();
+		WorkCard card = (await cards.CreateAsync(new CardInput(name, description, categoryId, workerAgentId, reviewerAgentId, attemptLimit) { Challenge = challenge }, cancellationToken)).Value();
 		activity.NotifyCardsChanged();
 		return Describe(card);
 	}
 
-	[McpServerTool, Description("Replace a Queue card's editable fields using its inspected version. Attachments are preserved.")]
-	public async Task<object> UpdateCardAsync(int projectId, int cardId, int expectedVersion, string name, string description, int categoryId, int workerAgentId, int? reviewerAgentId, int attemptLimit, CancellationToken cancellationToken)
+	[McpServerTool, Description("Replace a Queue card's editable fields using its inspected version. Attachments are preserved, and an omitted challenge (Never, ChallengersChoice or Always) keeps what the card is set to.")]
+	public async Task<object> UpdateCardAsync(int projectId, int cardId, int expectedVersion, string name, string description, int categoryId, int workerAgentId, int? reviewerAgentId, int attemptLimit, CancellationToken cancellationToken, CardChallenge? challenge = null)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
-		CardInput input = new(name, description, categoryId, workerAgentId, reviewerAgentId, attemptLimit) { ExpectedVersion = expectedVersion };
+		CardInput input = new(name, description, categoryId, workerAgentId, reviewerAgentId, attemptLimit) { ExpectedVersion = expectedVersion, Challenge = challenge };
 		WorkCard card = (await cards.UpdateAsync(cardId, input, cancellationToken)).Value();
 		activity.NotifyCardsChanged();
 		return Describe(card);
@@ -99,7 +100,7 @@ internal sealed class CardTools(PipelineController pipeline, PipelineActivity ac
 		return (await cards.CloseAsync(cardId, cancellationToken)).Changed(activity);
 	}
 
-	private static object Describe(WorkCard card) => new { card.Id, card.Version, card.Name, card.Description, card.Lane, card.SortOrder, card.State, card.Attempt, card.AttemptLimit, card.CategoryId, Category = card.Category.Name, card.WorkerAgentId, Worker = card.WorkerAgent?.Name, card.ReviewerAgentId, Reviewer = card.ReviewerAgent?.Name, card.CreatedUtc, card.UpdatedUtc, card.ClosedUtc };
+	private static object Describe(WorkCard card) => new { card.Id, card.Version, card.Name, card.Description, card.Lane, card.SortOrder, card.State, card.Attempt, card.AttemptLimit, card.CategoryId, Category = card.Category.Name, card.WorkerAgentId, Worker = card.WorkerAgent?.Name, card.ReviewerAgentId, Reviewer = card.ReviewerAgent?.Name, card.Challenge, card.CreatedUtc, card.UpdatedUtc, card.ClosedUtc };
 
 	[McpServerTool, Description("Close every currently Complete card in one operation and return the count. All card history is retained.")]
 	public async Task<int> CloseCompletedCardsAsync(int projectId, CancellationToken cancellationToken)

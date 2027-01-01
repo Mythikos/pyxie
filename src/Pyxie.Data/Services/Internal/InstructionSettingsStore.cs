@@ -18,7 +18,7 @@ internal static class InstructionSettingsStore
 	public static async Task<bool> WriteAsync(ProjectDbContext context, InstructionTemplates templates, int expectedVersion, CancellationToken cancellationToken)
 	{
 		int changed = await context.Instructions.Where(settings => settings.Id == ProjectInstructions.SingletonId && settings.Version == expectedVersion)
-			.ExecuteUpdateAsync(setters => setters.SetProperty(settings => settings.Worker, templates.Worker).SetProperty(settings => settings.Reviewer, templates.Reviewer).SetProperty(settings => settings.Version, settings => settings.Version + 1), cancellationToken);
+			.ExecuteUpdateAsync(setters => setters.SetProperty(settings => settings.Worker, templates.Worker).SetProperty(settings => settings.Reviewer, templates.Reviewer).SetProperty(settings => settings.Challenger, templates.Challenger).SetProperty(settings => settings.Version, settings => settings.Version + 1), cancellationToken);
 
 		return changed == 1;
 	}

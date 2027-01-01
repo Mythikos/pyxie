@@ -55,6 +55,9 @@
 				<Check @bind-Value="_model.CanReview">Can review</Check>
 			</Field>
 			<Field>
+				<Check @bind-Value="_model.CanChallenge">Challenges work before merge</Check>
+			</Field>
+			<Field>
 				<Check @bind-Value="_model.CanMerge">Resolves merge conflicts</Check>
 			</Field>
 			@if (_serviceError is not null)

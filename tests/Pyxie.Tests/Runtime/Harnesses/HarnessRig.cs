@@ -63,10 +63,11 @@ public sealed class HarnessRig : IAsyncDisposable
 	/// <param name="agent">The agent the round recorded, if any.</param>
 	/// <param name="kind">The kind of round.</param>
 	/// <param name="briefing">The briefing the round recorded, if any.</param>
+	/// <param name="mayDecline">Whether the challenger of a challenge round may decline.</param>
 	/// <returns>The round.</returns>
-	public static PipelineWork Work(AgentSnapshot? agent, RoundKind kind = RoundKind.Work, string? briefing = DefaultBriefing)
+	public static PipelineWork Work(AgentSnapshot? agent, RoundKind kind = RoundKind.Work, string? briefing = DefaultBriefing, bool mayDecline = false)
 	{
-		return new PipelineWork(RoundSandbox.CardId, CardName: "Card", RoundId: 1, Sequence: 1, kind, Attempt: 1, agent, briefing);
+		return new PipelineWork(RoundSandbox.CardId, CardName: "Card", RoundId: 1, Sequence: 1, kind, Attempt: 1, agent, briefing) { MayDecline = mayDecline };
 	}
 
 	/// <summary>Gets the full path of something under the rig's folder, outside the sandbox; it need not exist.</summary>
@@ -90,10 +91,11 @@ public sealed class HarnessRig : IAsyncDisposable
 	/// <param name="agent">The agent the round recorded, if any.</param>
 	/// <param name="kind">The kind of round.</param>
 	/// <param name="briefing">The briefing the round recorded, if any.</param>
+	/// <param name="mayDecline">Whether the challenger of a challenge round may decline.</param>
 	/// <returns>What the runner decided the round came to. The test fails when the runner does not finish within ninety seconds.</returns>
-	public async Task<RoundVerdict> RunAsync(AgentSnapshot? agent, RoundKind kind = RoundKind.Work, string? briefing = DefaultBriefing)
+	public async Task<RoundVerdict> RunAsync(AgentSnapshot? agent, RoundKind kind = RoundKind.Work, string? briefing = DefaultBriefing, bool mayDecline = false)
 	{
-		return await StartAsync(Work(agent, kind, briefing), s_defaultTimeout, Token).WithinLimitAsync();
+		return await StartAsync(Work(agent, kind, briefing, mayDecline), s_defaultTimeout, Token).WithinLimitAsync();
 	}
 
 	/// <summary>Starts a round the test controls: its timeout, its token, and the sandbox it goes through.</summary>

@@ -6,13 +6,29 @@ namespace Pyxie.Data.Services.Rules;
 public static class CardLifecycleRules
 {
 	/// <summary>Gets the lanes shown on the board, in display order. <see cref="CardLane.Closed"/> is not a board lane.</summary>
-	public static IReadOnlyList<CardLane> BoardLanes { get; } = Array.AsReadOnly<CardLane>([CardLane.Queue, CardLane.InProgress, CardLane.Gates, CardLane.Review, CardLane.Complete]);
+	public static IReadOnlyList<CardLane> BoardLanes { get; } = Array.AsReadOnly<CardLane>([CardLane.Queue, CardLane.InProgress, CardLane.Gates, CardLane.Review, CardLane.Challenge, CardLane.Complete]);
 
 	/// <summary>Gets the lanes of finished cards: merged, and perhaps closed out. Agents assigned to unfinished cards must stay assigned.</summary>
 	public static IReadOnlyList<CardLane> FinishedLanes { get; } = Array.AsReadOnly<CardLane>([CardLane.Complete, CardLane.Closed]);
 
 	/// <summary>Gets the lane new cards join, at the bottom, and the lane the pipeline takes new work from, at the top. Cards the pipeline stops wait here too.</summary>
 	public static CardLane EntryLane => CardLane.Queue;
+
+	/// <summary>Gets a lane's position in pipeline order. The values of <see cref="CardLane"/> are not in that order, so anything that sorts by lane sorts by this.</summary>
+	/// <param name="lane">The lane.</param>
+	/// <returns>The position in <see cref="BoardLanes"/>, or the position after the last of them for <see cref="CardLane.Closed"/>.</returns>
+	public static int OrderOf(CardLane lane)
+	{
+		for (int position = 0; position < BoardLanes.Count; position++)
+		{
+			if (BoardLanes[position] == lane)
+			{
+				return position;
+			}
+		}
+
+		return BoardLanes.Count;
+	}
 
 	/// <summary>Determines whether people may add a card in a lane. New cards enter the <see cref="EntryLane"/> and nowhere else.</summary>
 	/// <param name="lane">The lane.</param>

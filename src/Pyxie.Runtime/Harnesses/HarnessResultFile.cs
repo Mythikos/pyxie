@@ -35,7 +35,7 @@ public static class HarnessResultFile
 	/// <summary>Checks the text of a result file.</summary>
 	/// <param name="text">The file's text.</param>
 	/// <param name="kind">The kind of round the agent ran.</param>
-	/// <returns>The verdict, or <see langword="null"/> with a reason when the text is not a valid result.</returns>
+	/// <returns>The verdict, or <see langword="null"/> with a reason when the text is not a valid result. A challenger's finding without proof is unproven, and one with proof has the proof at the end of its report (see <see cref="PipelineContract.WithProof"/>).</returns>
 	public static (RoundVerdict? Verdict, string? Problem) Parse(string text, RoundKind kind)
 	{
 		string words = string.Join(", ", PipelineContract.OutcomeWords(kind));
@@ -55,7 +55,9 @@ public static class HarnessResultFile
 				return (null, $"{PipelineContract.ResultFile} has outcome \"{outcome}\"; a {kind.DisplayName()} round reports one of: {words}.");
 			}
 
-			return (new RoundVerdict(result, ReadString(root, "note"), ReadString(root, "report")), null);
+			(RoundResult recorded, string? report) = PipelineContract.WithProof(kind, result, ReadString(root, "report"), ReadProof(root));
+
+			return (new RoundVerdict(recorded, ReadString(root, "note"), report), null);
 		}
 		catch (JsonException exception)
 		{
@@ -65,16 +67,45 @@ public static class HarnessResultFile
 
 	private static string? ReadString(JsonElement root, string name)
 	{
+		return Find(root, name) is JsonElement value ? Text(value) : null;
+	}
+
+	// A list or an object is a natural way to give the proof of several findings, so its JSON text is the proof, unless there is nothing in it.
+	private static string? ReadProof(JsonElement root)
+	{
+		return Find(root, PipelineContract.ProofField) is JsonElement value && HasContent(value) ? Text(value) : null;
+	}
+
+	// A yes or no says whether there is proof, not what it is, so it counts as nothing, as blank text does.
+	private static bool HasContent(JsonElement value)
+	{
+		return value.ValueKind switch
+		{
+			JsonValueKind.String => !string.IsNullOrWhiteSpace(value.GetString()),
+			JsonValueKind.Number => true,
+			JsonValueKind.Array => value.EnumerateArray().Any(HasContent),
+			JsonValueKind.Object => value.EnumerateObject().Any(property => HasContent(property.Value)),
+			_ => false,
+		};
+	}
+
+	private static string? Text(JsonElement value)
+	{
+		return value.ValueKind switch
+		{
+			JsonValueKind.String => value.GetString(),
+			JsonValueKind.Null or JsonValueKind.Undefined => null,
+			_ => value.GetRawText(),
+		};
+	}
+
+	private static JsonElement? Find(JsonElement root, string name)
+	{
 		foreach (JsonProperty property in root.EnumerateObject())
 		{
 			if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
 			{
-				return property.Value.ValueKind switch
-				{
-					JsonValueKind.String => property.Value.GetString(),
-					JsonValueKind.Null or JsonValueKind.Undefined => null,
-					_ => property.Value.GetRawText(),
-				};
+				return property.Value;
 			}
 		}
 

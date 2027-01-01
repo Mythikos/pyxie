@@ -16,6 +16,7 @@ public sealed class ProjectInstructionsConfiguration : IEntityTypeConfiguration<
 		builder.Property(settings => settings.Id).ValueGeneratedNever();
 		builder.Property(settings => settings.Worker).HasMaxLength(PyxieLimits.MaxInstructionTemplateLength);
 		builder.Property(settings => settings.Reviewer).HasMaxLength(PyxieLimits.MaxInstructionTemplateLength);
+		builder.Property(settings => settings.Challenger).HasMaxLength(PyxieLimits.MaxInstructionTemplateLength);
 		builder.HasData(new ProjectInstructions());
 	}
 }

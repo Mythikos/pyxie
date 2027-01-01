@@ -87,7 +87,7 @@ public sealed class PipelineOrchestratorDatabaseFailureTests
 		IReadOnlyList<CardRound> rounds = await rig.ReadRoundsAsync(card.Id);
 		Assert.Equal((RoundKind.Work, RoundOutcome.Interrupted), (rounds[0].Kind, rounds[0].Outcome));
 		Assert.Contains("Pyxie stopped", rounds[0].Note, StringComparison.Ordinal);
-		Assert.Equal(["Work:Interrupted", "Work:Completed", "Gate:Skipped", "Review:Skipped", "Merge:Merged"], rounds.Select(round => $"{round.Kind}:{round.Outcome}"));
+		Assert.Equal(["Work:Interrupted", "Work:Completed", "Gate:Skipped", "Review:Skipped", "Challenge:Skipped", "Merge:Merged"], rounds.Select(round => $"{round.Kind}:{round.Outcome}"));
 		Assert.False(rig.Orchestrator.ExecuteTask?.IsCompleted, "The pipeline survived the outage.");
 	}
 

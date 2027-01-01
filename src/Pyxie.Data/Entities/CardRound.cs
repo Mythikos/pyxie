@@ -2,7 +2,7 @@ using Pyxie.Data.Enums;
 
 namespace Pyxie.Data.Entities;
 
-/// <summary>One pass of a card through a pipeline stage: a work, gate, review, merge, or resolve round. Rounds are append-only history; the pipeline opens one when it starts a stage and closes it with an outcome, so a card's rounds show how many times it was worked, checked, and reviewed, by what, and why it was sent back. A card has at most one open round, and only while a pipeline worker owns it.</summary>
+/// <summary>One pass of a card through a pipeline stage: a work, gate, review, challenge, proof check, merge, or resolve round. Rounds are append-only history; the pipeline opens one when it starts a stage and closes it with an outcome, so a card's rounds show how many times it was worked, checked, and reviewed, by what, and why it was sent back. A card has at most one open round, and only while a pipeline worker owns it.</summary>
 public class CardRound
 {
 	/// <summary>Gets or sets the database identifier.</summary>
@@ -38,10 +38,10 @@ public class CardRound
 	/// <summary>Gets or sets how the round ended, or <see langword="null"/> while it is running.</summary>
 	public RoundOutcome? Outcome { get; set; }
 
-	/// <summary>Gets or sets the short reason shown in history. Required when the round failed, was rejected, conflicted, errored, or was blocked.</summary>
+	/// <summary>Gets or sets the short reason shown in history. Required for the outcomes <see cref="Services.Rules.PipelineRules.RequiresNote"/> names.</summary>
 	public string? Note { get; set; }
 
-	/// <summary>Gets or sets what the round produced: the worker's handoff summary, the gate output, the reviewer's findings, the merge result, or the merge agent's handoff on its resolution. Passed on to later rounds' briefings.</summary>
+	/// <summary>Gets or sets what the round produced: the worker's handoff summary, the gate output, the reviewer's findings, the challenger's finding followed by its proof, the reviewer's ruling on that proof, the merge result, or the merge agent's handoff on its resolution. Passed on to later rounds' briefings.</summary>
 	public string? Report { get; set; }
 
 	/// <summary>Gets the immutable selection of files supplied to this round.</summary>

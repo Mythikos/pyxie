@@ -20,7 +20,8 @@ public sealed class AgentConfiguration : IEntityTypeConfiguration<Agent>
 		// Case-insensitive uniqueness is enforced by the services; the index guards exact duplicates on any provider.
 		builder.HasIndex(agent => agent.Name).IsUnique();
 
-		// At most one merge agent is enforced by the services; the provider makes this index unique over the merge agent alone, since a filtered index needs provider SQL.
+		// At most one merge agent and at most one challenger are enforced by the services; the provider makes these indexes unique over the agent that has the role alone, since a filtered index needs provider SQL.
 		builder.HasIndex(agent => agent.CanMerge);
+		builder.HasIndex(agent => agent.CanChallenge);
 	}
 }

@@ -1,4 +1,5 @@
 using Pyxie.Data.Entities;
+using Pyxie.Data.Enums;
 using Pyxie.Data.Limits;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Web.Components.Board.Models;
@@ -22,6 +23,8 @@ public sealed class CardFormModelTests
 		Assert.Equal(CardFormModel.NoSelection, form.WorkerAgentId);
 		Assert.Equal(CardFormModel.NoSelection, form.ReviewerAgentId);
 		Assert.Equal(PyxieLimits.DefaultAttemptLimit, form.AttemptLimit);
+		Assert.Null(form.Challenge);
+		Assert.Equal(CardChallenge.ChallengersChoice, form.ShownChallenge);
 		Assert.False(form.IsValid, "A new card needs a name, a description, a category, and a worker before it can be saved.");
 	}
 
@@ -49,6 +52,21 @@ public sealed class CardFormModelTests
 		Assert.Equal(CardFormModel.NoSelection, form.ReviewerAgentId);
 	}
 
+	[Theory]
+	[InlineData(CardChallenge.Never)]
+	[InlineData(CardChallenge.ChallengersChoice)]
+	[InlineData(CardChallenge.Always)]
+	public void FromCard_ShowsTheStoredChallengeSettingAndNotTheDefaultOfANewCard(CardChallenge challenge)
+	{
+		WorkCard card = StoredCard();
+		card.Challenge = challenge;
+
+		CardFormModel form = CardFormModel.FromCard(card);
+
+		Assert.Equal(challenge, form.ShownChallenge);
+		Assert.Equal(challenge, form.ToInput().Challenge);
+	}
+
 	[Fact]
 	public void ToInput_TrimsTextAndCarriesEveryChoice()
 	{
@@ -60,11 +78,12 @@ public sealed class CardFormModelTests
 			WorkerAgentId = WorkerId,
 			ReviewerAgentId = ReviewerId,
 			AttemptLimit = 7,
+			Challenge = CardChallenge.Always,
 		};
 
 		CardInput input = form.ToInput();
 
-		Assert.Equal(new CardInput("Fix the login", "Users cannot sign in.", CategoryId, WorkerId, ReviewerId, 7), input);
+		Assert.Equal(new CardInput("Fix the login", "Users cannot sign in.", CategoryId, WorkerId, ReviewerId, 7) { Challenge = CardChallenge.Always }, input);
 	}
 
 	[Fact]
@@ -168,6 +187,7 @@ public sealed class CardFormModelTests
 	[InlineData(nameof(CardFormModel.WorkerAgentId))]
 	[InlineData(nameof(CardFormModel.ReviewerAgentId))]
 	[InlineData(nameof(CardFormModel.AttemptLimit))]
+	[InlineData(nameof(CardFormModel.Challenge))]
 	public void DiffersFrom_IsTrueWhenAnyFieldChanged(string field)
 	{
 		WorkCard card = StoredCard(reviewerAgentId: ReviewerId);
@@ -189,6 +209,9 @@ public sealed class CardFormModelTests
 				break;
 			case nameof(CardFormModel.ReviewerAgentId):
 				form.ReviewerAgentId = CardFormModel.NoSelection;
+				break;
+			case nameof(CardFormModel.Challenge):
+				form.Challenge = CardChallenge.Always;
 				break;
 			default:
 				form.AttemptLimit = card.AttemptLimit + 1;

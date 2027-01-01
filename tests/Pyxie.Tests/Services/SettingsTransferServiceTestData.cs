@@ -26,7 +26,7 @@ public static class SettingsTransferServiceTestData
 	public static string DefaultDockerfile => SandboxSettingsInputRules.NormalizeDockerfile(SandboxDefaults.Dockerfile);
 
 	/// <summary>Gets a distinct, valid value for every instructions field.</summary>
-	public static InstructionTemplates CustomInstructions { get; } = new("Code to the project standards.\n", "Review conventions.\r\n");
+	public static InstructionTemplates CustomInstructions { get; } = new("Code to the project standards.\n", "Review conventions.\r\n", "Break the conventions.\n");
 
 	/// <summary>Gets every section, as a new set each time.</summary>
 	public static IReadOnlySet<TransferSection> Every => new HashSet<TransferSection>(Enum.GetValues<TransferSection>());

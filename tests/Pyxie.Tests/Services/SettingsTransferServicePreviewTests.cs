@@ -43,7 +43,7 @@ public sealed class SettingsTransferServicePreviewTests
 		AssertChanges(preview, TransferSection.Gates, added: ["New"], changed: ["Build"], removed: ["Lint", "Old"], reordered: true);
 		AssertChanges(preview, TransferSection.Categories, added: ["Research"], changed: ["bug", "Feature"], removed: ["Chore"], reordered: false);
 		AssertChanges(preview, TransferSection.Sandbox, added: [], changed: ["Dockerfile"], removed: [], reordered: false);
-		AssertChanges(preview, TransferSection.Instructions, added: [], changed: ["Worker briefing", "Reviewer briefing"], removed: [], reordered: false);
+		AssertChanges(preview, TransferSection.Instructions, added: [], changed: ["Worker briefing", "Reviewer briefing", "Challenger briefing"], removed: [], reordered: false);
 	}
 
 	[Fact]

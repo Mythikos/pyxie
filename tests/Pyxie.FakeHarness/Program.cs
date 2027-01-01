@@ -62,6 +62,11 @@ internal static class Program
 			await File.WriteAllTextAsync(full, content);
 		}
 
+		foreach (IGrouping<string, FakeAttachment> output in run.Attachments.GroupBy(attachment => attachment.OutputFolder))
+		{
+			await AttachAsync(output.Key, [.. output]);
+		}
+
 		foreach (IReadOnlyList<string> git in run.GitCommands)
 		{
 			int code = await RunGitAsync(git);
@@ -87,7 +92,7 @@ internal static class Program
 		}
 		else if (run.WriteResult)
 		{
-			await WriteResultAsync(JsonSerializer.Serialize(new { outcome = run.Outcome, note = run.Note, report = run.Report }));
+			await WriteResultAsync(JsonSerializer.Serialize(new { outcome = run.Outcome, note = run.Note, report = run.Report, proof = run.Proof }));
 		}
 
 		return run.ExitCode;
@@ -111,6 +116,20 @@ internal static class Program
 		await Console.Error.WriteAsync(await errors);
 
 		return process.ExitCode;
+	}
+
+	// Publishes files with the version 1 manifest that pyxie-attach writes in a real sandbox.
+	private static async Task AttachAsync(string outputFolder, IReadOnlyList<FakeAttachment> attachments)
+	{
+		string media = Path.Combine(outputFolder, "media");
+		Directory.CreateDirectory(Path.Combine(media, "files"));
+		foreach (FakeAttachment attachment in attachments)
+		{
+			await File.WriteAllTextAsync(Path.Combine(media, "files", attachment.Name), attachment.Content);
+		}
+
+		var files = attachments.Select(attachment => new { path = $"files/{attachment.Name}", name = attachment.Name });
+		await File.WriteAllTextAsync(Path.Combine(media, "manifest.json"), JsonSerializer.Serialize(new { version = 1, files }));
 	}
 
 	private static async Task WriteResultAsync(string text)

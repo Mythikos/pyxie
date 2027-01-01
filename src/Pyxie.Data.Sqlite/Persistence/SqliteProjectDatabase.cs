@@ -17,7 +17,7 @@ public sealed class SqliteProjectDatabase : IProjectDatabase
 	private const int SqliteNotADatabase = 26;
 	private const string BackupsFolder = "backups";
 
-	// Builds between v1.0.0 and v1.1 regenerated v1.0.0's InitialCreate with the schema that AddProjectInstructions now adds to it, so a database made by one is up to date but records a migration this build does not have.
+	// Builds between v1.0.0 and v1.1 regenerated v1.0.0's InitialCreate with the schema that AddProjectInstructions now adds to it, so a database made by one is where that migration leaves it but records a migration this build does not have.
 	private const string ReleasedInitialCreate = "20261119015722_InitialCreate";
 	private const string RegeneratedInitialCreate = "20261121085826_InitialCreate";
 	private const string AddProjectInstructions = "20261229155603_AddProjectInstructions";

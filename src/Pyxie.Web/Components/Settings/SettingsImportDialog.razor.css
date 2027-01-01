@@ -13,8 +13,9 @@
 	gap: 4px;
 }
 
-/* What a section would remove is the consequence the person agrees to, so it reads at full strength. */
-.import-removes {
+/* What a section would remove, and what it does to cards, is the consequence the person agrees to, so it reads at full strength. */
+.import-removes,
+.import-notice {
 	padding-left: 24px;
 	color: var(--pyx-text);
 	font-size: 13px;

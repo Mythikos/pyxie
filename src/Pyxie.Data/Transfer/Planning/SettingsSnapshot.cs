@@ -30,16 +30,16 @@ internal sealed record SettingsSnapshot(IReadOnlyList<Agent> Agents, IReadOnlyLi
 		return new SettingsSnapshot(agents, gates, categories, sandbox, instructions);
 	}
 
-	/// <summary>Identifies both sides of the reviewed change in one section, including stored row identities and incoming values in file order.</summary>
+	/// <summary>Identifies both sides of the reviewed change in one section, including stored row identities, incoming values in file order, and whether the file says anything about challenging.</summary>
 	/// <param name="section">The section being reviewed.</param>
 	/// <param name="incoming">The normalized settings the import would apply.</param>
 	public string RevisionOf(TransferSection section, ProjectSettings incoming) => section switch
 	{
-		TransferSection.Agents => SettingsRevision.Hash(new { Stored = Agents, Incoming = incoming.Agents }),
+		TransferSection.Agents => SettingsRevision.Hash(new { Stored = Agents, Incoming = incoming.Agents, incoming.StatesChallenging }),
 		TransferSection.Gates => SettingsRevision.Hash(new { Stored = Gates, Incoming = incoming.Gates }),
 		TransferSection.Categories => SettingsRevision.Hash(new { Stored = Categories, Incoming = incoming.Categories }),
 		TransferSection.Sandbox => SettingsRevision.Hash(new { Stored = SandboxSettingsStore.EffectiveDockerfile(Sandbox), Incoming = incoming.Sandbox }),
-		TransferSection.Instructions => SettingsRevision.Hash(new { Stored = Instructions, Incoming = incoming.Instructions }),
+		TransferSection.Instructions => SettingsRevision.Hash(new { Stored = Instructions, Incoming = incoming.Instructions, incoming.StatesChallenging }),
 		_ => throw new ArgumentOutOfRangeException(nameof(section)),
 	};
 

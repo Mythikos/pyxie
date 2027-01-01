@@ -12,18 +12,22 @@ using Pyxie.Data.Transfer.Files.V1;
 using Pyxie.Data.Transfer.Files.V3;
 using Pyxie.Data.Transfer.Files.V4;
 using Pyxie.Data.Transfer.Files.V5;
+using Pyxie.Data.Transfer.Files.V7;
 
 namespace Pyxie.Data.Transfer.Files;
 
 /// <summary>Reads the frozen settings file versions and writes the current contract. File-shape errors are reported before the per-section editor rules are applied at import.</summary>
 internal static class SettingsFileCodec
 {
+	// The first version that says which agent is the challenger and holds its briefing.
+	private const int ChallengingVersion = 7;
+
 	// The file is downloaded as an attachment and never put in a page, so the characters a Dockerfile and agent arguments are full of, such as & and ', are written as they are.
 	private static readonly JsonSerializerOptions s_options = new(SettingsJsonContextV1.Default.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 	private static readonly JsonTypeInfo<SettingsDocumentV1> s_document = (JsonTypeInfo<SettingsDocumentV1>)s_options.GetTypeInfo(typeof(SettingsDocumentV1));
 
-	private static readonly JsonSerializerOptions s_currentOptions = new(SettingsJsonContextV5.Default.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-	private static readonly JsonTypeInfo<SettingsDocumentV5> s_current = (JsonTypeInfo<SettingsDocumentV5>)s_currentOptions.GetTypeInfo(typeof(SettingsDocumentV5));
+	private static readonly JsonSerializerOptions s_currentOptions = new(SettingsJsonContextV7.Default.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+	private static readonly JsonTypeInfo<SettingsDocumentV7> s_current = (JsonTypeInfo<SettingsDocumentV7>)s_currentOptions.GetTypeInfo(typeof(SettingsDocumentV7));
 
 	/// <summary>Reads a supported file whose envelope (format and version) was checked.</summary>
 	/// <param name="version">The validated file version, which selects the harness vocabulary.</param>
@@ -33,15 +37,21 @@ internal static class SettingsFileCodec
 	{
 		SettingsDocumentV1? document;
 		SettingsDocumentV3? modern = null;
+		SettingsDocumentV7? current = null;
 		try
 		{
-			if (version >= 3)
+			if (version >= ChallengingVersion)
+			{
+				current = JsonSerializer.Deserialize(content, s_current);
+				document = current is null ? null : new SettingsDocumentV1 { Agents = current.Agents?.ToList<AgentEntryV1?>(), Categories = current.Categories, Gates = current.Gates, Sandbox = current.Sandbox };
+			}
+			else if (version >= 3)
 			{
 				modern = version switch
 				{
 					3 => JsonSerializer.Deserialize(content, SettingsJsonContextV3.Default.SettingsDocumentV3),
 					4 => JsonSerializer.Deserialize(content, SettingsJsonContextV4.Default.SettingsDocumentV4),
-					_ => JsonSerializer.Deserialize(content, s_current),
+					_ => JsonSerializer.Deserialize(content, SettingsJsonContextV5.Default.SettingsDocumentV5),
 				};
 				document = modern is null ? null : new SettingsDocumentV1 { Agents = modern.Agents?.ToList<AgentEntryV1?>(), Categories = modern.Categories, Gates = modern.Gates, Sandbox = modern.Sandbox };
 			}
@@ -64,7 +74,8 @@ internal static class SettingsFileCodec
 		}
 
 		List<string> problems = [];
-		ProjectSettings settings = new(ReadAgents(document.Agents, version, problems), ReadGates(document.Gates, problems), ReadCategories(document.Categories, problems), ReadSandbox(document.Sandbox, problems), ReadInstructions(modern, problems));
+		// An older version says nothing about challenging, so an import of it leaves the project's challenger and its instructions alone.
+		ProjectSettings settings = new(ReadAgents(document.Agents, version, problems), ReadGates(document.Gates, problems), ReadCategories(document.Categories, problems), ReadSandbox(document.Sandbox, problems), current is null ? ReadInstructions(modern, problems) : ReadInstructions(current, problems)) { StatesChallenging = version >= ChallengingVersion };
 		if (problems.Count > 0)
 		{
 			return ServiceResult<ProjectSettings>.Failure(string.Join("\n", problems));
@@ -78,15 +89,15 @@ internal static class SettingsFileCodec
 	/// <returns>The file's content.</returns>
 	public static byte[] Write(ProjectSettings settings)
 	{
-		SettingsDocumentV5 document = new()
+		SettingsDocumentV7 document = new()
 		{
 			Format = SettingsFileFormat.Name,
 			Version = SettingsFileFormat.CurrentVersion,
-			Agents = settings.Agents?.Select(agent => (AgentEntryV3?)new AgentEntryV3 { Authentication = AuthenticationToken(agent.Authentication), Name = agent.Name, Harness = HarnessTokens.ToToken(agent.Harness), Command = agent.Command, Arguments = agent.Arguments, CanWork = agent.CanWork, CanReview = agent.CanReview, CanMerge = agent.CanMerge }).ToList(),
+			Agents = settings.Agents?.Select(agent => (AgentEntryV7?)new AgentEntryV7 { Authentication = AuthenticationToken(agent.Authentication), Name = agent.Name, Harness = HarnessTokens.ToToken(agent.Harness), Command = agent.Command, Arguments = agent.Arguments, CanWork = agent.CanWork, CanReview = agent.CanReview, CanMerge = agent.CanMerge, CanChallenge = agent.CanChallenge }).ToList(),
 			Gates = settings.Gates?.Select(gate => (GateEntryV1?)new GateEntryV1 { Name = gate.Name, Command = gate.Command, Arguments = gate.Arguments, TimeoutMinutes = gate.TimeoutMinutes, Enabled = gate.IsEnabled }).ToList(),
 			Categories = settings.Categories?.Select(category => (CategoryEntryV1?)new CategoryEntryV1 { Name = category.Name, Color = category.Color.ToString() }).ToList(),
 			Sandbox = settings.Sandbox is SandboxSettingsInput sandbox ? new SandboxEntryV1 { Dockerfile = sandbox.Dockerfile } : null,
-			Instructions = settings.Instructions is { } instructions ? new InstructionsEntryV5 { Worker = instructions.Worker, Reviewer = instructions.Reviewer } : null,
+			Instructions = settings.Instructions is { } instructions ? new InstructionsEntryV7 { Worker = instructions.Worker, Reviewer = instructions.Reviewer, Challenger = instructions.Challenger } : null,
 		};
 
 		return [.. JsonSerializer.SerializeToUtf8Bytes(document, s_current), (byte)'\n'];
@@ -125,6 +136,11 @@ internal static class SettingsFileCodec
 			Require(entry.CanWork, "canWork", label, problems);
 			Require(entry.CanReview, "canReview", label, problems);
 			Require(entry.CanMerge, "canMerge", label, problems);
+			AgentEntryV7? challenging = entry as AgentEntryV7;
+			if (challenging is not null)
+			{
+				Require(challenging.CanChallenge, "canChallenge", label, problems);
+			}
 
 			HarnessKind harness = default;
 			if (entry.Harness is string token && !HarnessTokens.TryRead(token, version, out harness))
@@ -153,7 +169,7 @@ internal static class SettingsFileCodec
 
 			if (problems.Count == before && entry is { Name: string name, Command: string command, Arguments: string arguments, CanWork: bool canWork, CanReview: bool canReview, CanMerge: bool canMerge })
 			{
-				agents.Add(new AgentInput(name, harness, command, arguments, canWork, canReview, canMerge) { Authentication = authentication });
+				agents.Add(new AgentInput(name, harness, command, arguments, canWork, canReview, canMerge, challenging?.CanChallenge ?? false) { Authentication = authentication });
 			}
 		}
 
@@ -258,11 +274,24 @@ internal static class SettingsFileCodec
 		return document is SettingsDocumentV5 { Instructions: { } instructions } ? ReadBriefings(instructions.Worker, instructions.Reviewer, problems) : null;
 	}
 
+	private static InstructionTemplates? ReadInstructions(SettingsDocumentV7 document, List<string> problems)
+	{
+		if (document.Instructions is not { } instructions)
+		{
+			return null;
+		}
+
+		InstructionTemplates? templates = ReadBriefings(instructions.Worker, instructions.Reviewer, problems);
+		Require(instructions.Challenger, "challenger", "The instructions section", problems);
+		return templates is null || instructions.Challenger is null ? null : templates with { Challenger = instructions.Challenger };
+	}
+
+	// The challenger briefing is a placeholder until a version that has one fills it in (ProjectSettings.StatesChallenging).
 	private static InstructionTemplates? ReadBriefings(string? worker, string? reviewer, List<string> problems)
 	{
 		Require(worker, "worker", "The instructions section", problems);
 		Require(reviewer, "reviewer", "The instructions section", problems);
-		return worker is null || reviewer is null ? null : new InstructionTemplates(worker, reviewer);
+		return worker is null || reviewer is null ? null : new InstructionTemplates(worker, reviewer, InstructionTemplates.Default.Challenger);
 	}
 
 	// An item is named by its name where it has one, and otherwise by its place in its list, counted from 1.

@@ -15,7 +15,7 @@ public partial class RoleInstructionEditor
 
 	private int _scenario;
 
-	/// <summary>Gets or sets the work or review role.</summary>
+	/// <summary>Gets or sets the round whose briefing is edited: work, review, or challenge.</summary>
 	[Parameter, EditorRequired]
 	public RoundKind Kind { get; set; }
 
@@ -31,7 +31,13 @@ public partial class RoleInstructionEditor
 	[Parameter]
 	public EventCallback<string> TemplateChanged { get; set; }
 
-	private string RoleLabel => Kind == RoundKind.Work ? "Worker instructions" : "Reviewer instructions";
+	private string RoleLabel => Kind switch
+	{
+		RoundKind.Work => "Worker instructions",
+		RoundKind.Review => "Reviewer instructions",
+		RoundKind.Challenge => "Challenger instructions",
+		_ => throw new InvalidOperationException($"{Kind} rounds have no instructions to edit."),
+	};
 
 	private Task OnTemplateEditedAsync(string text) => TemplateChanged.InvokeAsync(InstructionEditorText.ApplyEdit(Template, SavedTemplate, text));
 

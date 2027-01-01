@@ -10,7 +10,7 @@ using Pyxie.Runtime.Orchestration;
 
 namespace Pyxie.Web.Components.Settings;
 
-/// <summary>Edits the two roles as a single versioned project setting, keeping their independent drafts while switching roles.</summary>
+/// <summary>Edits every role's instructions as a single versioned project setting, keeping their independent drafts while switching roles.</summary>
 public partial class InstructionSettingsEditor : IDisposable
 {
 	private readonly CancellationTokenSource _disposed = new();
@@ -59,15 +59,31 @@ public partial class InstructionSettingsEditor : IDisposable
 		}
 	}
 
-	private void RestoreWorker()
+	private static string Of(InstructionTemplates templates, RoundKind role)
 	{
-		_draft = _draft with { Worker = InstructionTemplates.Default.Worker };
-		_error = null;
+		return role switch
+		{
+			RoundKind.Work => templates.Worker,
+			RoundKind.Review => templates.Reviewer,
+			RoundKind.Challenge => templates.Challenger,
+			_ => throw new ArgumentOutOfRangeException(nameof(role), role, "This role has no instructions to edit."),
+		};
 	}
 
-	private void RestoreReviewer()
+	private static InstructionTemplates With(InstructionTemplates templates, RoundKind role, string text)
 	{
-		_draft = _draft with { Reviewer = InstructionTemplates.Default.Reviewer };
+		return role switch
+		{
+			RoundKind.Work => templates with { Worker = text },
+			RoundKind.Review => templates with { Reviewer = text },
+			RoundKind.Challenge => templates with { Challenger = text },
+			_ => throw new ArgumentOutOfRangeException(nameof(role), role, "This role has no instructions to edit."),
+		};
+	}
+
+	private void RestoreDefault(RoundKind role)
+	{
+		_draft = With(_draft, role, Of(InstructionTemplates.Default, role));
 		_error = null;
 	}
 

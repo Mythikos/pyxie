@@ -26,6 +26,7 @@ public static class CardAssert
 		Compare(changes, nameof(WorkCard.AttemptLimit), original.AttemptLimit, stored.AttemptLimit);
 		Compare(changes, nameof(WorkCard.Attempt), original.Attempt, stored.Attempt);
 		Compare(changes, nameof(WorkCard.ResumeRound), original.ResumeRound, stored.ResumeRound);
+		Compare(changes, nameof(WorkCard.Challenge), original.Challenge, stored.Challenge);
 		Compare(changes, nameof(WorkCard.Version), original.Version, stored.Version);
 		Compare(changes, nameof(WorkCard.CategoryId), original.CategoryId, stored.CategoryId);
 		Compare(changes, nameof(WorkCard.WorkerAgentId), original.WorkerAgentId, stored.WorkerAgentId);

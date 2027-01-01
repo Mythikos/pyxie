@@ -108,7 +108,7 @@ public sealed class SettingsFileCoverageTests
 		Gate gate = new();
 		Category category = new();
 		SandboxSettings sandbox = new();
-		ProjectInstructions instructions = new() { Worker = "work", Reviewer = "review" };
+		ProjectInstructions instructions = new() { Worker = "work", Reviewer = "review", Challenger = "challenge" };
 		object owner = entityName switch
 		{
 			nameof(Agent) => agent,

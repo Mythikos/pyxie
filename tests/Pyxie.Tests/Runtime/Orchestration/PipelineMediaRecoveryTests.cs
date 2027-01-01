@@ -3,9 +3,12 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Entities;
+using Pyxie.Data.Enums;
 using Pyxie.Data.Services;
+using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Media;
+using Pyxie.Runtime.Sandboxes;
 using Pyxie.Runtime.Workspaces;
 using Pyxie.Tests.Support;
 
@@ -15,6 +18,42 @@ namespace Pyxie.Tests.Runtime.Orchestration;
 
 public sealed class PipelineMediaRecoveryTests
 {
+	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
+	public async Task Restart_ImportsWhatAnInterruptedChallengeOrProofCheckPublished(RoundKind kind)
+	{
+		CancellationToken token = TestContext.Current.CancellationToken;
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		await harness.ConnectRepositoryAsync(source);
+		Agent worker = await harness.AddWorkerAsync("Worker");
+		Agent reviewer = await harness.AddReviewerAsync("Reviewer");
+		await harness.AddChallengerAsync("Challenger");
+		WorkCard card = await harness.AddCardAsync("Left running", worker, reviewer);
+		await using AsyncServiceScope scope = harness.CreateScope();
+		ICardPipelineService pipeline = scope.ServiceProvider.GetRequiredService<ICardPipelineService>();
+		PipelineWork work = await pipeline.ClaimNextAsync(token) ?? throw new InvalidOperationException("No work.");
+		while (work.Kind != kind)
+		{
+			RoundResult result = work.Kind == RoundKind.Challenge ? RoundResult.Failed : RoundResult.Succeeded;
+			work = ResultAssert.Succeeded(await pipeline.RecordResultAsync(work.RoundId, result, new RoundReport("noted", null), token)) ?? throw new InvalidOperationException($"No {kind} round opened.");
+		}
+
+		string output = harness.OutputFolder(card.Id, SandboxRole.Review);
+		Directory.CreateDirectory(Path.Combine(output, "media", "files"));
+		await File.WriteAllTextAsync(Path.Combine(output, "..", "media-round"), work.RoundId.ToString(CultureInfo.InvariantCulture), token);
+		await File.WriteAllTextAsync(Path.Combine(output, "media", "files", "repro.sh"), "exit 1", token);
+		await File.WriteAllTextAsync(Path.Combine(output, "media", "manifest.json"), "{\"version\":1,\"files\":[{\"path\":\"files/repro.sh\",\"name\":\"repro.sh\"}]}", token);
+
+		await harness.StartOrchestratorAsync();
+		await harness.WaitUntilAsync(async () => !(await harness.GetBoardAsync()).Any(item => item.History.IsRunning), "interrupted media recovery", RuntimeTestTimeouts.Wait);
+
+		MediaFile file = Assert.Single(ResultAssert.Succeeded(await scope.ServiceProvider.GetRequiredService<ICardMediaService>().ListAsync(harness.OpenProject.Current?.Id ?? 0, card.Id, token)));
+		Assert.Equal(("repro.sh", work.RoundId), (file.Name, file.RoundId));
+		Assert.Equal((kind, RoundOutcome.Interrupted), ((await harness.GetHistoryAsync(card.Id))[^1].Kind, (await harness.GetHistoryAsync(card.Id))[^1].Outcome));
+	}
+
 	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
 	[InlineData(true)]
 	[InlineData(false)]

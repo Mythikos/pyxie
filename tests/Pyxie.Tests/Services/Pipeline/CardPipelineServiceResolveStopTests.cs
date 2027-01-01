@@ -11,7 +11,7 @@ namespace Pyxie.Tests.Services.Pipeline;
 /// <summary>A conflict, an error, or a block in a resolve round uses attempts and stops the card like any other round: the card waits in Error at the top of the Queue until a person retries it, and the retry resumes at the resolve round, or at work when the project no longer has a merge agent. A resolve round cannot fail.</summary>
 public sealed class CardPipelineServiceResolveStopTests
 {
-	private const string NoteRequired = "A note is required when a round fails, is rejected, conflicts, errors, or is blocked.";
+	private const string NoteRequired = "A note is required when a round fails, is rejected, conflicts, errors, or is blocked, and when a challenge ends in a finding, a ruling, or a refusal to challenge.";
 
 	private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -64,7 +64,7 @@ public sealed class CardPipelineServiceResolveStopTests
 		Assert.Equal(RoundKind.Resolve, stored.ResumeRound);
 		Assert.Equal("Card,Waiting", await TestData.ReadLaneNamesAsync(rig.Database, CardLane.Queue));
 		List<CardRound> rounds = await TestData.ReadRoundsAsync(rig.Database, card.Id);
-		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Merge@1:Conflicted"], rounds.Select(PipelineRoundLog.Describe));
+		Assert.Equal(["Work@1:Completed", "Gate@1:Passed", "Review@1:Approved", "Challenge@1:Skipped", "Merge@1:Conflicted"], rounds.Select(PipelineRoundLog.Describe));
 		Assert.DoesNotContain(rounds, round => round.Outcome is null);
 		Assert.Equal("Waiting", (await rig.ClaimAsync()).CardName);
 	}
@@ -99,7 +99,7 @@ public sealed class CardPipelineServiceResolveStopTests
 		Assert.Equal(PipelineRig.MergerName, again.Agent?.Name);
 		Assert.NotNull(again.Briefing);
 		string previous = BriefingSections.Get(again.Briefing, "How the previous attempt ended");
-		Assert.Contains("Round 5, attempt 2, Resolve, Errored by Merger.", previous, StringComparison.Ordinal);
+		Assert.Contains("Round 6, attempt 2, Resolve, Errored by Merger.", previous, StringComparison.Ordinal);
 		Assert.Contains("The merge agent crashed", previous, StringComparison.Ordinal);
 		Assert.Contains("PARTIALWORK", previous, StringComparison.Ordinal);
 		Assert.Contains("CONFLICTREPORT", BriefingSections.Get(again.Briefing, "Why the merge stopped"), StringComparison.Ordinal);
@@ -169,7 +169,7 @@ public sealed class CardPipelineServiceResolveStopTests
 		Assert.NotNull(resumed.Briefing);
 		Assert.Contains("Needs a person to say which side wins", BriefingSections.Get(resumed.Briefing, "How the previous attempt ended"), StringComparison.Ordinal);
 		Assert.Contains("CONFLICTREPORT", BriefingSections.Get(resumed.Briefing, "Why the merge stopped"), StringComparison.Ordinal);
-		Assert.Contains("- Stage: Resolve (attempt 1 of 5; round 6 of this card)", resumed.Briefing, StringComparison.Ordinal);
+		Assert.Contains("- Stage: Resolve (attempt 1 of 5; round 7 of this card)", resumed.Briefing, StringComparison.Ordinal);
 		Assert.Equal(["Resolve@2:Blocked", "Resolve@1:Open"], (await PipelineRoundLog.ReadAsync(rig.Database, card.Id)).TakeLast(2));
 		WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);
 		Assert.NotNull(stored);

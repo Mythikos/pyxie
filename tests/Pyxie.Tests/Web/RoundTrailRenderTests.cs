@@ -34,6 +34,12 @@ public sealed class RoundTrailRenderTests
 	[InlineData(RoundOutcome.Skipped, "muted")]
 	[InlineData(RoundOutcome.Interrupted, "muted")]
 	[InlineData(RoundOutcome.Outdated, "warning")]
+	[InlineData(RoundOutcome.Held, "success")]
+	[InlineData(RoundOutcome.Dismissed, "success")]
+	[InlineData(RoundOutcome.Challenged, "danger")]
+	[InlineData(RoundOutcome.Upheld, "danger")]
+	[InlineData(RoundOutcome.Unproven, "warning")]
+	[InlineData(RoundOutcome.Declined, "muted")]
 	public async Task Render_TonesASquareByTheOutcomeOfItsRound(RoundOutcome outcome, string tone)
 	{
 		string html = await RenderAsync(Round(1, RoundKind.Work, outcome));
@@ -44,6 +50,8 @@ public sealed class RoundTrailRenderTests
 	[Theory]
 	[InlineData(RoundKind.Work, "work")]
 	[InlineData(RoundKind.Review, "work")]
+	[InlineData(RoundKind.Challenge, "work")]
+	[InlineData(RoundKind.ProofCheck, "work")]
 	[InlineData(RoundKind.Gate, "gate")]
 	[InlineData(RoundKind.Resolve, "resolve")]
 	[InlineData(RoundKind.Merge, "merge")]
@@ -73,9 +81,11 @@ public sealed class RoundTrailRenderTests
 			Round(5, RoundKind.Resolve, RoundOutcome.Resolved),
 			Round(6, RoundKind.Gate, RoundOutcome.Skipped),
 			Round(7, RoundKind.Merge, RoundOutcome.Interrupted),
-			Round(8, RoundKind.Merge, outcome: null));
+			Round(8, RoundKind.Challenge, RoundOutcome.Challenged),
+			Round(9, RoundKind.ProofCheck, RoundOutcome.Dismissed),
+			Round(10, RoundKind.Merge, outcome: null));
 
-		Assert.Contains("aria-label=\"Rounds: work completed, gate passed, review approved, merge conflicted, resolve resolved, gate skipped, merge interrupted, merge running\"", html, StringComparison.Ordinal);
+		Assert.Contains("aria-label=\"Rounds: work completed, gate passed, review approved, merge conflicted, resolve resolved, gate skipped, merge interrupted, challenge challenged, proof check dismissed, merge running\"", html, StringComparison.Ordinal);
 	}
 
 	[Fact]

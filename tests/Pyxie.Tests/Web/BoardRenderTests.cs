@@ -44,7 +44,7 @@ public sealed class BoardRenderTests
 		string html = await page.Board.HtmlAsync();
 		List<string> lanes = [.. Regex.Matches(html, @"<section class=""lane"" aria-label=""([^""]+)""").Select(match => match.Groups[1].Value)];
 		Assert.Equal(CardLifecycleRules.BoardLanes.Select(lane => lane.DisplayName()), lanes);
-		Assert.Matches(@"<div class=""board-scroll""[^>]*><div class=""board"" style=""--lane-count: 5""", html);
+		Assert.Matches(@"<div class=""board-scroll""[^>]*><div class=""board"" style=""--lane-count: 6""", html);
 	}
 
 	[Fact]
@@ -55,12 +55,13 @@ public sealed class BoardRenderTests
 		await TestData.AddCardAsync(database, "Queued two");
 		await TestData.AddCardAsync(database, "Working card", CardLane.InProgress, attempt: 1);
 		await TestData.AddCardAsync(database, "Reviewed card", CardLane.Review, attempt: 1);
+		await TestData.AddCardAsync(database, "Challenged card", CardLane.Challenge, attempt: 1);
 		await TestData.AddCardAsync(database, "Done card", CardLane.Complete, attempt: 1);
 
 		await using BoardPage page = await BoardPage.RenderAsync(database);
 
 		string html = await page.Board.HtmlAsync();
-		(string Name, string Dot, int Count)[] expected = [("Queue", "queue", 2), ("In Progress", "in-progress", 1), ("Gates", "gates", 0), ("Review", "review", 1), ("Complete", "complete", 1)];
+		(string Name, string Dot, int Count)[] expected = [("Queue", "queue", 2), ("In Progress", "in-progress", 1), ("Gates", "gates", 0), ("Review", "review", 1), ("Challenge", "challenge", 1), ("Complete", "complete", 1)];
 		foreach ((string name, string dot, int count) in expected)
 		{
 			Assert.Matches($@"<section class=""lane"" aria-label=""{name}""[^>]*><header[^>]*><span class=""lane-dot lane-dot-{dot}""[^>]*></span>\s*<h2 class=""lane-title""[^>]*>{name}</h2>\s*<span class=""lane-count""[^>]*>{count}</span>", html);

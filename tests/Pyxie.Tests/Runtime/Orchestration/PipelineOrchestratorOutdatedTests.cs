@@ -37,9 +37,9 @@ public sealed class PipelineOrchestratorOutdatedTests
 		await harness.StopOrchestratorAsync();
 
 		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
-		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Merge:Outdated,Gate:Passed,Merge:Merged", RoundHistory.Describe(rounds));
+		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Outdated,Gate:Passed,Merge:Merged", RoundHistory.Describe(rounds));
 		Assert.Equal((1, 2, 1), (finished.Card.Attempt, finished.History.GateRounds, finished.History.ReviewRounds));
-		Assert.Contains("had moved on", rounds[3].Note, StringComparison.Ordinal);
+		Assert.Contains("had moved on", rounds[4].Note, StringComparison.Ordinal);
 		Assert.Equal("hello", await harness.Clone.ReadFileAtAsync("main", "feature.txt"));
 		Assert.Equal("from main", await harness.Clone.ReadFileAtAsync("main", "other.txt"));
 		Assert.Equal(movedMain, (await harness.Clone.RunGitAsync("rev-list", "--parents", "-n", "1", "main")).Split(' ')[1]);
@@ -67,7 +67,7 @@ public sealed class PipelineOrchestratorOutdatedTests
 		await harness.WaitForLaneAsync(card.Id, CardLane.Complete, RuntimeTestTimeouts.Wait);
 
 		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
-		Assert.Equal("Work:Completed,Gate:Skipped,Review:Approved,Merge:Outdated,Gate:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Approved,Challenge:Skipped,Merge:Outdated,Gate:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
 		Assert.All(rounds, round => Assert.Equal(1, round.Attempt));
 	}
 }

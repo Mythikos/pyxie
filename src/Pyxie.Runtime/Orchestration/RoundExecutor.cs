@@ -19,7 +19,7 @@ using Pyxie.Runtime.Workspaces;
 
 namespace Pyxie.Runtime.Orchestration;
 
-/// <summary>Runs one round for the open project and says how it went. Work, resolve, gate, and review rounds run in the card's sandbox (see <c>docs/sandboxing.md</c>): the agent for work, resolve, and review rounds, with the changes of a worker or merge agent committed and taken back into the hub afterwards, and the gates for gate rounds. Merge rounds run in the hub, without a sandbox. Failures that need a person are blocked; failures another attempt may get past are errors (see <c>docs/pipeline.md</c>). A container engine that stops answering is not the card's fault: it is thrown as <see cref="SandboxUnavailableException"/>, so the round is given back instead.</summary>
+/// <summary>Runs one round for the open project and says how it went. Every round but a merge runs in the card's sandbox (see <c>docs/sandboxing.md</c>): the gates for gate rounds, and the agent for every other kind. The changes of a worker or merge agent are committed and taken back into the hub afterwards; those of a reviewer or challenger are discarded. Merge rounds run in the hub, without a sandbox. Failures that need a person are blocked; failures another attempt may get past are errors (see <c>docs/pipeline.md</c>). A container engine that stops answering is not the card's fault: it is thrown as <see cref="SandboxUnavailableException"/>, so the round is given back instead.</summary>
 public sealed class RoundExecutor
 {
 	// A resolution's report is the merge agent's own report and then how the merge resolved the conflicts, each kept within these limits so both fit the limit of a round's report.
@@ -145,7 +145,7 @@ public sealed class RoundExecutor
 			return await _integrator.IntegrateAsync(repository, work, DescribeCardAsync, cancellationToken);
 		}
 
-		if (work.Kind is not (RoundKind.Work or RoundKind.Resolve or RoundKind.Review or RoundKind.Gate))
+		if (!work.Kind.RunsAgent() && work.Kind != RoundKind.Gate)
 		{
 			return RoundVerdict.Blocked($"Pyxie does not know how to run a {work.Kind} round.");
 		}
@@ -185,7 +185,7 @@ public sealed class RoundExecutor
 			try
 			{
 				await card.Sandbox.EndProcessesAsync(cleanup.Token);
-				string? commit = work.Kind == RoundKind.Review ? card.BaseCommit : verdict?.Result == RoundResult.Succeeded ? await _git.ResolveCommitAsync(repository.Path, $"refs/heads/{card.Branch}", cleanup.Token) : null;
+				string? commit = work.Kind.JudgesWork() ? card.BaseCommit : verdict?.Result == RoundResult.Succeeded ? await _git.ResolveCommitAsync(repository.Path, $"refs/heads/{card.Branch}", cleanup.Token) : null;
 				collected = await _media.CollectAsync(project, work.CardId, work.RoundId, card.Sandbox.OutputFolder, commit, cleanup.Token);
 			}
 			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SandboxException or SandboxUnavailableException or GitException or OperationCanceledException)

@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Entities;
+using Pyxie.Data.Enums;
 using Pyxie.Data.Media;
+using Pyxie.Data.Persistence;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Tests.Runtime.Media;
@@ -56,6 +58,24 @@ public sealed class CardMediaRenderTests
 		Assert.Contains("Dismiss failed upload", await rendered.HtmlAsync(), StringComparison.Ordinal);
 		await rendered.ClickAsync("DismissFailureAsync");
 		await rendered.RunAsync(media => { Assert.True(media.CanSave); return Task.CompletedTask; });
+	}
+
+	[Fact]
+	public async Task Output_IsLabelledWithTheNameHistoryGivesItsRound()
+	{
+		await using MediaRig rig = new();
+		WorkCard card = await TestData.AddCardAsync(rig.Pipeline.Database, "Card", CardLane.Challenge);
+		CardRound round = await TestData.AddRoundAsync(rig.Pipeline.Database, card.Id, 5, RoundKind.ProofCheck, RoundOutcome.Upheld, "Rita", note: "Valid");
+		await using (ProjectDbContext context = await rig.Pipeline.Database.ContextFactory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+		{
+			context.MediaFiles.Add(new MediaFile { Id = Guid.NewGuid(), CardId = card.Id, RoundId = round.Id, PublicationKey = "output.txt", Name = "output.txt", ContentType = "application/octet-stream", Sha256 = new string('A', 64), CreatedUtc = round.StartedUtc });
+			await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+		}
+
+		await using ComponentHarness harness = new(services => services.AddSingleton<ICardMediaService>(rig.Cards));
+		RenderedComponent<CardMedia> rendered = await harness.RenderAsync<CardMedia>(new Dictionary<string, object> { [nameof(CardMedia.Project)] = rig.Project, [nameof(CardMedia.Card)] = card, [nameof(CardMedia.ReadOnly)] = true, [nameof(CardMedia.Rounds)] = new[] { round } });
+
+		Assert.Contains("Proof check \u00B7 Round 5", System.Net.WebUtility.HtmlDecode(await rendered.HtmlAsync()), StringComparison.Ordinal);
 	}
 
 	[Fact]

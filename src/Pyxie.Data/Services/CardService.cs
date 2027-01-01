@@ -40,7 +40,10 @@ public sealed class CardService : ICardService
 		await using ProjectDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 		CardLane[] boardLanes = [.. CardLifecycleRules.BoardLanes];
 
-		List<WorkCard> cards = await QueryWithReferences(context).Where(card => boardLanes.Contains(card.Lane)).OrderBy(card => card.Lane).ThenBy(card => card.SortOrder).ThenBy(card => card.Id).ToListAsync(cancellationToken);
+		List<WorkCard> cards = await QueryWithReferences(context).Where(card => boardLanes.Contains(card.Lane)).ToListAsync(cancellationToken);
+
+		// Sorted here because the stored lane values are not in pipeline order.
+		cards = [.. cards.OrderBy(card => CardLifecycleRules.OrderOf(card.Lane)).ThenBy(card => card.SortOrder).ThenBy(card => card.Id)];
 
 		// Only the fields the summary needs: briefings and reports can be large and the board never shows them.
 		int[] cardIds = [.. cards.Select(card => card.Id)];
@@ -73,12 +76,19 @@ public sealed class CardService : ICardService
 			.ToListAsync(cancellationToken);
 		var countsByCard = counts.ToLookup(row => row.CardId, row => (row.Kind, row.Outcome, row.Count));
 
+		// A challenge that found something sent the card back itself unless the reviewer checked the proof next, which its outcome alone does not say.
+		Dictionary<int, int> sentBackByFinding = await context.Rounds.AsNoTracking()
+			.Where(round => ids.Contains(round.CardId) && round.Outcome == RoundOutcome.Challenged && !context.Rounds.Any(next => next.CardId == round.CardId && next.Sequence == round.Sequence + 1 && next.Kind == RoundKind.ProofCheck))
+			.GroupBy(round => round.CardId)
+			.Select(group => new { CardId = group.Key, Count = group.Count() })
+			.ToDictionaryAsync(row => row.CardId, row => row.Count, cancellationToken);
+
 		int[] stopped = [.. cards.Where(card => card.State == CardState.Error).Select(card => card.Id)];
 		Dictionary<int, RoundSummary> lastRounds = await context.Rounds.AsNoTracking()
 			.Where(round => stopped.Contains(round.CardId) && !context.Rounds.Any(later => later.CardId == round.CardId && later.Sequence > round.Sequence))
 			.Select(round => new RoundSummary(round.CardId, round.Sequence, round.Kind, round.Attempt, round.Outcome, round.Note, null, round.StartedUtc, round.EndedUtc))
 			.ToDictionaryAsync(round => round.CardId, cancellationToken);
-		return [.. cards.Select(card => new BoardCardSummary(card, CardHistorySummary.FromCounts(card.State, countsByCard[card.Id], lastRounds.GetValueOrDefault(card.Id))))];
+		return [.. cards.Select(card => new BoardCardSummary(card, CardHistorySummary.FromCounts(card.State, countsByCard[card.Id], lastRounds.GetValueOrDefault(card.Id), sentBackByFinding.GetValueOrDefault(card.Id))))];
 	}
 
 	/// <inheritdoc/>
@@ -146,6 +156,7 @@ public sealed class CardService : ICardService
 			WorkerAgentId = input.WorkerAgentId,
 			ReviewerAgentId = input.ReviewerAgentId,
 			AttemptLimit = input.AttemptLimit,
+			Challenge = input.Challenge ?? await CardReferenceValidator.DefaultChallengeAsync(context, cancellationToken),
 			CreatedUtc = now,
 			UpdatedUtc = now,
 		};
@@ -166,6 +177,13 @@ public sealed class CardService : ICardService
 		if (await CardReferenceValidator.ValidateAsync(context, input, cancellationToken) is string changedReference)
 		{
 			return ServiceResult<WorkCard>.Failure(changedReference);
+		}
+
+		// The default follows the challenger the project has now that the write lock is held; saved only when it differs from the one read before.
+		if (input.Challenge is null)
+		{
+			card.Challenge = await CardReferenceValidator.DefaultChallengeAsync(context, cancellationToken);
+			await context.SaveChangesAsync(cancellationToken);
 		}
 
 		if (await MediaStore.ApplyEditAsync(context, card.Id, null, null, input.Media, now, cancellationToken) is string mediaError)
@@ -211,13 +229,14 @@ public sealed class CardService : ICardService
 		int categoryId = input.CategoryId;
 		int? workerId = input.WorkerAgentId;
 		int? reviewerId = input.ReviewerAgentId;
+		CardChallenge? challenge = input.Challenge;
 
-		// The update is the transaction's first write, so it holds the write lock while the references are checked again (see CreateAsync). It only matches while the card is still in the lane that passed the check, so a card an agent picks up in between is never changed. A stopped card whose task changed starts again at work; saving it unchanged, or with only a new attempt limit, keeps the stage it resumes at.
+		// The update is the transaction's first write, so it holds the write lock while the references are checked again (see CreateAsync). It only matches while the card is still in the lane that passed the check, so a card an agent picks up in between is never changed. A stopped card whose task changed starts again at work; saving it unchanged, or with only a new attempt limit or challenge setting, keeps the stage it resumes at.
 		await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 		int updated;
 		try
 		{
-			updated = await context.Cards.Where(card => card.Id == id && card.Lane == lane && card.Version == version).ExecuteUpdateAsync(changes => changes.SetProperty(card => card.ResumeRound, card => card.Name == name && card.Description == description && card.CategoryId == categoryId && card.WorkerAgentId == workerId && card.ReviewerAgentId == reviewerId ? card.ResumeRound : null).SetProperty(card => card.Name, name).SetProperty(card => card.Description, description).SetProperty(card => card.CategoryId, categoryId).SetProperty(card => card.WorkerAgentId, workerId).SetProperty(card => card.ReviewerAgentId, reviewerId).SetProperty(card => card.AttemptLimit, input.AttemptLimit).SetProperty(card => card.Version, card => card.Version + 1).SetProperty(card => card.UpdatedUtc, now), cancellationToken);
+			updated = await context.Cards.Where(card => card.Id == id && card.Lane == lane && card.Version == version).ExecuteUpdateAsync(changes => changes.SetProperty(card => card.ResumeRound, card => card.Name == name && card.Description == description && card.CategoryId == categoryId && card.WorkerAgentId == workerId && card.ReviewerAgentId == reviewerId ? card.ResumeRound : null).SetProperty(card => card.Name, name).SetProperty(card => card.Description, description).SetProperty(card => card.CategoryId, categoryId).SetProperty(card => card.WorkerAgentId, workerId).SetProperty(card => card.ReviewerAgentId, reviewerId).SetProperty(card => card.AttemptLimit, input.AttemptLimit).SetProperty(card => card.Challenge, card => challenge ?? card.Challenge).SetProperty(card => card.Version, card => card.Version + 1).SetProperty(card => card.UpdatedUtc, now), cancellationToken);
 		}
 		catch (DbException)
 		{
@@ -367,7 +386,7 @@ public sealed class CardService : ICardService
 
 	private static string? ValidateFields(CardInput input)
 	{
-		return CardInputRules.ValidateName(input.Name) ?? CardInputRules.ValidateDescription(input.Description) ?? CardInputRules.ValidateCategory(input.CategoryId) ?? CardInputRules.ValidateWorker(input.WorkerAgentId) ?? CardInputRules.ValidateAttemptLimit(input.AttemptLimit);
+		return CardInputRules.ValidateName(input.Name) ?? CardInputRules.ValidateDescription(input.Description) ?? CardInputRules.ValidateCategory(input.CategoryId) ?? CardInputRules.ValidateWorker(input.WorkerAgentId) ?? CardInputRules.ValidateAttemptLimit(input.AttemptLimit) ?? CardInputRules.ValidateChallenge(input.Challenge);
 	}
 
 	// The refusal for a person editing or deleting a card in the given lane, or null when the card exists and is in a lane people may change.

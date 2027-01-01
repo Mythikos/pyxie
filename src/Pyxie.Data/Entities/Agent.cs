@@ -31,4 +31,7 @@ public class Agent
 
 	/// <summary>Gets or sets a value indicating whether the agent is the project's merge agent, which resolves the conflicts of merging the target branch into a card's branch. At most one agent of a project is.</summary>
 	public bool CanMerge { get; set; }
+
+	/// <summary>Gets or sets a value indicating whether the agent is the project's challenger, which tries to break approved work before Pyxie merges it. At most one agent of a project is.</summary>
+	public bool CanChallenge { get; set; }
 }

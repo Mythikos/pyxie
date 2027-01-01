@@ -4,16 +4,17 @@ using System.Text;
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Services.Pipeline;
+using Pyxie.Data.Services.Rules;
 
 namespace Pyxie.Data.Instructions;
 
 /// <summary>Selects the card facts and recorded round evidence available to a role. All instruction prose and optional section headings live in the templates.</summary>
 internal static class InstructionContext
 {
-	internal static Dictionary<string, string> Create(WorkCard card, RoundKind kind, int sequence, IReadOnlyCollection<CardRound> previous, string targetBranch)
+	internal static Dictionary<string, InstructionValue> Create(WorkCard card, RoundKind kind, int sequence, IReadOnlyCollection<CardRound> previous, string targetBranch)
 	{
 		List<CardRound> history = [.. previous.OrderBy(round => round.Sequence)];
-		Dictionary<string, string> values = new(StringComparer.Ordinal)
+		Dictionary<string, InstructionValue> values = new(StringComparer.Ordinal)
 		{
 			["CARD_ID"] = card.Id.ToString(CultureInfo.InvariantCulture),
 			["CARD_NAME"] = card.Name,
@@ -25,41 +26,117 @@ internal static class InstructionContext
 			["CARD_DESCRIPTION"] = card.Description,
 			["BRANCH"] = PipelineContract.BranchName(card.Id),
 			["TARGET_BRANCH"] = targetBranch,
-			["HISTORY"] = History(history),
+			["HISTORY"] = History(kind == RoundKind.Challenge ? WithoutReviews(history) : history),
 		};
 
 		CardRound? work = history.LastOrDefault(round => round is { Kind: RoundKind.Work, Outcome: RoundOutcome.Completed });
 		CardRound? latestChange = history.LastOrDefault(round => round is { Kind: RoundKind.Work, Outcome: RoundOutcome.Completed } or { Kind: RoundKind.Resolve, Outcome: RoundOutcome.Resolved });
 
+		bool resolved = latestChange?.Kind == RoundKind.Resolve;
+		CardRound? gates = history.LastOrDefault(round => round is { Kind: RoundKind.Gate, Outcome: RoundOutcome.Passed or RoundOutcome.Skipped });
+
 		if (kind == RoundKind.Review)
 		{
-			bool resolved = latestChange?.Kind == RoundKind.Resolve;
 			values["RESOLUTION"] = resolved ? Quote(latestChange) : string.Empty;
 			values["WORK_TO_REVIEW"] = resolved ? string.Empty : Quote(work);
 			values["CARD_WORK"] = resolved ? Quote(work, followingResolution: true) : string.Empty;
-			values["GATE_RESULTS"] = Quote(history.LastOrDefault(round => round is { Kind: RoundKind.Gate, Outcome: RoundOutcome.Passed or RoundOutcome.Skipped }), resolved);
-			values["PREVIOUS_FINDINGS"] = Quote(history.LastOrDefault(round => round is { Kind: RoundKind.Review, Outcome: RoundOutcome.Rejected }), resolved);
+			values["GATE_RESULTS"] = Quote(gates, resolved);
+			values["PREVIOUS_FINDINGS"] = PreviousFindings(history, resolved);
 			return values;
 		}
 
 		CardRound? last = history.LastOrDefault();
 		values["UNFINISHED_ATTEMPT"] = last?.Kind == kind && last.Outcome is RoundOutcome.Errored or RoundOutcome.Blocked or RoundOutcome.Interrupted ? Quote(last) : string.Empty;
-		if (kind == RoundKind.Resolve)
+		if (kind == RoundKind.Challenge)
+		{
+			// The challenger judges the work for itself: nothing here comes from a review or a proof check but whether each earlier finding was upheld or dismissed.
+			values["RESOLUTION"] = resolved ? Quote(latestChange) : string.Empty;
+			values["CARD_WORK"] = Quote(work, resolved);
+			values["GATE_RESULTS"] = Quote(gates, resolved);
+			values["PREVIOUS_CHALLENGES"] = PreviousChallenges(history);
+			values["CAN_DECLINE"] = card.Challenge == CardChallenge.ChallengersChoice ? "true" : string.Empty;
+			values["MUST_CHALLENGE"] = card.Challenge == CardChallenge.Always ? "true" : string.Empty;
+		}
+		else if (kind == RoundKind.ProofCheck)
+		{
+			values["FINDING"] = Quote(history.LastOrDefault(round => round.Outcome == RoundOutcome.Challenged), maxLength: 30_000, headLength: 10_000);
+		}
+		else if (kind == RoundKind.Resolve)
 		{
 			values["CONFLICT"] = Quote(history.LastOrDefault(round => round is { Kind: RoundKind.Merge, Outcome: RoundOutcome.Conflicted }));
 			values["CARD_WORK"] = Quote(work);
 		}
 		else
 		{
-			CardRound? setback = history.LastOrDefault(round => round.Outcome is RoundOutcome outcome && outcome.IsSendBack());
-			values["SETBACK"] = Quote(setback);
+			CardRound? setback = history.LastOrDefault(round => round.Outcome is RoundOutcome outcome && (outcome.IsSendBack() || SentBackUnruled(round, history)));
+			values["SETBACK"] = setback?.Outcome == RoundOutcome.Upheld ? UpheldFinding(setback, history, followingResolution: false) : Quote(setback);
 			values["MERGE_CONFLICT"] = setback?.Kind == RoundKind.Merge && (latestChange is null || latestChange.Sequence < setback.Sequence) ? "true" : string.Empty;
 		}
 
 		return values;
 	}
 
-	private static string Quote(CardRound? round, bool followingResolution = false)
+	// A proven finding nobody ruled on went to the worker as it was, because the card had no reviewer.
+	private static bool SentBackUnruled(CardRound round, List<CardRound> history)
+	{
+		return round.Outcome == RoundOutcome.Challenged && PipelineRules.RulingOn(round, history) is null;
+	}
+
+	// The finding with its proof, then the ruling that upheld it: whoever fixes or checks the work needs both.
+	private static InstructionValue UpheldFinding(CardRound ruling, List<CardRound> history, bool followingResolution)
+	{
+		CardRound? finding = history.LastOrDefault(round => round.Outcome == RoundOutcome.Challenged && round.Sequence < ruling.Sequence);
+
+		return new InstructionValue(Quote(finding, followingResolution), Quote(ruling, followingResolution));
+	}
+
+	// What the next review must see fixed: the latest rejection and the latest finding of the challenger that sent the work back, oldest first.
+	private static InstructionValue PreviousFindings(List<CardRound> history, bool resolved)
+	{
+		CardRound? rejection = history.LastOrDefault(round => round is { Kind: RoundKind.Review, Outcome: RoundOutcome.Rejected });
+		CardRound? challenge = history.LastOrDefault(round => round.Outcome == RoundOutcome.Upheld || SentBackUnruled(round, history));
+		InstructionValue rejected = Quote(rejection, resolved);
+		InstructionValue challenged = challenge?.Outcome == RoundOutcome.Upheld ? UpheldFinding(challenge, history, resolved) : Quote(challenge, resolved);
+
+		return rejection?.Sequence > challenge?.Sequence ? new InstructionValue([.. challenged.Parts, .. rejected.Parts]) : new InstructionValue([.. rejected.Parts, .. challenged.Parts]);
+	}
+
+	// The challenger's own earlier findings, so it neither repeats a dismissed one nor misses that an upheld one is still there. Of the reviewer's part only the ruling itself is given, never its reasons.
+	private static InstructionValue PreviousChallenges(List<CardRound> history)
+	{
+		const int maxFindings = 5;
+		CardRound[] findings = [.. history.Where(round => round.Outcome is RoundOutcome.Challenged or RoundOutcome.Unproven)];
+
+		return new InstructionValue([.. findings.TakeLast(maxFindings).Select(finding => $"{RulingText(finding, history)} {Quote(finding, maxLength: 6_000, headLength: 2_000)}")]);
+	}
+
+	private static string RulingText(CardRound finding, List<CardRound> history)
+	{
+		if (finding.Outcome == RoundOutcome.Unproven)
+		{
+			return "Not proven:";
+		}
+
+		return PipelineRules.RulingOn(finding, history)?.Outcome switch
+		{
+			RoundOutcome.Upheld => "Upheld:",
+			RoundOutcome.Dismissed => "Dismissed:",
+			_ => "Sent to the worker:",
+		};
+	}
+
+	private static List<CardRound> WithoutReviews(List<CardRound> history)
+	{
+		return [.. history.Where(round => round.Kind is not (RoundKind.Review or RoundKind.ProofCheck))];
+	}
+
+	// Four reports compete for space after a resolution. Keep the resolution itself at the larger cap.
+	private static string Quote(CardRound? round, bool followingResolution)
+	{
+		return followingResolution ? Quote(round, maxLength: 10_000, headLength: 4_000) : Quote(round);
+	}
+
+	private static string Quote(CardRound? round, int maxLength = 15_000, int headLength = 5_000)
 	{
 		if (round is null)
 		{
@@ -75,8 +152,7 @@ internal static class InstructionContext
 
 		if (!string.IsNullOrWhiteSpace(round.Report))
 		{
-			// Four reports compete for space after a resolution. Keep the resolution itself at the larger cap.
-			text.AppendLine().AppendLine().Append(ReportText.Excerpt(round.Report, followingResolution ? 10_000 : 15_000, followingResolution ? 4_000 : 5_000));
+			text.AppendLine().AppendLine().Append(round.Outcome == RoundOutcome.Challenged ? PipelineContract.ExcerptFinding(round.Report, maxLength) : ReportText.Excerpt(round.Report, maxLength, headLength));
 		}
 
 		return text.ToString();

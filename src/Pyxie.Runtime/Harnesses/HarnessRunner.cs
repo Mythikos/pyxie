@@ -15,7 +15,7 @@ public sealed class HarnessRunner
 	// The agent's own report carries what matters; this much of its console output is kept for when it breaks.
 	private const int MaxCapturedOutput = 60_000;
 
-	/// <summary>Runs the agent of a work or review round in a sandbox.</summary>
+	/// <summary>Runs the agent of a round in a sandbox.</summary>
 	/// <param name="work">The round, with the agent and briefing it recorded.</param>
 	/// <param name="sandbox">The card's sandbox.</param>
 	/// <param name="repository">The card's repository, as the sandbox sees it.</param>
@@ -70,6 +70,19 @@ public sealed class HarnessRunner
 		string? text = await sandbox.ReadFileAsync(resultPath, HarnessResultFile.MaxLength + 1, cancellationToken);
 		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Read(text, work.Kind);
 
-		return verdict ?? RoundVerdict.Errored(problem ?? $"The agent did not write {PipelineContract.ResultFile}.", result.Output);
+		if (verdict is null)
+		{
+			return RoundVerdict.Errored(problem ?? $"The agent did not write {PipelineContract.ResultFile}.", result.Output);
+		}
+
+		return verdict.Result == RoundResult.Declined && !work.MayDecline ? CannotDecline(verdict) : verdict;
+	}
+
+	// A challenger that declines a card that is always challenged broke the round, which uses an attempt. The note says so, and what the challenger wrote stays in the report.
+	private static RoundVerdict CannotDecline(RoundVerdict declined)
+	{
+		string[] written = [.. new[] { declined.Note, declined.Report }.OfType<string>().Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => text.Trim())];
+
+		return RoundVerdict.Errored(PipelineWork.CannotDeclineNote, written.Length == 0 ? null : $"The challenger declined:\n\n{string.Join("\n\n", written)}");
 	}
 }

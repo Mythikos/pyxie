@@ -18,11 +18,12 @@ internal static class AgentTestData
 	/// <param name="canWork">Whether the agent may work.</param>
 	/// <param name="canReview">Whether the agent may review.</param>
 	/// <param name="canMerge">Whether the agent is the merge agent.</param>
+	/// <param name="canChallenge">Whether the agent is the challenger; no unless given.</param>
 	/// <returns>The stored agent.</returns>
-	public static async Task<Agent> AddAsync(TestDatabase database, string name, bool canWork, bool canReview, bool canMerge)
+	public static async Task<Agent> AddAsync(TestDatabase database, string name, bool canWork, bool canReview, bool canMerge, bool canChallenge = false)
 	{
 		AgentService service = new(database.ContextFactory, database.Clock);
-		ServiceResult<Agent> result = await service.CreateAsync(new AgentInput(name, HarnessKind.ClaudeCode, "claude", string.Empty, canWork, canReview, canMerge), TestContext.Current.CancellationToken);
+		ServiceResult<Agent> result = await service.CreateAsync(new AgentInput(name, HarnessKind.ClaudeCode, "claude", string.Empty, canWork, canReview, canMerge, canChallenge), TestContext.Current.CancellationToken);
 		Assert.True(result.Succeeded, $"The test agent '{name}' should have been stored: {result.Error}");
 
 		return Assert.IsType<Agent>(result.Value);

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Services;
+using Pyxie.Runtime.Orchestration;
 using Pyxie.Tests.Support;
 using Pyxie.Tests.Web.Rendering;
 using Pyxie.Web.Components.Settings;
@@ -91,7 +92,7 @@ public sealed class EditorModalReportTests
 
 	private static async Task<EditorUnderTest<AgentEditor>> OpenAgentEditorAsync(TestDatabase database)
 	{
-		return await EditorUnderTest<AgentEditor>.OpenAsync(services => services.AddSingleton<IAgentService>(new AgentService(database.ContextFactory, database.Clock)));
+		return await EditorUnderTest<AgentEditor>.OpenAsync(services => services.AddSingleton(new PipelineActivity()).AddSingleton<IAgentService>(new AgentService(database.ContextFactory, database.Clock)));
 	}
 
 	private static async Task<EditorUnderTest<GateEditor>> OpenGateEditorAsync(TestDatabase database)

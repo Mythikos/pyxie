@@ -20,6 +20,12 @@ public sealed class RoundOutcomeExtensionsTests
 	[InlineData(RoundOutcome.Errored, "Errored")]
 	[InlineData(RoundOutcome.Blocked, "Blocked")]
 	[InlineData(RoundOutcome.Interrupted, "Interrupted")]
+	[InlineData(RoundOutcome.Held, "Held")]
+	[InlineData(RoundOutcome.Declined, "Declined")]
+	[InlineData(RoundOutcome.Unproven, "Unproven")]
+	[InlineData(RoundOutcome.Challenged, "Challenged")]
+	[InlineData(RoundOutcome.Upheld, "Upheld")]
+	[InlineData(RoundOutcome.Dismissed, "Dismissed")]
 	[InlineData((RoundOutcome)99, "99")]
 	public void DisplayName_ReturnsTheNamePeopleSee(RoundOutcome outcome, string expected)
 	{
@@ -57,8 +63,14 @@ public sealed class RoundOutcomeExtensionsTests
 	[InlineData(RoundOutcome.Errored, false)]
 	[InlineData(RoundOutcome.Blocked, false)]
 	[InlineData(RoundOutcome.Interrupted, false)]
+	[InlineData(RoundOutcome.Held, false)]
+	[InlineData(RoundOutcome.Declined, false)]
+	[InlineData(RoundOutcome.Unproven, false)]
+	[InlineData(RoundOutcome.Challenged, false)]
+	[InlineData(RoundOutcome.Upheld, true)]
+	[InlineData(RoundOutcome.Dismissed, false)]
 	[InlineData((RoundOutcome)99, false)]
-	public void IsSendBack_IsTrueOnlyWhenTheGatesFailedTheReviewerRejectedOrTheMergeConflicted(RoundOutcome outcome, bool expected)
+	public void IsSendBack_IsTrueOnlyWhenTheGatesFailedTheReviewerRejectedOrUpheldAFindingOrTheMergeConflicted(RoundOutcome outcome, bool expected)
 	{
 		Assert.Equal(expected, outcome.IsSendBack());
 	}
@@ -77,6 +89,12 @@ public sealed class RoundOutcomeExtensionsTests
 	[InlineData(RoundOutcome.Errored, true)]
 	[InlineData(RoundOutcome.Blocked, false)]
 	[InlineData(RoundOutcome.Interrupted, false)]
+	[InlineData(RoundOutcome.Held, false)]
+	[InlineData(RoundOutcome.Declined, false)]
+	[InlineData(RoundOutcome.Unproven, false)]
+	[InlineData(RoundOutcome.Challenged, false)]
+	[InlineData(RoundOutcome.Upheld, true)]
+	[InlineData(RoundOutcome.Dismissed, false)]
 	[InlineData((RoundOutcome)99, false)]
 	public void IsSetback_IsTrueForEverySendBackAndForAnErrorButNeverForOutdatedResolvedSkippedBlockedOrInterrupted(RoundOutcome outcome, bool expected)
 	{

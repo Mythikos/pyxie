@@ -23,7 +23,7 @@ public sealed class PipelineOrchestratorHappyPathTests : IClassFixture<HappyPath
 	[Fact]
 	public void TheCard_MovedThroughEveryLaneInOrderAndCompleted()
 	{
-		Assert.Equal([CardLane.Queue, CardLane.InProgress, CardLane.Gates, CardLane.Review, CardLane.Complete], _scenario.Lanes);
+		Assert.Equal([CardLane.Queue, CardLane.InProgress, CardLane.Gates, CardLane.Review, CardLane.Challenge, CardLane.Complete], _scenario.Lanes);
 		Assert.Equal(CardState.Ready, _scenario.Finished.Card.State);
 		Assert.False(_scenario.Finished.History.IsRunning, "No round is left running.");
 	}
@@ -33,13 +33,13 @@ public sealed class PipelineOrchestratorHappyPathTests : IClassFixture<HappyPath
 	{
 		IReadOnlyList<CardRound> rounds = await _scenario.Harness.GetHistoryAsync(_scenario.Card.Id);
 
-		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Merge:Merged", RoundHistory.Describe(rounds));
-		Assert.Equal([1, 1, 1, 1], rounds.Select(round => round.Attempt));
-		Assert.Equal(["Worker", null, "Reviewer", null], rounds.Select(round => round.Agent?.Name));
+		Assert.Equal("Work:Completed,Gate:Passed,Review:Approved,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
+		Assert.Equal([1, 1, 1, 1, 1], rounds.Select(round => round.Attempt));
+		Assert.Equal(["Worker", null, "Reviewer", null, null], rounds.Select(round => round.Agent?.Name));
 		Assert.Equal("added the feature", rounds[0].Note);
 		Assert.Equal("1 gate passed.", rounds[1].Note);
 		Assert.Contains("- Check: passed in ", rounds[1].Report, StringComparison.Ordinal);
-		Assert.StartsWith("Merged into main as ", rounds[3].Note, StringComparison.Ordinal);
+		Assert.StartsWith("Merged into main as ", rounds[4].Note, StringComparison.Ordinal);
 		Assert.All(rounds, round => Assert.NotNull(round.EndedUtc));
 	}
 

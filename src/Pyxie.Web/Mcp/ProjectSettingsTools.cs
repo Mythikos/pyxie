@@ -18,21 +18,21 @@ namespace Pyxie.Web.Mcp;
 
 internal sealed class ProjectSettingsTools(PipelineController pipeline, PipelineActivity activity, IAgentService agents, ICategoryService categories, IGateService gates, ISandboxSettingsService sandbox, IInstructionSettingsService instructions)
 {
-	[McpServerTool(ReadOnly = true), Description("Read agents, categories, ordered gates and the sandbox Dockerfile with their IDs and revisions. Use get_project_instructions for the worker and reviewer templates.")]
+	[McpServerTool(ReadOnly = true), Description("Read agents, categories, ordered gates and the sandbox Dockerfile with their IDs and revisions. Use get_project_instructions for the worker, reviewer and challenger templates.")]
 	public async Task<object> GetProjectSettingsAsync(int projectId, CancellationToken cancellationToken)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
 		return new { Agents = (await agents.ListAsync(cancellationToken)).Select(Describe).ToArray(), Categories = (await categories.ListAsync(cancellationToken)).Select(Describe).ToArray(), Gates = (await gates.ListAsync(cancellationToken)).Select(Describe).ToArray(), Sandbox = await sandbox.GetAsync(cancellationToken) };
 	}
 
-	[McpServerTool(ReadOnly = true), Description("Read the project's worker and reviewer Markdown briefing templates and their version for editing.")]
+	[McpServerTool(ReadOnly = true), Description("Read the project's worker, reviewer and challenger Markdown briefing templates and their version for editing.")]
 	public async Task<object> GetProjectInstructionsAsync(int projectId, CancellationToken cancellationToken)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
 		return await instructions.GetAsync(cancellationToken);
 	}
 
-	[McpServerTool, Description("Save the project's worker and reviewer Markdown briefing templates together. Supply the version from get_project_instructions. Applies to rounds opened after saving.")]
+	[McpServerTool, Description("Save the project's worker, reviewer and challenger Markdown briefing templates together; none may be blank. Supply the version from get_project_instructions. Applies to rounds opened after saving.")]
 	public async Task<object> SaveProjectInstructionsAsync(int projectId, InstructionTemplates templates, int expectedVersion, CancellationToken cancellationToken)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
@@ -45,11 +45,14 @@ internal sealed class ProjectSettingsTools(PipelineController pipeline, Pipeline
 		return saved;
 	}
 
-	[McpServerTool, Description("Create an agent or replace the definition by supplying agentId and its expectedRevision from get_project_settings. Choose DeepSeek and ApiKey to use the machine's DeepSeek API key, or Antigravity and ApiKey to use its Gemini API key. Omitted command and arguments use the harness defaults. Use get_harness_setup for credential instructions.")]
-	public async Task<object> SaveAgentAsync(int projectId, string name, HarnessKind harness, AgentAuthentication authentication, bool canWork, bool canReview, CancellationToken cancellationToken, int? agentId = null, string? command = null, string? arguments = null, bool canMerge = false, string? expectedRevision = null)
+	[McpServerTool, Description("Create an agent or replace the definition by supplying agentId and its expectedRevision from get_project_settings. Choose DeepSeek and ApiKey to use the machine's DeepSeek API key, or Antigravity and ApiKey to use its Gemini API key. Omitted command and arguments use the harness defaults. canMerge and canChallenge make the agent the project's merge agent or challenger, which only one agent can be; omitted, an edited agent keeps the role it has and a new agent does not get it. Use get_harness_setup for credential instructions.")]
+	public async Task<object> SaveAgentAsync(int projectId, string name, HarnessKind harness, AgentAuthentication authentication, bool canWork, bool canReview, CancellationToken cancellationToken, int? agentId = null, string? command = null, string? arguments = null, bool? canMerge = null, bool? canChallenge = null, string? expectedRevision = null)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
-		AgentInput input = new(name, harness, command ?? HarnessInfo.DefaultCommand(harness), arguments ?? HarnessInfo.DefaultArguments(harness), canWork, canReview, canMerge) { Authentication = authentication };
+
+		// The roles the caller left out come from the agent as it is now; the revision check refuses the edit when it changed since the caller read it.
+		Agent? stored = agentId.HasValue ? (await agents.ListAsync(cancellationToken)).FirstOrDefault(existing => existing.Id == agentId.Value) : null;
+		AgentInput input = new(name, harness, command ?? HarnessInfo.DefaultCommand(harness), arguments ?? HarnessInfo.DefaultArguments(harness), canWork, canReview, canMerge ?? stored?.CanMerge ?? false, canChallenge ?? stored?.CanChallenge ?? false) { Authentication = authentication };
 		Agent agent = (agentId.HasValue ? await agents.UpdateIfCurrentAsync(agentId.Value, input, RevisionForEdit(expectedRevision), cancellationToken) : await agents.CreateAsync(input, cancellationToken)).Value();
 		activity.NotifySettingsChanged(projectId, TransferSection.Agents);
 		return Describe(agent);
@@ -60,6 +63,15 @@ internal sealed class ProjectSettingsTools(PipelineController pipeline, Pipeline
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
 		string result = (await agents.SetMergeAgentAsync(agentId, cancellationToken)).Done();
+		activity.NotifySettingsChanged(projectId, TransferSection.Agents);
+		return result;
+	}
+
+	[McpServerTool, Description("Assign the project's challenger, the agent that tries to break approved work before Pyxie merges it, in one change. Choosing or replacing it changes no card. Use null to clear the role: unfinished cards on ChallengersChoice then become Never, and it is refused while an unfinished card is on Always.")]
+	public async Task<string> SetChallengerAsync(int projectId, int? agentId, CancellationToken cancellationToken)
+	{
+		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();
+		string result = (await agents.SetChallengerAsync(agentId, cancellationToken)).Done();
 		activity.NotifySettingsChanged(projectId, TransferSection.Agents);
 		return result;
 	}
@@ -140,7 +152,7 @@ internal sealed class ProjectSettingsTools(PipelineController pipeline, Pipeline
 
 	private static HexColor ParseColor(string color) => HexColor.TryParse(color, out HexColor parsed) ? parsed : throw new McpException("Use a color in #RRGGBB format.");
 
-	private static object Describe(Agent agent) => new { agent.Id, agent.Name, agent.Harness, agent.Authentication, agent.Command, agent.Arguments, agent.CanWork, agent.CanReview, agent.CanMerge, Revision = SettingsRevision.Of(agent) };
+	private static object Describe(Agent agent) => new { agent.Id, agent.Name, agent.Harness, agent.Authentication, agent.Command, agent.Arguments, agent.CanWork, agent.CanReview, agent.CanMerge, agent.CanChallenge, Revision = SettingsRevision.Of(agent) };
 
 	private static object Describe(Gate gate) => new { gate.Id, gate.Name, gate.Command, gate.Arguments, gate.TimeoutMinutes, gate.IsEnabled, gate.SortOrder, Revision = SettingsRevision.Of(gate) };
 

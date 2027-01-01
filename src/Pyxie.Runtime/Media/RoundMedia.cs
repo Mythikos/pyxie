@@ -38,6 +38,10 @@ public sealed class RoundMedia
 	{
 		await using ProjectDbContext context = _contexts.CreateFor(project);
 		List<MediaFile> files = await context.RoundMediaInputs.AsNoTracking().Where(input => input.RoundId == roundId).Select(input => input.File).ToListAsync(cancellationToken);
+
+		// The manifest names a round as the briefing does, by its sequence on the card, so files with one name from two rounds can be told apart.
+		int[] producers = [.. files.Select(file => file.RoundId).OfType<int>().Distinct()];
+		Dictionary<int, int> sequences = await context.Rounds.AsNoTracking().Where(round => producers.Contains(round.Id)).ToDictionaryAsync(round => round.Id, round => round.Sequence, cancellationToken);
 		string root = Path.Combine(sandbox.InputFolder, "media");
 		Directory.CreateDirectory(Path.Combine(root, "files"));
 		List<MediaManifestEntry> entries = [];
@@ -59,7 +63,7 @@ public sealed class RoundMedia
 			{
 				throw new SandboxException($"The card's media '{file.Name}' is unavailable or changed. Restore it or remove it from the card's context.");
 			}
-			entries.Add(new MediaManifestEntry { Path = relative, Name = file.Name, Caption = file.Caption, Length = file.Length, Sha256 = file.Sha256, Source = file.RoundId is int producer ? $"Agent output from round {producer}" : "User context" });
+			entries.Add(new MediaManifestEntry { Path = relative, Name = file.Name, Caption = file.Caption, Length = file.Length, Sha256 = file.Sha256, Source = file.RoundId is int producer ? $"Agent output from round {sequences[producer]}" : "User context" });
 		}
 		await File.WriteAllTextAsync(Path.Combine(root, "manifest.json"), JsonSerializer.Serialize(new MediaManifest { Files = entries }, s_json), cancellationToken);
 		Directory.CreateDirectory(Path.Combine(sandbox.OutputFolder, "media", "files"));

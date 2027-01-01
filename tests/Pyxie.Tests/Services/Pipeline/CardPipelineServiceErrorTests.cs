@@ -22,7 +22,7 @@ public sealed class CardPipelineServiceErrorTests
 	[InlineData(RoundKind.Work, CardLane.InProgress)]
 	[InlineData(RoundKind.Gate, CardLane.Gates)]
 	[InlineData(RoundKind.Review, CardLane.Review)]
-	[InlineData(RoundKind.Merge, CardLane.Review)]
+	[InlineData(RoundKind.Merge, CardLane.Challenge)]
 	public async Task RecordResultAsync_OfAnError_RecordsItAndOpensAnotherRoundOfTheSameKindOnTheNextAttempt(RoundKind kind, CardLane lane)
 	{
 		await using PipelineRig rig = await ArrangeAsync();

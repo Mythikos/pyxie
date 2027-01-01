@@ -89,13 +89,14 @@ public sealed class RoundExecutorRig : IAsyncDisposable
 	/// <summary>Opens the card's next round, as the pipeline would have opened it, without running it.</summary>
 	/// <param name="kind">The kind of round.</param>
 	/// <param name="agent">The agent of a work or review round, as the round would have recorded it.</param>
+	/// <param name="mayDecline">Whether the challenger of a challenge round may decline.</param>
 	/// <returns>The round, whose briefing is <c>Briefing of round N</c> for a round that runs an agent.</returns>
-	public PipelineWork NextRound(RoundKind kind, AgentSnapshot? agent = null)
+	public PipelineWork NextRound(RoundKind kind, AgentSnapshot? agent = null, bool mayDecline = false)
 	{
 		_sequence++;
 		string? briefing = kind.RunsAgent() ? $"Briefing of round {_sequence}" : null;
 
-		return new PipelineWork(CardId, CardName, RoundId: _sequence, Sequence: _sequence, kind, Attempt: 1, agent, briefing);
+		return new PipelineWork(CardId, CardName, RoundId: _sequence, Sequence: _sequence, kind, Attempt: 1, agent, briefing) { MayDecline = mayDecline };
 	}
 
 	/// <summary>Runs the card's next round with the executor.</summary>

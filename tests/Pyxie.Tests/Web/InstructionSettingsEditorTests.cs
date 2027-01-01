@@ -57,7 +57,7 @@ public sealed class InstructionSettingsEditorTests
 	}
 
 	[Fact]
-	public async Task BothRolesShowTheirEffectiveDefaultsAndKeepIndependentDraftsUntilSave()
+	public async Task EveryRoleShowsItsEffectiveDefaultAndKeepsAnIndependentDraftUntilSave()
 	{
 		await using TestDatabase database = new();
 		await using ServiceProvider services = SettingsTransferHost.CreateServices(database);
@@ -77,6 +77,12 @@ public sealed class InstructionSettingsEditorTests
 		Assert.DoesNotContain("<img", await markdown.PreviewRender(reviewer), StringComparison.Ordinal);
 		Assert.Contains("&lt;img", await markdown.PreviewRender(reviewer), StringComparison.Ordinal);
 
+		await SwitchRoleAsync(page, RoundKind.Challenge);
+		Assert.Equal(InstructionTemplates.Default.Challenger.ReplaceLineEndings("\n"), Assert.Single(await page.FindComponentsAsync<Markdown>()).Value);
+		Assert.False((await page.FindButtonAsync("Restore default")).IsClickable, "The challenger's text is still the default one.");
+		const string challenger = "Break {CARD_NAME}";
+		await page.RaiseComponentEventAsync<Markdown, string>(editor => editor.ValueChanged, challenger);
+
 		await SwitchRoleAsync(page, RoundKind.Work);
 		Assert.Equal("Build {CARD_NAME}", Assert.Single(await page.FindComponentsAsync<Markdown>()).Value);
 		await page.ClickAsync(await page.FindButtonAsync("Restore default"));
@@ -85,12 +91,31 @@ public sealed class InstructionSettingsEditorTests
 
 		InstructionSettings stored = await settings.GetAsync(Token);
 		Assert.Equal(1, stored.Version);
-		Assert.Equal(InstructionTemplates.Default with { Reviewer = reviewer }, stored.Templates);
+		Assert.Equal(InstructionTemplates.Default with { Reviewer = reviewer, Challenger = challenger }, stored.Templates);
+	}
+
+	[Fact]
+	public async Task RestoringTheChallengersDefaultLeavesTheOtherDraftsAlone()
+	{
+		await using TestDatabase database = new();
+		await using ServiceProvider services = SettingsTransferHost.CreateServices(database);
+		IInstructionSettingsService settings = services.GetRequiredService<IInstructionSettingsService>();
+		var saved = new InstructionTemplates("Build it", "Check it", "Break it");
+		ResultAssert.Succeeded(await settings.SaveAsync(saved, 0, Token));
+		await using GateInteractiveHost page = new(services);
+		await page.StartAsync<Settings>();
+		await SwitchRoleAsync(page, RoundKind.Challenge);
+
+		await page.ClickAsync(await page.FindButtonAsync("Restore default"));
+		await page.ClickAsync(await page.FindButtonAsync("Save instructions"));
+
+		Assert.Equal(saved with { Challenger = InstructionTemplates.Default.Challenger }, (await settings.GetAsync(Token)).Templates);
 	}
 
 	[Theory]
 	[InlineData(RoundKind.Work, "Worker")]
 	[InlineData(RoundKind.Review, "Reviewer")]
+	[InlineData(RoundKind.Challenge, "Challenger")]
 	public async Task BlankBriefingKeepsTheDraftAndIdentifiesTheRole(RoundKind kind, string role)
 	{
 		await using TestDatabase database = new();

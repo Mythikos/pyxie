@@ -25,7 +25,7 @@ public sealed class SettingsTransferLegacyInstructionsTests
 		ResultAssert.Succeeded(await SettingsTransferServiceTestData.PreviewAndImportAsync(service, legacy, SettingsTransferServiceTestData.Only(TransferSection.Instructions)));
 
 		ProjectSettings exported = await SettingsTransferServiceTestData.ExportAsync(service);
-		InstructionTemplates expected = new("Implement {CARD_NAME}.\n", "Check {CARD_NAME}.\r\n");
+		InstructionTemplates expected = new("Implement {CARD_NAME}.\n", "Check {CARD_NAME}.\r\n", InstructionTemplates.Default.Challenger);
 		Assert.Equal(expected, exported.Instructions);
 		Assert.Equal(expected, ResultAssert.Succeeded(SettingsFileReader.Read(SettingsFileWriter.Write(exported))).Instructions);
 	}

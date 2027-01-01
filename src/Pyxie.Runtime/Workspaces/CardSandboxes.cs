@@ -52,7 +52,22 @@ public sealed class CardSandboxes
 		_repositoryLock = repositoryLock;
 	}
 
-	/// <summary>Opens the sandbox a work, gate, review, or resolve round runs in, with the card's repository checked out where the round starts. A card's first round starts afresh, so nothing an earlier card with the same number left is reused. A worker's sandbox is kept between the card's work rounds and keeps what an interrupted or broken attempt left, so the worker can carry on from it; gate, review, and resolve rounds get a fresh sandbox on the card's last commit. A reviewer's workspace has the target branch's version of the files that steer a harness (see <see cref="SteeringFiles"/>). A merge agent's workspace is in the middle of the merge Pyxie started: the target branch's commit that was current when the sandbox opened is merged into the card's branch without committing, which leaves the conflicts to resolve.</summary>
+	/// <summary>Gets the role of the sandbox rounds of a kind run in. Every agent that judges the work gets a review sandbox: fresh each time, with nothing taken back but the result.</summary>
+	/// <param name="kind">The round kind.</param>
+	/// <returns>The role, or <see langword="null"/> for a merge round, which runs in the hub.</returns>
+	public static SandboxRole? RoleOf(RoundKind kind)
+	{
+		return kind switch
+		{
+			RoundKind.Work => SandboxRole.Worker,
+			RoundKind.Gate => SandboxRole.Gates,
+			RoundKind.Review or RoundKind.Challenge or RoundKind.ProofCheck => SandboxRole.Review,
+			RoundKind.Resolve => SandboxRole.Resolve,
+			_ => null,
+		};
+	}
+
+	/// <summary>Opens the sandbox a round runs in (every kind but a merge), with the card's repository checked out where the round starts. A card's first round starts afresh, so nothing an earlier card with the same number left is reused. A worker's sandbox is kept between the card's work rounds and keeps what an interrupted or broken attempt left, so the worker can carry on from it; every other round gets a fresh sandbox on the card's last commit. The workspace of an agent that judges the work (a review, challenge, or proof check round) has the target branch's version of the files that steer a harness (see <see cref="SteeringFiles"/>). A merge agent's workspace is in the middle of the merge Pyxie started: the target branch's commit that was current when the sandbox opened is merged into the card's branch without committing, which leaves the conflicts to resolve.</summary>
 	/// <param name="context">The open project.</param>
 	/// <param name="work">The round about to run.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -62,14 +77,7 @@ public sealed class CardSandboxes
 	/// <exception cref="GitException">The hub could not be read, or the card's branch is missing for a round that needs its work.</exception>
 	public async Task<CardSandbox> OpenAsync(CardRoundContext context, PipelineWork work, CancellationToken cancellationToken)
 	{
-		SandboxRole role = work.Kind switch
-		{
-			RoundKind.Work => SandboxRole.Worker,
-			RoundKind.Gate => SandboxRole.Gates,
-			RoundKind.Review => SandboxRole.Review,
-			RoundKind.Resolve => SandboxRole.Resolve,
-			_ => throw new ArgumentOutOfRangeException(nameof(work), work.Kind, "Only work, gate, review, and resolve rounds run in a sandbox."),
-		};
+		SandboxRole role = RoleOf(work.Kind) ?? throw new ArgumentOutOfRangeException(nameof(work), work.Kind, "Merge rounds run in the hub, not in a sandbox.");
 
 		string hub = context.Repository.Path;
 		string target = context.Repository.TargetBranch;
@@ -251,7 +259,7 @@ public sealed class CardSandboxes
 		Folders.Delete(WorkspaceLayout.CardSandboxesFolder(projectFolder, cardId));
 	}
 
-	/// <summary>Removes what cards that no longer need it left behind: cards that were deleted, merged, or closed while Pyxie was stopped, or before it could clean up. Gate and review sandboxes still there are removed too: none runs while the pipeline is starting.</summary>
+	/// <summary>Removes what cards that no longer need it left behind: cards that were deleted, merged, or closed while Pyxie was stopped, or before it could clean up. Gate, review, and resolve sandboxes still there are removed too: none runs while the pipeline is starting.</summary>
 	/// <param name="projectFolder">The open project's folder.</param>
 	/// <param name="repository">The project's repository.</param>
 	/// <param name="keepCardIds">The cards whose work is not finished.</param>

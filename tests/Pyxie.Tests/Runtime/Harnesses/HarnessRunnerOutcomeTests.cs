@@ -27,12 +27,21 @@ public sealed class HarnessRunnerOutcomeTests
 	[InlineData(RoundKind.Resolve, "resolved", RoundResult.Succeeded)]
 	[InlineData(RoundKind.Resolve, "errored", RoundResult.Errored)]
 	[InlineData(RoundKind.Resolve, "blocked", RoundResult.Blocked)]
+	[InlineData(RoundKind.Challenge, "held", RoundResult.Succeeded)]
+	[InlineData(RoundKind.Challenge, "challenged", RoundResult.Unproven)]
+	[InlineData(RoundKind.Challenge, "declined", RoundResult.Declined)]
+	[InlineData(RoundKind.Challenge, "errored", RoundResult.Errored)]
+	[InlineData(RoundKind.Challenge, "blocked", RoundResult.Blocked)]
+	[InlineData(RoundKind.ProofCheck, "upheld", RoundResult.Failed)]
+	[InlineData(RoundKind.ProofCheck, "dismissed", RoundResult.Succeeded)]
+	[InlineData(RoundKind.ProofCheck, "errored", RoundResult.Errored)]
+	[InlineData(RoundKind.ProofCheck, "blocked", RoundResult.Blocked)]
 	public async Task RunAsync_MapsEachOutcomeWordToItsResultWithTheNoteAndReport(RoundKind kind, string word, RoundResult expected)
 	{
 		await using HarnessRig rig = await HarnessRig.CreateAsync();
 		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Agent", HarnessKind.Other, "--outcome", word, "--note", Note, "--report", Report);
 
-		RoundVerdict verdict = await rig.RunAsync(agent, kind);
+		RoundVerdict verdict = await rig.RunAsync(agent, kind, mayDecline: true);
 
 		Assert.Equal(new RoundVerdict(expected, Note, Report), verdict);
 		Assert.False(rig.Sandbox.IsSpoiled, "An agent that finished by itself leaves the sandbox usable, whatever it reported.");
@@ -46,6 +55,31 @@ public sealed class HarnessRunnerOutcomeTests
 		RoundVerdict verdict = await rig.RunAsync(FakeHarnessAgent.Snapshot("Agent", HarnessKind.Other));
 
 		Assert.Equal(new RoundVerdict(RoundResult.Succeeded, null, null), verdict);
+	}
+
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task RunAsync_AFindingWithProof_IsChallengedWithTheProofInTheReport()
+	{
+		await using HarnessRig rig = await HarnessRig.CreateAsync();
+		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Challenger", HarnessKind.Other, "--outcome", "challenged", "--note", Note, "--report", Report, "--proof", "the proof");
+
+		RoundVerdict verdict = await rig.RunAsync(agent, RoundKind.Challenge);
+
+		Assert.Equal(new RoundVerdict(RoundResult.Failed, Note, $"{Report}\n\n## Proof\n\nthe proof"), verdict);
+	}
+
+	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData("too small", "one line changed", "The challenger declined:\n\ntoo small\n\none line changed")]
+	[InlineData("too small", "", "The challenger declined:\n\ntoo small")]
+	[InlineData("", "", null)]
+	public async Task RunAsync_AChallengerThatDeclinesWhenItMayNot_IsErroredAndItsReasonIsKept(string note, string report, string? expected)
+	{
+		await using HarnessRig rig = await HarnessRig.CreateAsync();
+		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Challenger", HarnessKind.Other, "--outcome", "declined", "--note", note, "--report", report);
+
+		RoundVerdict verdict = await rig.RunAsync(agent, RoundKind.Challenge, mayDecline: false);
+
+		Assert.Equal(new RoundVerdict(RoundResult.Errored, PipelineWork.CannotDeclineNote, expected), verdict);
 	}
 
 	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
@@ -92,6 +126,10 @@ public sealed class HarnessRunnerOutcomeTests
 	[InlineData(RoundKind.Resolve, "completed")]
 	[InlineData(RoundKind.Resolve, "approved")]
 	[InlineData(RoundKind.Resolve, "rejected")]
+	[InlineData(RoundKind.Challenge, "approved")]
+	[InlineData(RoundKind.Challenge, "upheld")]
+	[InlineData(RoundKind.ProofCheck, "rejected")]
+	[InlineData(RoundKind.ProofCheck, "declined")]
 	public async Task RunAsync_AnOutcomeWordTheRoundDoesNotUse_IsErroredWithTheAgentsOutput(RoundKind kind, string word)
 	{
 		await using HarnessRig rig = await HarnessRig.CreateAsync();

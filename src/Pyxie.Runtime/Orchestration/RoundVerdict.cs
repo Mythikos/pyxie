@@ -3,6 +3,7 @@ using Pyxie.Data.Enums;
 using Pyxie.Data.Limits;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Pipeline;
+using Pyxie.Data.Services.Rules;
 
 namespace Pyxie.Runtime.Orchestration;
 
@@ -62,23 +63,34 @@ public sealed record RoundVerdict(RoundResult Result, string? Note, string? Repo
 		return new RoundVerdict(RoundResult.Blocked, note, report);
 	}
 
-	/// <summary>Gets what to record, fitted to the limits the pipeline enforces: the note is shortened to one line's worth and the report keeps its beginning and end.</summary>
+	/// <summary>Gets what to record, fitted to the limits the pipeline enforces: the note is shortened to one line's worth, an outcome that must say why gets a default note when it has none, and the report keeps its beginning and end.</summary>
+	/// <param name="kind">The kind of round the verdict is for, which decides what its result means.</param>
 	/// <returns>The report for <see cref="ICardPipelineService.RecordResultAsync"/>.</returns>
-	public RoundReport ToRoundReport()
+	public RoundReport ToRoundReport(RoundKind kind)
 	{
 		string? note = string.IsNullOrWhiteSpace(Note) ? null : ReportText.Clip(Note.Trim(), PyxieLimits.MaxRoundNoteLength);
-		if (note is null && Result is RoundResult.Failed or RoundResult.Errored or RoundResult.Blocked)
+		if (note is null && PipelineRules.OutcomeOf(kind, Result) is RoundOutcome outcome && PipelineRules.RequiresNote(outcome))
 		{
-			note = Result switch
-			{
-				RoundResult.Failed => "The round failed without saying why.",
-				RoundResult.Errored => "The round broke without saying why.",
-				_ => "The round needs a person without saying why.",
-			};
+			note = DefaultNote(outcome);
 		}
 
 		string? report = string.IsNullOrWhiteSpace(Report) ? null : ReportText.Excerpt(Report, PyxieLimits.MaxRoundReportLength, ReportHeadLength);
 
 		return new RoundReport(note, report) { Media = Media };
+	}
+
+	private static string DefaultNote(RoundOutcome outcome)
+	{
+		return outcome switch
+		{
+			RoundOutcome.Errored => "The round broke without saying why.",
+			RoundOutcome.Blocked => "The round needs a person without saying why.",
+			RoundOutcome.Declined => "The challenger declined without saying why.",
+			RoundOutcome.Unproven => "The challenger reported a finding without saying what it is, and gave no proof.",
+			RoundOutcome.Challenged => "The challenger reported a finding with proof, without saying what it is.",
+			RoundOutcome.Upheld => "The reviewer found the proof valid without saying why.",
+			RoundOutcome.Dismissed => "The reviewer found the proof invalid without saying why.",
+			_ => "The round failed without saying why.",
+		};
 	}
 }

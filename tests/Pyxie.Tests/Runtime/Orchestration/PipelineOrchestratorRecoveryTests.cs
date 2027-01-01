@@ -96,8 +96,8 @@ public sealed class PipelineOrchestratorRecoveryTests
 		await harness.StopOrchestratorAsync();
 
 		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
-		Assert.Equal("Work:Interrupted,Work:Completed,Gate:Skipped,Review:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
-		Assert.Equal([1, 1, 1, 1, 1], rounds.Select(round => round.Attempt));
+		Assert.Equal("Work:Interrupted,Work:Completed,Gate:Skipped,Review:Skipped,Challenge:Skipped,Merge:Merged", RoundHistory.Describe(rounds));
+		Assert.Equal([1, 1, 1, 1, 1, 1], rounds.Select(round => round.Attempt));
 		Assert.Equal(1, finished.Card.Attempt);
 		Assert.Equal("hello", await harness.Clone.ReadFileAtAsync("main", "feature.txt"));
 	}

@@ -39,6 +39,19 @@ public sealed class HarnessRunnerTokenTests
 		Assert.Equal(PipelineContract.Prompt, run.Input);
 	}
 
+	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData(RoundKind.Challenge, "held", "Challenge")]
+	[InlineData(RoundKind.ProofCheck, "dismissed", "Proof check")]
+	public async Task RunAsync_NamesTheStageOfAChallengeAndAProofCheckInOneArgument(RoundKind kind, string outcome, string stage)
+	{
+		await using HarnessRig rig = await HarnessRig.CreateAsync();
+		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Agent", HarnessKind.Other, "--outcome", outcome, "--note", "{STAGE}");
+
+		RoundVerdict verdict = await rig.RunAsync(agent, kind);
+
+		Assert.Equal(new RoundVerdict(RoundResult.Succeeded, stage, null), verdict);
+	}
+
 	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
 	public async Task RunAsync_FillsInATokenInsideAQuotedArgumentWithSpaces()
 	{

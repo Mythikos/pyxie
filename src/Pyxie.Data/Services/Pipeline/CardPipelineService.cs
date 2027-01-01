@@ -30,6 +30,7 @@ public sealed class CardPipelineService : ICardPipelineService
 	private const string NotOpen = "This round is no longer open.";
 	private const string RecoveredNote = "Pyxie stopped while this round was running.";
 	private const string NoWorkerNote = "No worker is assigned.";
+	private const string NoChallengerForAlwaysNote = "This card is always challenged, but no challenger is chosen.";
 	private const string NoRepositoryNote = "No repository is connected.";
 
 	private readonly IDbContextFactory<ProjectDbContext> _contextFactory;
@@ -158,7 +159,7 @@ public sealed class CardPipelineService : ICardPipelineService
 
 			if (PipelineRules.RequiresNote(outcome) && note is null)
 			{
-				return ServiceResult<PipelineWork?>.Failure("A note is required when a round fails, is rejected, conflicts, errors, or is blocked.");
+				return ServiceResult<PipelineWork?>.Failure("A note is required when a round fails, is rejected, conflicts, errors, or is blocked, and when a challenge ends in a finding, a ruling, or a refusal to challenge.");
 			}
 
 			// The version is read before whether the round is open, so a compare-and-set that matches the version proves the round was still open when it was read.
@@ -189,6 +190,12 @@ public sealed class CardPipelineService : ICardPipelineService
 			if (finished.Outcome is not null)
 			{
 				return ServiceResult<PipelineWork?>.Failure(NotOpen);
+			}
+
+			// The runtime turns this into an error before it gets here. Recorded as it is, it would open the same challenge again without using an attempt.
+			if (outcome == RoundOutcome.Declined && card.Challenge == CardChallenge.Always)
+			{
+				return ServiceResult<PipelineWork?>.Failure(PipelineWork.CannotDeclineNote);
 			}
 
 			finished.Outcome = outcome;
@@ -288,6 +295,7 @@ public sealed class CardPipelineService : ICardPipelineService
 			(RoundKind.Work, RoundResult.Failed) => "A work round cannot fail. Report Errored or Blocked with the reason instead.",
 			(RoundKind.Resolve, RoundResult.Failed) => "A resolve round cannot fail. Report Errored or Blocked with the reason instead.",
 			(_, RoundResult.Outdated) => "Only a merge round can be outdated.",
+			(_, RoundResult.Declined or RoundResult.Unproven) => "Only a challenge round can be declined or unproven.",
 			_ => "Result not recognized.",
 		};
 	}
@@ -304,7 +312,7 @@ public sealed class CardPipelineService : ICardPipelineService
 
 	private static CardProgress Progress(WorkCard card, PipelineSetup setup)
 	{
-		return new CardProgress(card.Attempt, card.AttemptLimit, setup.HasGates, card.ReviewerAgent is not null, setup.Merger is not null, PipelineRules.IsApprovedSinceLastWork(card.Rounds));
+		return new CardProgress(card.Attempt, card.AttemptLimit, setup.HasGates, card.ReviewerAgent is not null, setup.Merger is not null, PipelineRules.IsApprovedSinceLastWork(card.Rounds), card.Challenge, setup.Challenger is not null, PipelineRules.ChallengeStandingOf(card.Rounds, card.Challenge));
 	}
 
 	/// <summary>Carries out a step and every step that follows at once, until a round opens or the card's run ends. Stages that do not apply are recorded as skipped, a round that cannot open is recorded as blocked, and the card's lane, state, attempt, and resume stage are set to where it ends up. Placing it in that lane is left to the caller.</summary>
@@ -346,6 +354,14 @@ public sealed class CardPipelineService : ICardPipelineService
 				continue;
 			}
 
+			// The services refuse to leave a project without a challenger while such a card is unfinished; should it happen anyway, the card waits for a person instead of merging unchallenged.
+			if (kind == RoundKind.Challenge && card.Challenge == CardChallenge.Always && setup.Challenger is null)
+			{
+				AddFinishedRound(card, kind, RoundOutcome.Blocked, NoChallengerForAlwaysNote, now);
+				step = PipelineRules.Next(kind, RoundOutcome.Blocked, progress);
+				continue;
+			}
+
 			if (PipelineRules.SkipReason(kind, progress) is string skipped)
 			{
 				AddFinishedRound(card, kind, RoundOutcome.Skipped, skipped, now);
@@ -359,14 +375,15 @@ public sealed class CardPipelineService : ICardPipelineService
 		}
 	}
 
-	// Copies the agent for the role (the card's worker or reviewer, or the project's merge agent) and builds the briefing from the card's finished rounds; gate and merge rounds run commands and have neither.
+	// Copies the agent for the role (the card's worker or reviewer, or the project's merge agent or challenger) and builds the briefing from the card's finished rounds; gate and merge rounds run commands and have neither.
 	private static CardRound OpenRound(WorkCard card, RoundKind kind, PipelineSetup setup, string targetBranch, DateTime now)
 	{
 		int sequence = NextSequence(card);
 		Agent? agent = kind switch
 		{
 			RoundKind.Work => card.WorkerAgent,
-			RoundKind.Review => card.ReviewerAgent,
+			RoundKind.Review or RoundKind.ProofCheck => card.ReviewerAgent,
+			RoundKind.Challenge => setup.Challenger,
 			RoundKind.Resolve => setup.Merger,
 			_ => null,
 		};
@@ -385,7 +402,7 @@ public sealed class CardPipelineService : ICardPipelineService
 		card.Rounds.Add(round);
 		if (kind.RunsAgent())
 		{
-			foreach (MediaFile file in MediaStore.InputsFor(card))
+			foreach (MediaFile file in MediaStore.InputsFor(card, kind))
 			{
 				round.MediaInputs.Add(new RoundMediaInput { MediaFileId = file.Id, File = file });
 			}
@@ -416,7 +433,7 @@ public sealed class CardPipelineService : ICardPipelineService
 
 	private static PipelineWork ToWork(WorkCard card, CardRound round)
 	{
-		return new PipelineWork(card.Id, card.Name, round.Id, round.Sequence, round.Kind, round.Attempt, round.Agent, round.Briefing) { LaunchMessage = round.LaunchMessage };
+		return new PipelineWork(card.Id, card.Name, round.Id, round.Sequence, round.Kind, round.Attempt, round.Agent, round.Briefing) { LaunchMessage = round.LaunchMessage, MayDecline = round.Kind == RoundKind.Challenge && card.Challenge == CardChallenge.ChallengersChoice };
 	}
 
 	private static async Task<string?> TargetBranchAsync(ProjectDbContext context, CancellationToken cancellationToken)
@@ -428,10 +445,12 @@ public sealed class CardPipelineService : ICardPipelineService
 	{
 		bool hasGates = await context.Gates.AnyAsync(gate => gate.IsEnabled, cancellationToken);
 
-		// The agent service keeps at most one merge agent; the order only makes the choice stable should that ever not hold.
+		// The agent service keeps at most one merge agent and one challenger; the order only makes the choice stable should that ever not hold.
 		Agent? merger = await context.Agents.AsNoTracking().Where(agent => agent.CanMerge).OrderBy(agent => agent.Id).FirstOrDefaultAsync(cancellationToken);
 
-		return new PipelineSetup(hasGates, merger, (await InstructionSettingsStore.ReadAsync(context, cancellationToken)).Templates);
+		Agent? challenger = await context.Agents.AsNoTracking().Where(agent => agent.CanChallenge).OrderBy(agent => agent.Id).FirstOrDefaultAsync(cancellationToken);
+
+		return new PipelineSetup(hasGates, merger, challenger, (await InstructionSettingsStore.ReadAsync(context, cancellationToken)).Templates);
 	}
 
 	// Later stages first, so cards closest to done finish before new work starts.
@@ -439,16 +458,16 @@ public sealed class CardPipelineService : ICardPipelineService
 	{
 		CardLane[] activeLanes = [.. PipelineRules.ActiveLanes];
 
-		var card = await context.Cards
+		// Sorted here because the stored lane values are not in pipeline order. Only cards a stop interrupted are read, at most one per pipeline worker.
+		var interrupted = await context.Cards
 			.AsNoTracking()
 			.Where(existing => activeLanes.Contains(existing.Lane)
 				&& !existing.Rounds.Any(round => round.Outcome == null)
 				&& existing.Rounds.OrderByDescending(round => round.Sequence).Select(round => round.Outcome).FirstOrDefault() == RoundOutcome.Interrupted)
-			.OrderByDescending(existing => existing.Lane)
-			.ThenBy(existing => existing.SortOrder)
-			.ThenBy(existing => existing.Id)
-			.Select(existing => new { existing.Id, existing.Version, existing.Lane })
-			.FirstOrDefaultAsync(cancellationToken);
+			.Select(existing => new { existing.Id, existing.Version, existing.Lane, existing.SortOrder })
+			.ToListAsync(cancellationToken);
+
+		var card = interrupted.OrderByDescending(existing => CardLifecycleRules.OrderOf(existing.Lane)).ThenBy(existing => existing.SortOrder).ThenBy(existing => existing.Id).FirstOrDefault();
 
 		return card is null ? null : (card.Id, card.Version, card.Lane);
 	}
