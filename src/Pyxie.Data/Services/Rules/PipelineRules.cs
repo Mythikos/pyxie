@@ -203,13 +203,36 @@ public static class PipelineRules
 		return ChallengeStanding.Open;
 	}
 
-	/// <summary>Finds the reviewer's ruling on a challenger's finding. A finding nobody ruled on is itself what sent the card back to its worker.</summary>
-	/// <param name="finding">A round that ended <see cref="RoundOutcome.Challenged"/>.</param>
-	/// <param name="rounds">The card's rounds, in any order.</param>
-	/// <returns>The proof check that upheld or dismissed the finding, or <see langword="null"/> when none did before the card was worked on again.</returns>
-	public static CardRound? RulingOn(CardRound finding, IEnumerable<CardRound> rounds)
+	/// <summary>Determines what became of a finding the challenger proved. Only the rounds up to the next work or resolve round say so: that round changes the work, so whatever follows it is about other work.</summary>
+	/// <param name="finding">The sequence of the round that ended <see cref="RoundOutcome.Challenged"/>.</param>
+	/// <param name="rounds">The card's rounds, in any order, with the round that is about to open when there is one: a work round that opens is what sends an unchecked finding to the worker.</param>
+	/// <returns>Where the finding stands.</returns>
+	public static FindingStanding FindingStandingOf(int finding, IEnumerable<RoundStep> rounds)
 	{
-		return rounds.Where(round => round.Sequence > finding.Sequence).OrderBy(round => round.Sequence).TakeWhile(round => !round.Kind.ChangesWork()).FirstOrDefault(round => round.Outcome is RoundOutcome.Upheld or RoundOutcome.Dismissed);
+		bool hasProofCheck = false;
+		foreach (RoundStep round in rounds.Where(round => round.Sequence > finding).OrderBy(round => round.Sequence))
+		{
+			if (round.Kind.ChangesWork())
+			{
+				return FindingStanding.SentToWorker;
+			}
+
+			switch (round.Outcome)
+			{
+				case RoundOutcome.Upheld:
+					return FindingStanding.Upheld;
+
+				case RoundOutcome.Dismissed:
+					return FindingStanding.Dismissed;
+
+				default:
+					hasProofCheck |= round.Kind == RoundKind.ProofCheck;
+					break;
+			}
+		}
+
+		// A proof check opens in the same write that records the finding. Without one the card has no reviewer, and it may have stopped on its last attempt before the worker got the finding.
+		return hasProofCheck ? FindingStanding.AwaitingRuling : FindingStanding.SentToWorker;
 	}
 
 	// Passing gates lead to whatever the latest work still needs: its review, its challenge, the check of a finding's proof, or only the merge.

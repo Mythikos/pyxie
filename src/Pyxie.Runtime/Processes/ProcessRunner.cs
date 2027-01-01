@@ -86,7 +86,7 @@ public sealed class ProcessRunner : IDisposable
 
 		(StreamWriter? log, string? logProblem) = TryOpenLog(request.LogPath);
 		OutputCapture capture = new(request.MaxOutputLength, log, logProblem);
-		OutputCapture standardOutput = new(request.MaxOutputLength, log: null, logProblem: null);
+		OutputCapture standardOutput = new(request.MaxStandardOutputLength ?? request.MaxOutputLength, log: null, logProblem: null);
 		using Process process = new() { StartInfo = startInfo, EnableRaisingEvents = true };
 		TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		process.Exited += (_, _) => exited.TrySetResult();
@@ -135,13 +135,13 @@ public sealed class ProcessRunner : IDisposable
 				await KillAsync(process);
 				cancellationToken.ThrowIfCancellationRequested();
 
-				return new ProcessResult(ProcessOutcome.TimedOut, -1, capture.ToString(), _timeProvider.GetElapsedTime(started), null) { StandardOutput = standardOutput.ToString() };
+				return new ProcessResult(ProcessOutcome.TimedOut, -1, capture.ToString(), _timeProvider.GetElapsedTime(started), null) { StandardOutput = standardOutput.ToString(), IsStandardOutputCut = standardOutput.IsCut };
 			}
 
 			TimeSpan duration = _timeProvider.GetElapsedTime(started);
 			await DrainAsync(process);
 
-			return new ProcessResult(ProcessOutcome.Exited, process.ExitCode, capture.ToString(), duration, null) { StandardOutput = standardOutput.ToString() };
+			return new ProcessResult(ProcessOutcome.Exited, process.ExitCode, capture.ToString(), duration, null) { StandardOutput = standardOutput.ToString(), IsStandardOutputCut = standardOutput.IsCut };
 		}
 		finally
 		{

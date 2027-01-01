@@ -22,6 +22,7 @@ public sealed class RoundMedia
 	private const int MaxNamedFiles = 10;
 
 	private const string UncollectedProblem = "This round's files could not all be collected. Any it published that are not attached to it are lost.";
+	private const string DamagedProblem = "Pyxie's record of this round's files was damaged, so some of them may be missing.";
 
 	// Long enough for a full batch on a slow disk. Other rounds wait for the storage meanwhile, so it still has an end.
 	private static readonly TimeSpan s_collectionLimit = TimeSpan.FromMinutes(5);
@@ -78,11 +79,11 @@ public sealed class RoundMedia
 		if (DescribeUnavailable(unavailable, kind) is string problem)
 		{
 			using IDisposable held = await _storage.AcquireAsync(cancellationToken);
-			await WriteReceiptAsync(project.Folder, roundId, new MediaCollection([], [problem]), cancellationToken);
+			await MediaReceipt.WriteAsync(project.Folder, roundId, new MediaCollection([], [problem]), cancellationToken);
 		}
 	}
 
-	/// <summary>Collects a quiescent output directory. File problems are recorded independently of the round's result. Waiting for other rounds to store their files does not count against the time the collection has; when that runs out, what was stored is kept and a problem says the rest is lost.</summary>
+	/// <summary>Collects a quiescent output directory. File problems are recorded independently of the round's result. Waiting for other rounds to store their files does not count against the time the collection has; when that runs out, what was stored is kept and a problem says the rest is lost. A damaged receipt can never be read again, so the collection starts over from the folder, where the published files still are, and a problem says so; the files the receipt listed are reclaimed by <see cref="MediaMaintenance"/>.</summary>
 	/// <param name="project">The captured project.</param>
 	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
@@ -90,10 +91,12 @@ public sealed class RoundMedia
 	/// <param name="commit">The round commit observed by Pyxie, or null.</param>
 	/// <param name="cancellationToken">A token to cancel the collection, which the receipt then lets a later one finish.</param>
 	/// <returns>Durable files and any collection problems.</returns>
+	/// <exception cref="IOException">The receipt could not be read or written now.</exception>
+	/// <exception cref="UnauthorizedAccessException">The receipt may not be read or written.</exception>
 	public async Task<MediaCollection> CollectAsync(Project project, int cardId, int roundId, string outputFolder, string? commit, CancellationToken cancellationToken)
 	{
 		using IDisposable held = await _storage.AcquireAsync(cancellationToken);
-		MediaCollection recovered = await ReadReceiptAsync(project.Folder, roundId, cancellationToken);
+		MediaCollection recovered = await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, cancellationToken);
 		if (recovered.Complete)
 		{
 			return recovered;
@@ -165,7 +168,7 @@ public sealed class RoundMedia
 					file.Caption = entry.Caption;
 					file.Commit = commit;
 					files.Add(file);
-					await WriteReceiptAsync(project.Folder, roundId, new MediaCollection(files, problems) { Examined = examined }, collecting.Token);
+					await MediaReceipt.WriteAsync(project.Folder, roundId, new MediaCollection(files, problems) { Examined = examined }, collecting.Token);
 				}
 				catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
 				{
@@ -182,26 +185,27 @@ public sealed class RoundMedia
 			problems.Add(UncollectedProblem);
 		}
 		MediaCollection result = new(files, problems, Complete: true) { Examined = examined };
-		await WriteReceiptAsync(project.Folder, roundId, result, cancellationToken);
+		await MediaReceipt.WriteAsync(project.Folder, roundId, result, cancellationToken);
 		return result;
 	}
 
-	/// <summary>Notes in the round's receipt that its output could not be collected, keeping what the receipt already has. The note is part of the result even when the receipt cannot be read or written; a receipt that cannot be read is left as it is, because it may list files that are stored already.</summary>
+	/// <summary>Notes in the round's receipt that its output could not be collected, keeping what the receipt already has. The note is part of the result even when the receipt cannot be read or written. A receipt that cannot be opened is left as it is, because it may list files that are stored already; a damaged one is replaced, because nobody can read it again.</summary>
 	/// <param name="project">The captured project.</param>
+	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
 	/// <returns>What the receipt had, with the note added.</returns>
-	public async Task<MediaCollection> NoteUncollectedAsync(Project project, int roundId, CancellationToken cancellationToken)
+	public async Task<MediaCollection> NoteUncollectedAsync(Project project, int cardId, int roundId, CancellationToken cancellationToken)
 	{
 		MediaCollection noted = new([], [UncollectedProblem]);
 		try
 		{
 			using IDisposable held = await _storage.AcquireAsync(cancellationToken);
-			MediaCollection receipt = await ReadReceiptAsync(project.Folder, roundId, cancellationToken);
-			noted = receipt with { Problems = [.. receipt.Problems, UncollectedProblem] };
-			await WriteReceiptAsync(project.Folder, roundId, noted, cancellationToken);
+			MediaCollection receipt = await ReadOrStartOverAsync(project.Folder, cardId, roundId, cancellationToken);
+			noted = receipt with { Problems = [.. receipt.Problems.Where(problem => problem != UncollectedProblem), UncollectedProblem] };
+			await MediaReceipt.WriteAsync(project.Folder, roundId, noted, cancellationToken);
 		}
-		catch (Exception exception) when (IsUnreadable(exception))
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 		{
 			// The storage that failed the collection may fail the receipt too; the caller still has the note.
 		}
@@ -211,37 +215,63 @@ public sealed class RoundMedia
 
 	/// <summary>Reads the receipt of a round whose end is being recorded, which must go on whatever became of the receipt.</summary>
 	/// <param name="projectFolder">The owning project folder.</param>
+	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
-	/// <returns>The recorded collection, or only the problem that files are lost when the receipt cannot be read.</returns>
-	public static async Task<MediaCollection> ReadReceiptToRecordAsync(string projectFolder, int roundId)
+	/// <returns>The recorded collection, or only a problem that says files may be lost when the receipt is damaged or cannot be read.</returns>
+	public static async Task<MediaCollection> ReadReceiptToRecordAsync(string projectFolder, int cardId, int roundId)
 	{
 		try
 		{
-			return await ReadReceiptAsync(projectFolder, roundId, CancellationToken.None);
+			return await ReadOrStartOverAsync(projectFolder, cardId, roundId, CancellationToken.None);
 		}
-		catch (Exception exception) when (IsUnreadable(exception))
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 		{
 			return new MediaCollection([], [UncollectedProblem]);
 		}
 	}
 
-	/// <summary>Reads a host-owned recovery receipt without consulting the disposable sandbox.</summary>
-	/// <param name="projectFolder">The owning project folder.</param>
+	/// <summary>Reads the receipt of a round an earlier run of Pyxie left open. A damaged one is replaced, so nothing meets it again and its round can still be collected.</summary>
+	/// <param name="project">The captured project.</param>
+	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
-	/// <param name="cancellationToken">A token to cancel reading.</param>
-	/// <returns>The recorded collection, or an empty collection when none exists.</returns>
-	public static async Task<MediaCollection> ReadReceiptAsync(string projectFolder, int roundId, CancellationToken cancellationToken)
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The recorded collection, an empty one when the round has no receipt, or only the problem that files may be missing when the receipt was damaged.</returns>
+	/// <exception cref="IOException">The receipt could not be read, or a damaged one not replaced, now.</exception>
+	/// <exception cref="UnauthorizedAccessException">The receipt may not be read or replaced.</exception>
+	public async Task<MediaCollection> ReadLeftoverReceiptAsync(Project project, int cardId, int roundId, CancellationToken cancellationToken)
 	{
-		string path = MediaPaths.Receipt(projectFolder, roundId);
-		if (!File.Exists(path))
-		{
-			return MediaCollection.Empty;
-		}
-		await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-		return await JsonSerializer.DeserializeAsync<MediaCollection>(stream, s_json, cancellationToken) ?? MediaCollection.Empty;
+		using IDisposable held = await _storage.AcquireAsync(cancellationToken);
+
+		return await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, cancellationToken);
 	}
 
-	private static bool IsUnreadable(Exception exception) => exception is IOException or UnauthorizedAccessException or JsonException;
+	private static async Task<MediaCollection> ReadOrStartOverAsync(string projectFolder, int cardId, int roundId, CancellationToken cancellationToken)
+	{
+		try
+		{
+			return await MediaReceipt.ReadAsync(projectFolder, cardId, roundId, cancellationToken);
+		}
+		catch (JsonException)
+		{
+			return new MediaCollection([], [DamagedProblem]);
+		}
+	}
+
+	// Replaced before anything is collected, so the problem survives a collection that is cut off. The caller holds the storage.
+	private static async Task<MediaCollection> ReadOrReplaceReceiptAsync(string projectFolder, int cardId, int roundId, CancellationToken cancellationToken)
+	{
+		try
+		{
+			return await MediaReceipt.ReadAsync(projectFolder, cardId, roundId, cancellationToken);
+		}
+		catch (JsonException)
+		{
+			MediaCollection startedOver = new([], [DamagedProblem]);
+			await MediaReceipt.WriteAsync(projectFolder, roundId, startedOver, cancellationToken);
+
+			return startedOver;
+		}
+	}
 
 	// Names the file as the agent published it, so a proof that refers to it can be told from one that refers to nothing.
 	private static string DescribeFailure(MediaManifestEntry? entry, string reason)
@@ -368,19 +398,5 @@ public sealed class RoundMedia
 				File.Delete(destinationPath);
 			}
 		}
-	}
-
-	private static async Task WriteReceiptAsync(string projectFolder, int roundId, MediaCollection collection, CancellationToken cancellationToken)
-	{
-		string path = MediaPaths.Receipt(projectFolder, roundId);
-		Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new InvalidOperationException("A receipt has a parent folder."));
-		string temporary = path + ".part";
-		await using (FileStream stream = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-		{
-			await JsonSerializer.SerializeAsync(stream, collection, s_json, cancellationToken);
-			await stream.FlushAsync(cancellationToken);
-			stream.Flush(flushToDisk: true);
-		}
-		File.Move(temporary, path, overwrite: true);
 	}
 }

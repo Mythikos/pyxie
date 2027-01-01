@@ -33,6 +33,18 @@ internal sealed class OutputCapture
 		_logProblem = logProblem;
 	}
 
+	/// <summary>Gets a value indicating whether the output did not fit, so the excerpt is missing some of it.</summary>
+	public bool IsCut
+	{
+		get
+		{
+			lock (_gate)
+			{
+				return _omitted > 0;
+			}
+		}
+	}
+
 	/// <summary>Adds one line of output.</summary>
 	/// <param name="line">The line, without its line break.</param>
 	public void Add(string line)

@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Pyxie.Tests.Services;
 
-/// <summary>What the state machine does around the challenge: what follows each way a challenge or a proof check can end, what the gates lead to, when a stage is skipped, and which finding a ruling belongs to.</summary>
+/// <summary>What the state machine does around the challenge: what follows each way a challenge or a proof check can end, what the gates lead to, when a stage is skipped, and what became of each finding.</summary>
 public sealed class PipelineRulesChallengeTests
 {
 	private static CardProgress Progress(int attempt = 1, int limit = 3, bool hasReviewer = true, bool approved = true, CardChallenge challenge = CardChallenge.ChallengersChoice, bool hasChallenger = true, ChallengeStanding standing = ChallengeStanding.Open)
@@ -155,22 +155,33 @@ public sealed class PipelineRulesChallengeTests
 		Assert.Equal(ChallengeStanding.Settled, PipelineRules.ChallengeStandingOf(rounds, CardChallenge.Always));
 	}
 
-	[Fact]
-	public void RulingOn_FindsTheProofCheckOfThatFindingOnly()
+	[Theory]
+	[InlineData("Challenge:Challenged", FindingStanding.SentToWorker)]
+	[InlineData("Challenge:Challenged Work:Open", FindingStanding.SentToWorker)]
+	[InlineData("Challenge:Challenged ProofCheck:Open", FindingStanding.AwaitingRuling)]
+	[InlineData("Challenge:Challenged ProofCheck:Blocked", FindingStanding.AwaitingRuling)]
+	[InlineData("Challenge:Challenged ProofCheck:Errored", FindingStanding.AwaitingRuling)]
+	[InlineData("Challenge:Challenged ProofCheck:Interrupted", FindingStanding.AwaitingRuling)]
+	[InlineData("Challenge:Challenged ProofCheck:Blocked Work:Open", FindingStanding.SentToWorker)]
+	[InlineData("Challenge:Challenged ProofCheck:Blocked Resolve:Resolved", FindingStanding.SentToWorker)]
+	[InlineData("Challenge:Challenged ProofCheck:Errored ProofCheck:Upheld Work:Completed", FindingStanding.Upheld)]
+	[InlineData("Challenge:Challenged ProofCheck:Dismissed Merge:Conflicted Work:Completed", FindingStanding.Dismissed)]
+	public void FindingStandingOf_ReadsTheRoundsUntilTheWorkChanges(string history, FindingStanding expected)
 	{
-		CardRound[] rounds = Rounds(
-			(RoundKind.Work, RoundOutcome.Completed),
-			(RoundKind.Challenge, RoundOutcome.Challenged),
-			(RoundKind.ProofCheck, RoundOutcome.Errored),
-			(RoundKind.ProofCheck, RoundOutcome.Upheld),
-			(RoundKind.Work, RoundOutcome.Completed),
-			(RoundKind.Challenge, RoundOutcome.Challenged),
-			(RoundKind.Work, RoundOutcome.Completed),
-			(RoundKind.Challenge, RoundOutcome.Challenged),
-			(RoundKind.ProofCheck, RoundOutcome.Dismissed));
+		Assert.Equal(expected, PipelineRules.FindingStandingOf(1, Steps(history)));
+	}
 
-		Assert.Same(rounds[3], PipelineRules.RulingOn(rounds[1], rounds));
-		Assert.Null(PipelineRules.RulingOn(rounds[5], rounds));
-		Assert.Same(rounds[8], PipelineRules.RulingOn(rounds[7], rounds));
+	[Fact]
+	public void FindingStandingOf_TellsEachFindingOfACardApartWhateverOrderTheRoundsArriveIn()
+	{
+		RoundStep[] steps = Steps("Challenge:Challenged ProofCheck:Upheld Work:Completed Challenge:Challenged ProofCheck:Blocked Work:Completed Challenge:Challenged ProofCheck:Dismissed Merge:Conflicted Resolve:Resolved Challenge:Challenged ProofCheck:Open");
+		Array.Reverse(steps);
+
+		Assert.Equal([FindingStanding.Upheld, FindingStanding.SentToWorker, FindingStanding.Dismissed, FindingStanding.AwaitingRuling], new[] { 1, 4, 7, 11 }.Select(finding => PipelineRules.FindingStandingOf(finding, steps)));
+	}
+
+	private static RoundStep[] Steps(string history)
+	{
+		return [.. RoundSteps.Parse(history).Select((round, index) => new RoundStep(index + 1, round.Kind, round.Outcome))];
 	}
 }

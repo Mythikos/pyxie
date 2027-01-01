@@ -2,7 +2,6 @@ using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Limits;
 using Pyxie.Data.Services.Pipeline;
-using Pyxie.Runtime.Workspaces;
 using Pyxie.Tests.Support;
 
 using Xunit;
@@ -51,7 +50,7 @@ public sealed class CardBriefingBuilderWorkspaceTests
 	}
 
 	[Fact]
-	public void Build_ForReview_NamesOnlyFilesTheReviewSandboxTakesFromTheTargetBranch()
+	public async Task Build_ForReview_NamesOnlyFilesTheReviewSandboxTakesFromTheTargetBranch()
 	{
 		string workspace = BriefingSections.Get(Build(RoundKind.Review), "Workspace");
 		const string Opening = "Files that steer an agent (";
@@ -60,12 +59,9 @@ public sealed class CardBriefingBuilderWorkspaceTests
 		string[] named = workspace[start..end].Split(", ");
 
 		Assert.True(named.Length >= 5, $"The briefing should name the usual steering files, but named: {string.Join(" | ", named)}");
-		foreach (string name in named)
-		{
-			string path = name.EndsWith('/') ? name + "settings.json" : name;
-
-			Assert.True(SteeringFiles.Contains(path), $"The briefing tells the reviewer that {name} is as on the target branch, but the review sandbox does not take it from there.");
-		}
+		string[] paths = [.. named.Select(name => name.EndsWith('/') ? name + "settings.json" : name)];
+		string[] notTaken = [.. paths.Except(await SteeringPathFinder.FindAsync(paths))];
+		Assert.True(notTaken.Length == 0, $"The briefing tells the reviewer that these are as on the target branch, but the review sandbox does not take them from there: {string.Join(" | ", notTaken)}");
 	}
 
 	[Fact]

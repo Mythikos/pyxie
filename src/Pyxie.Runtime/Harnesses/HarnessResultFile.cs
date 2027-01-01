@@ -80,19 +80,19 @@ public static class HarnessResultFile
 		return fields.TryGetValue(name, out JsonElement value) ? Text(value) : null;
 	}
 
-	// A list or an object is a natural way to give the proof of several findings, so its JSON text is the proof, unless there is nothing in it.
+	// A bare yes or no says whether there is proof, not what it is, so it counts as none. A list or an object is a natural way to give the proof of several findings, so its JSON text is the proof, unless there is nothing in it.
 	private static string? ReadProof(Dictionary<string, JsonElement> fields)
 	{
-		return fields.TryGetValue(PipelineContract.ProofField, out JsonElement value) && HasContent(value) ? Text(value) : null;
+		return fields.TryGetValue(PipelineContract.ProofField, out JsonElement value) && value.ValueKind is not (JsonValueKind.True or JsonValueKind.False) && HasContent(value) ? Text(value) : null;
 	}
 
-	// A yes or no says whether there is proof, not what it is, so it counts as nothing, as blank text does.
+	// Inside a list or an object a yes or no is a value like any other, such as what a call returned.
 	private static bool HasContent(JsonElement value)
 	{
 		return value.ValueKind switch
 		{
 			JsonValueKind.String => !string.IsNullOrWhiteSpace(value.GetString()),
-			JsonValueKind.Number => true,
+			JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => true,
 			JsonValueKind.Array => value.EnumerateArray().Any(HasContent),
 			JsonValueKind.Object => value.EnumerateObject().Any(property => HasContent(property.Value)),
 			_ => false,

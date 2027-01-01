@@ -6,7 +6,7 @@ using Pyxie.Runtime.Workspaces;
 
 namespace Pyxie.Runtime.Git;
 
-/// <summary>Runs the git command line for Pyxie, always in a repository Pyxie trusts (the hub, or a source it imports): browsing it, moving branches, merging without a checkout, and moving commits in and out of sandboxes as bundles. It never runs in an agent's repository, whose own settings could make git run the agent's code. Every call names the directory it works in. Commands never prompt (credentials come from git's own credential helpers), and every commit Pyxie writes is made by <see cref="PyxieIdentity"/>, whatever identity the repository or the machine has configured.</summary>
+/// <summary>Runs the git command line for Pyxie, always in a repository Pyxie trusts (the hub, or a source it imports): browsing it, moving branches, merging without a checkout, and moving commits in and out of sandboxes as bundles. It never runs in an agent's repository, whose own settings could make git run the agent's code. Every call names the directory it works in. Commands never prompt (credentials come from git's own credential helpers), and every commit Pyxie writes is made by <see cref="PyxieIdentity"/>, whatever identity the repository or the machine has configured. A command that prints more than Pyxie reads is a <see cref="GitException"/>, also for a method that has an empty answer for a command that failed; only a diff for people to read is shortened.</summary>
 public sealed class GitClient
 {
 	private const char FieldSeparator = '\0';
@@ -15,6 +15,12 @@ public sealed class GitClient
 	// The fields of a commit, in the order ParseCommit reads them. The last one is the card a Pyxie merge commit landed, from its trailer: git joins the values of several such trailers with a comma, so only a commit with exactly one is read as a card.
 	private const string CommitFormat = "%H%x00%h%x00%P%x00%an%x00%ae%x00%aI%x00%s%x00%(trailers:key=" + PipelineContract.CardTrailerKey + ",valueonly,separator=%x2C)";
 	private const int CommitFieldCount = 8;
+
+	// The most output of a command Pyxie parses. Lists of files, branches, and commits stay far below it, and it keeps what a repository can make Pyxie hold in memory bounded.
+	private const int MaxParsedOutputLength = 64 * 1024 * 1024;
+
+	// The most output of a failed command that goes into its message.
+	private const int MaxMessageOutputLength = 1_000_000;
 
 	private static readonly TimeSpan s_commandTimeout = TimeSpan.FromMinutes(5);
 
@@ -31,12 +37,22 @@ public sealed class GitClient
 	};
 
 	private readonly ProcessRunner _runner;
+	private readonly int _maxParsedOutputLength;
 
 	/// <summary>Initializes a new instance of the <see cref="GitClient"/> class.</summary>
 	/// <param name="runner">The runner that starts git.</param>
 	public GitClient(ProcessRunner runner)
+		: this(runner, MaxParsedOutputLength)
+	{
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="GitClient"/> class with its own limit on the output it parses.</summary>
+	/// <param name="runner">The runner that starts git.</param>
+	/// <param name="maxParsedOutputLength">The most characters of a command's output Pyxie parses; a command that prints more fails.</param>
+	internal GitClient(ProcessRunner runner, int maxParsedOutputLength)
 	{
 		_runner = runner;
+		_maxParsedOutputLength = maxParsedOutputLength;
 	}
 
 	/// <summary>Finds the top of the working tree that contains a path.</summary>
@@ -191,7 +207,7 @@ public sealed class GitClient
 			return new GitFileContent(normalized, size, IsBinary: false, IsTooLarge: true, Text: null);
 		}
 
-		ProcessResult content = await RunAsync(directory, ["cat-file", "blob", "--end-of-options", objectName], cancellationToken, maxOutputLength: maxBytes + 1024);
+		ProcessResult content = await RunAsync(directory, ["cat-file", "blob", "--end-of-options", objectName], cancellationToken, limit: GitOutputLimit.Parsed(maxBytes + 1024));
 		if (!content.Succeeded)
 		{
 			throw Failure("cat-file", content);
@@ -248,7 +264,7 @@ public sealed class GitClient
 	/// <exception cref="GitException">git could not show the commit.</exception>
 	public async Task<string> RemergeDiffAsync(string directory, string commit, int maxLength, CancellationToken cancellationToken)
 	{
-		ProcessResult result = await RunAsync(directory, ["show", "--remerge-diff", "--format=", "--no-color", "--end-of-options", commit], cancellationToken, maxOutputLength: maxLength);
+		ProcessResult result = await RunAsync(directory, ["show", "--remerge-diff", "--format=", "--no-color", "--end-of-options", commit], cancellationToken, limit: GitOutputLimit.Excerpt(maxLength));
 		if (!result.Succeeded)
 		{
 			throw Failure("show", result);
@@ -281,7 +297,7 @@ public sealed class GitClient
 		// Compared with the first parent explicitly: diff-tree ignores --first-parent, so a merge would otherwise also show what the other parent brought in.
 		string[] range = commit.ParentShas.Count > 0 ? [commit.ParentShas[0], commit.Sha] : ["--root", commit.Sha];
 		string numstat = await RunCheckedAsync(directory, ["diff-tree", "-r", "-M", "--no-commit-id", "--numstat", "-z", .. range], cancellationToken);
-		ProcessResult patch = await RunAsync(directory, ["diff-tree", "-r", "-M", "--no-commit-id", "-p", .. range], cancellationToken, maxOutputLength: maxPatchLength);
+		ProcessResult patch = await RunAsync(directory, ["diff-tree", "-r", "-M", "--no-commit-id", "-p", .. range], cancellationToken, limit: GitOutputLimit.Excerpt(maxPatchLength));
 
 		return new GitCommitDetail(commit, message, ParseNumstat(numstat), patch.StandardOutput);
 	}
@@ -382,7 +398,7 @@ public sealed class GitClient
 			throw Failure("merge-tree", result);
 		}
 
-		return new GitMergeTree(fields[0].Trim(), result.ExitCode == 0 ? [] : [.. fields.Skip(1).Select(field => field.Trim('\n')).Where(field => field.Length > 0)]);
+		return new GitMergeTree(fields[0].Trim(), result.ExitCode == 0 ? [] : [.. fields.Skip(1)]);
 	}
 
 	/// <summary>Writes a bundle: a file that carries commits from one repository to another without either running anything of the other's.</summary>
@@ -471,7 +487,7 @@ public sealed class GitClient
 		Directory.CreateDirectory(parent);
 
 		// A local clone would otherwise hardlink the source's object files, so anything done to the clone's files (clearing read-only flags to delete it, say) would reach the source.
-		return await RunAsync(parent, ["clone", "--bare", "--no-hardlinks", "--", url, destination], cancellationToken, timeout: s_cloneTimeout);
+		return await RunAsync(parent, ["clone", "--bare", "--no-hardlinks", "--", url, destination], cancellationToken, limit: GitOutputLimit.Excerpt(MaxMessageOutputLength), timeout: s_cloneTimeout);
 	}
 
 	/// <summary>Sets up a fresh bare clone as a hub that people push to and pull from. The clone's remote for the source is removed, so the hub keeps no way back to it: only Pyxie decides what goes to or comes from the source. Its <see cref="HubHooks"/> leave people's own branches to them, keep the target branch from being rewritten or deleted, because card branches are built on it, and keep pushes off the pipeline's <c>pyxie/</c> branches.</summary>
@@ -652,13 +668,19 @@ public sealed class GitClient
 	{
 		ProcessResult result = await RunAsync(directory, arguments, cancellationToken, access, workingTreeOnly, environment: environment);
 
-		return result.Succeeded ? result.StandardOutput : throw Failure(arguments.FirstOrDefault(argument => !argument.StartsWith('-') && !argument.Contains('=', StringComparison.Ordinal)) ?? "command", result);
+		return result.Succeeded ? result.StandardOutput : throw Failure(CommandName(arguments), result);
+	}
+
+	// The first argument that is not an option of git's own or a setting given with -c.
+	private static string CommandName(IReadOnlyList<string> arguments)
+	{
+		return arguments.FirstOrDefault(argument => !argument.StartsWith('-') && !argument.Contains('=', StringComparison.Ordinal)) ?? "command";
 	}
 
 	/// <summary>
-	/// Runs git. A command that changes the repository is not cancelled once started (see <see cref="GitAccess.Change"/>). A command on a working tree (<paramref name="workingTreeOnly"/>) never looks above it for a repository, so a working tree that lost its <c>.git</c> fails instead of reaching a repository around it.
+	/// Runs git. A command that changes the repository is not cancelled once started (see <see cref="GitAccess.Change"/>). A command on a working tree (<paramref name="workingTreeOnly"/>) never looks above it for a repository, so a working tree that lost its <c>.git</c> fails instead of reaching a repository around it. Output is taken to be parsed unless <paramref name="limit"/> says it is an excerpt, and a command that prints more than can be parsed is a <see cref="GitException"/>, whatever its exit code: what is left of it must never be read as the whole answer.
 	/// </summary>
-	private async Task<ProcessResult> RunAsync(string directory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, GitAccess access = GitAccess.Read, bool workingTreeOnly = false, int maxOutputLength = 1_000_000, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? environment = null)
+	private async Task<ProcessResult> RunAsync(string directory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, GitAccess access = GitAccess.Read, bool workingTreeOnly = false, GitOutputLimit? limit = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? environment = null)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
 
@@ -676,13 +698,21 @@ public sealed class GitClient
 			}
 		}
 
+		GitOutputLimit outputLimit = limit ?? GitOutputLimit.Parsed(_maxParsedOutputLength);
 		ProcessRequest request = new("git", ["-c", "core.quotepath=off", "-c", "color.ui=never", .. arguments], directory)
 		{
 			Timeout = timeout ?? (access == GitAccess.Change ? s_changeTimeout : s_commandTimeout),
-			MaxOutputLength = maxOutputLength,
+			MaxOutputLength = MaxMessageOutputLength,
+			MaxStandardOutputLength = outputLimit.Length,
 			Environment = variables,
 		};
 
-		return await _runner.RunAsync(request, access == GitAccess.Change ? CancellationToken.None : cancellationToken);
+		ProcessResult result = await _runner.RunAsync(request, access == GitAccess.Change ? CancellationToken.None : cancellationToken);
+		if (result.IsStandardOutputCut && !outputLimit.MayBeCut && result.Outcome == ProcessOutcome.Exited)
+		{
+			throw new GitException(string.Create(CultureInfo.InvariantCulture, $"git {CommandName(arguments)} printed more than Pyxie can read, which is {outputLimit.Length} characters."));
+		}
+
+		return result;
 	}
 }

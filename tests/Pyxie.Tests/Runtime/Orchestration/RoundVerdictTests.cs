@@ -135,10 +135,50 @@ public sealed class RoundVerdictTests
 	}
 
 	[Fact]
-	public void ToBlocked_WithoutAReportOrAProof_KeepsWhatThereIs()
+	public void ToBlocked_StartsTheReportWithTheNoteOfTheVerdictItReplaces()
 	{
-		Assert.Equal(RoundVerdict.Blocked("why", "The proof of the finding:\n\nproof"), (RoundVerdict.Failed("finding") with { Proof = "proof" }).ToBlocked("why"));
-		Assert.Equal(RoundVerdict.Blocked("why", "details"), RoundVerdict.Succeeded("done", "details").ToBlocked("why"));
+		Assert.Equal(RoundVerdict.Blocked("why", "finding\n\ndetails\n\nThe proof of the finding:\n\n\tproof\n"), (RoundVerdict.Failed("finding", "details") with { Proof = "\tproof\n" }).ToBlocked("why"));
+		Assert.Equal(RoundVerdict.Blocked("why", "finding\n\nThe proof of the finding:\n\nproof"), (RoundVerdict.Failed("finding") with { Proof = "proof" }).ToBlocked("why"));
+		Assert.Equal(RoundVerdict.Blocked("why", "needs a test"), RoundVerdict.Failed("needs a test").ToBlocked("why"));
+		Assert.Equal(RoundVerdict.Blocked("why", "done\n\ndetails"), RoundVerdict.Succeeded(" done ", "details").ToBlocked("why"));
+	}
+
+	[Theory]
+	[InlineData(null, "details", "details")]
+	[InlineData(" \n", "details", "details")]
+	[InlineData("It breaks", "It breaks on empty names.", "It breaks on empty names.")]
+	[InlineData("It breaks", "  It breaks on empty names.", "  It breaks on empty names.")]
+	[InlineData("It breaks", " \n", "It breaks")]
+	[InlineData(null, null, null)]
+	public void ToBlocked_LeavesOutABlankNoteAndOneTheReportStartsWith(string? note, string? report, string? expected)
+	{
+		Assert.Equal(RoundVerdict.Blocked("why", expected), new RoundVerdict(RoundResult.Failed, note, report).ToBlocked("why"));
+	}
+
+	[Fact]
+	public void ToBlocked_ShortensAVeryLongNoteTogetherWithTheReportSoALongProofKeepsItsStartAndEnd()
+	{
+		RoundVerdict verdict = RoundVerdict.Failed("NOTESTART" + new string('n', 200_000), "details REPORTEND") with { Proof = "PROOFSTART" + new string('p', 200_000) + "PROOFEND" };
+
+		RoundVerdict blocked = verdict.ToBlocked("why");
+
+		Assert.NotNull(blocked.Report);
+		Assert.InRange(blocked.Report.Length, PyxieLimits.MaxRoundReportLength - 200, PyxieLimits.MaxRoundReportLength);
+		Assert.StartsWith("NOTESTART", blocked.Report, StringComparison.Ordinal);
+		Assert.Contains("REPORTEND\n\nThe proof of the finding:\n\nPROOFSTART", blocked.Report, StringComparison.Ordinal);
+		Assert.EndsWith("PROOFEND", blocked.Report, StringComparison.Ordinal);
+		Assert.Equal(blocked.Report, blocked.ToRoundReport(RoundKind.Challenge).Report);
+	}
+
+	[Fact]
+	public void ToBlocked_OfAVeryLongNoteWithoutAProof_IsShortenedWhenItIsRecorded()
+	{
+		RoundReport report = RoundVerdict.Failed("NOTESTART" + new string('n', 200_000) + "NOTEEND").ToBlocked("why").ToRoundReport(RoundKind.Review);
+
+		Assert.NotNull(report.Report);
+		Assert.InRange(report.Report.Length, PyxieLimits.MaxRoundReportLength - 100, PyxieLimits.MaxRoundReportLength);
+		Assert.StartsWith("NOTESTART", report.Report, StringComparison.Ordinal);
+		Assert.EndsWith("NOTEEND", report.Report, StringComparison.Ordinal);
 	}
 
 	[Theory]

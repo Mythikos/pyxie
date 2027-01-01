@@ -156,6 +156,7 @@ public sealed class HarnessResultFileParseTests
 	[InlineData(", \"proof\": false")]
 	[InlineData(", \"proof\": true")]
 	[InlineData(", \"proof\": [\" \", null, {\"script\": \"\"}]")]
+	[InlineData(", \"proof\": {\"input\": null, \"steps\": [[], {}]}")]
 	public void Parse_AFindingWithoutProof_IsUnprovenAndKeepsItsReport(string proof)
 	{
 		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse($$"""{"outcome": "challenged", "note": "Empty names crash", "report": "Saving fails."{{proof}}}""", RoundKind.Challenge);
@@ -167,6 +168,9 @@ public sealed class HarnessResultFileParseTests
 	[Theory]
 	[InlineData("""["", "Run repro.sh."]""")]
 	[InlineData("""{"input": "", "printed": 5}""")]
+	[InlineData("""{"input":true,"expected":false,"actual":true}""")]
+	[InlineData("""{"reproduced":false}""")]
+	[InlineData("[true]")]
 	public void Parse_AFindingWhoseProofIsAListOrAnObject_KeepsItsJsonTextAsTheProof(string proof)
 	{
 		(RoundVerdict? verdict, _) = HarnessResultFile.Parse($$"""{"outcome": "challenged", "note": "n", "proof": {{proof}} }""", RoundKind.Challenge);

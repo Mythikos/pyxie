@@ -94,6 +94,49 @@ public sealed class ProcessRunnerOutputTests
 		Assert.Equal(result.Output, result.StandardOutput);
 	}
 
+	[Theory]
+	[InlineData(1000, true)]
+	[InlineData(100_000, false)]
+	public async Task RunAsync_SaysWhetherStandardOutputWasCut(int maxLength, bool cut)
+	{
+		await using ScratchFolder scratch = new();
+		using ProcessRunner runner = new(TimeProvider.System);
+		ProcessRequest request = FakeHarnessRequest.Create(scratch.Folder, "--outcome", Lines(1, 2000)) with { MaxOutputLength = maxLength };
+
+		ProcessResult result = await runner.RunAsync(request, Token).WithinLimitAsync();
+
+		Assert.Equal(cut, result.IsStandardOutputCut);
+		Assert.Equal(cut, result.StandardOutput.Contains("[truncated:", StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public async Task RunAsync_WhenOnlyStandardErrorIsTooLong_DoesNotSayStandardOutputWasCut()
+	{
+		await using ScratchFolder scratch = new();
+		using ProcessRunner runner = new(TimeProvider.System);
+		ProcessRequest request = FakeHarnessRequest.Create(scratch.Folder, "--stderr", Lines(1, 2000)) with { MaxOutputLength = 1000 };
+
+		ProcessResult result = await runner.RunAsync(request, Token).WithinLimitAsync();
+
+		Assert.Contains("[truncated:", result.Output, StringComparison.Ordinal);
+		Assert.Equal("fake harness: completed", result.StandardOutput);
+		Assert.False(result.IsStandardOutputCut, "Standard output is whole; only the output with both streams was cut.");
+	}
+
+	[Fact]
+	public async Task RunAsync_WithALimitOfItsOwnForStandardOutput_KeepsItWholeBesideAShortExcerpt()
+	{
+		await using ScratchFolder scratch = new();
+		using ProcessRunner runner = new(TimeProvider.System);
+		ProcessRequest request = FakeHarnessRequest.Create(scratch.Folder, "--outcome", Lines(1, 2000)) with { MaxOutputLength = 1000, MaxStandardOutputLength = 100_000 };
+
+		ProcessResult result = await runner.RunAsync(request, Token).WithinLimitAsync();
+
+		Assert.Contains("[truncated:", result.Output, StringComparison.Ordinal);
+		Assert.Equal($"fake harness: {Lines(1, 2000)}", result.StandardOutput);
+		Assert.False(result.IsStandardOutputCut, "Standard output fits its own limit.");
+	}
+
 	[Fact]
 	public async Task RunAsync_KeepsTheLinesOfAnOutputStreamInOrder()
 	{

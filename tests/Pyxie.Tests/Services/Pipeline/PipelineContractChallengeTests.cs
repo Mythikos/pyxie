@@ -34,9 +34,9 @@ public sealed class PipelineContractChallengeTests
 	}
 
 	[Fact]
-	public void WithProof_OfAProvenFinding_KeepsTheProof()
+	public void WithProof_OfAProvenFinding_KeepsTheProofExactlyAsGiven()
 	{
-		Assert.Equal((RoundResult.Failed, "Run it."), PipelineContract.WithProof(RoundKind.Challenge, RoundResult.Failed, " Run it. "));
+		Assert.Equal((RoundResult.Failed, "\tmake other\n"), PipelineContract.WithProof(RoundKind.Challenge, RoundResult.Failed, "\tmake other\n"));
 	}
 
 	[Theory]

@@ -94,7 +94,7 @@ public sealed class PipelineOrchestratorRoundReportTests
 		CardRound round = (await harness.GetHistoryAsync(card.Id))[^1];
 		Assert.Equal((RoundKind.Challenge, RoundOutcome.Blocked), (round.Kind, round.Outcome));
 		Assert.Equal($"Pyxie could not record the round's result: {ProofRefusingPipelineService.Refusal}", round.Note);
-		Assert.Equal("the finding\n\nThe proof of the finding:\n\nsee repro.sh", round.Report);
+		Assert.Equal("it breaks\n\nthe finding\n\nThe proof of the finding:\n\nsee repro.sh", round.Report);
 		Assert.Null(round.Proof);
 		await using ProjectDbContext context = await harness.ContextFactory.CreateDbContextAsync(Token);
 		MediaFile file = await context.MediaFiles.SingleAsync(Token);

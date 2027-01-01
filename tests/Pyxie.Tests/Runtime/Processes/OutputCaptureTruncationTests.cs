@@ -74,6 +74,17 @@ public sealed partial class OutputCaptureTruncationTests
 		Assert.Equal("1", marker.Groups[1].Value);
 	}
 
+	[Theory]
+	[InlineData(100, false)]
+	[InlineData(99, true)]
+	public void IsCut_SaysWhetherAnythingWasOmitted(int maxLength, bool expected)
+	{
+		OutputCapture capture = Capture(maxLength, NumberedLines(9, 10));
+
+		Assert.Equal(expected, capture.IsCut);
+		Assert.Equal(expected, MarkerPattern().IsMatch(capture.ToString()));
+	}
+
 	[Fact]
 	public void ToString_WithAZeroBudget_KeepsNothingButStillCountsTheOutput()
 	{

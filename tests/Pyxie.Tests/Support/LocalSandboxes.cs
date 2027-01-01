@@ -22,6 +22,7 @@ public sealed class LocalSandboxes : ISandboxes
 	private volatile bool _removeUnusedImagesResult = true;
 	private volatile Exception? _removeUnusedImagesFailure;
 	private volatile Exception? _removeProjectFailure;
+	private volatile Func<int, Exception?>? _quiesceFailure;
 	private volatile Func<SandboxImageRequest, CancellationToken, Task<ServiceResult<string>>>? _ensureImage;
 
 	/// <summary>Initializes a new instance of the <see cref="LocalSandboxes"/> class.</summary>
@@ -61,6 +62,13 @@ public sealed class LocalSandboxes : ISandboxes
 	{
 		get => _removeProjectFailure;
 		set => _removeProjectFailure = value;
+	}
+
+	/// <summary>Gets or sets what <see cref="QuiesceCardAsync"/> throws for a card, or nothing when it returns <see langword="null"/>; <see langword="null"/> while it works for every card.</summary>
+	public Func<int, Exception?>? QuiesceFailure
+	{
+		get => _quiesceFailure;
+		set => _quiesceFailure = value;
 	}
 
 	/// <summary>Gets or sets what <see cref="EnsureImageAsync"/> does instead of handing out <see cref="Image"/> at once, so a test can make an image build fail, wait, or report itself through <see cref="SandboxImageRequest.BuildStarting"/>; <see langword="null"/> to hand out <see cref="Image"/>.</summary>
@@ -159,7 +167,7 @@ public sealed class LocalSandboxes : ISandboxes
 	/// <inheritdoc/>
 	public Task QuiesceCardAsync(string projectKey, int cardId, CancellationToken cancellationToken)
 	{
-		return Task.CompletedTask;
+		return _quiesceFailure?.Invoke(cardId) is Exception failure ? Task.FromException(failure) : Task.CompletedTask;
 	}
 
 	/// <inheritdoc/>

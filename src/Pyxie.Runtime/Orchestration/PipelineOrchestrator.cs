@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -118,6 +120,9 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 	[LoggerMessage(Level = LogLevel.Error, Message = "Could not mark the rounds left running by the previous run of Pyxie as interrupted; the pipeline tries again before it claims any card.")]
 	private static partial void LogRecoveryFailed(ILogger logger, Exception exception);
 
+	[LoggerMessage(Level = LogLevel.Warning, Message = "Could not collect the files of round {RoundId} of card {CardId}, which the previous run of Pyxie left running; the round is marked interrupted with what was stored.")]
+	private static partial void LogCollectLeftoverFailed(ILogger logger, int roundId, int cardId, Exception exception);
+
 	[LoggerMessage(Level = LogLevel.Warning, Message = "Could not remove the workspaces of cards that no longer need them; they are removed the next time the pipeline starts.")]
 	private static partial void LogReconcileFailed(ILogger logger, Exception exception);
 
@@ -210,18 +215,10 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 					continue;
 				}
 
-				int roundId = round.Id;
-				MediaCollection media = await RoundMedia.ReadReceiptAsync(project.Folder, roundId, stoppingToken);
-				string folder = WorkspaceLayout.SandboxFolder(project.Folder, round.CardId, SandboxNames.RoleName(role));
-				string marker = Path.Combine(folder, "media-round");
-				if (!media.Complete && File.Exists(marker) && await File.ReadAllTextAsync(marker, stoppingToken) == roundId.ToString(System.Globalization.CultureInfo.InvariantCulture) && Directory.Exists(Path.Combine(folder, "out", "media")))
-				{
-					await _sandboxes.QuiesceCardAsync(SandboxNames.ProjectKey(project.Folder), round.CardId, stoppingToken);
-					media = await scope.ServiceProvider.GetRequiredService<RoundMedia>().CollectAsync(project, round.CardId, roundId, Path.Combine(folder, "out"), null, stoppingToken);
-				}
+				MediaCollection media = await RecoverMediaAsync(scope.ServiceProvider.GetRequiredService<RoundMedia>(), project, round, role, stoppingToken);
 				if (media.Files.Count > 0 || media.Problems.Count > 0)
 				{
-					ServiceResult result = await pipeline.InterruptAsync(roundId, InterruptedReport("Pyxie stopped while this round was running.", media), stoppingToken);
+					ServiceResult result = await pipeline.InterruptAsync(round.Id, InterruptedReport("Pyxie stopped while this round was running.", media), stoppingToken);
 					if (!result.Succeeded)
 					{
 						throw new InvalidOperationException(result.Error);
@@ -244,6 +241,32 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 			LogRecoveryFailed(_logger, exception);
 
 			return false;
+		}
+	}
+
+	// What a leftover round was not given and what it published. Its files can only be collected from an output folder that is still its own, once nothing in its sandbox writes there any more. Whatever is wrong with this round's files or sandbox is noted on the round and never keeps the other rounds from being recovered; a container engine that does not answer is thrown, because it will answer later and the files are still there.
+	private async Task<MediaCollection> RecoverMediaAsync(RoundMedia rounds, Project project, CardRound round, SandboxRole role, CancellationToken stoppingToken)
+	{
+		try
+		{
+			MediaCollection receipt = await rounds.ReadLeftoverReceiptAsync(project, round.CardId, round.Id, stoppingToken);
+			string folder = WorkspaceLayout.SandboxFolder(project.Folder, round.CardId, SandboxNames.RoleName(role));
+			string marker = Path.Combine(folder, "media-round");
+			string output = Path.Combine(folder, "out");
+			if (receipt.Complete || !File.Exists(marker) || await File.ReadAllTextAsync(marker, stoppingToken) != round.Id.ToString(CultureInfo.InvariantCulture) || !Directory.Exists(Path.Combine(output, "media")))
+			{
+				return receipt;
+			}
+
+			await _sandboxes.QuiesceCardAsync(SandboxNames.ProjectKey(project.Folder), round.CardId, stoppingToken);
+
+			return await rounds.CollectAsync(project, round.CardId, round.Id, output, null, stoppingToken);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SandboxException)
+		{
+			LogCollectLeftoverFailed(_logger, round.Id, round.CardId, exception);
+
+			return await rounds.NoteUncollectedAsync(project, round.CardId, round.Id, stoppingToken);
 		}
 	}
 
@@ -437,7 +460,7 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 	// What a round was not given and what it published, however it ended. A receipt that cannot be read never keeps the round's end from being recorded.
 	private async Task<MediaCollection> ReadReceiptAsync(PipelineWork work)
 	{
-		return _openProject.Current is Project project ? await RoundMedia.ReadReceiptToRecordAsync(project.Folder, work.RoundId) : MediaCollection.Empty;
+		return _openProject.Current is Project project ? await RoundMedia.ReadReceiptToRecordAsync(project.Folder, work.CardId, work.RoundId) : MediaCollection.Empty;
 	}
 
 	private async Task InterruptAsync(PipelineWork work, string note)

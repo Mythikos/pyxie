@@ -85,13 +85,13 @@ public sealed record RoundVerdict(RoundResult Result, string? Note, string? Repo
 		return this with { Media = media.Files, Report = $"{Report}{separator}Media:\n{string.Join('\n', media.Problems)}" };
 	}
 
-	/// <summary>Creates the blocked verdict that takes this one's place when it could not be recorded. What the round produced is kept: its files, its report, and the proof of a finding, which goes into the report because a blocked round has no proof of its own.</summary>
+	/// <summary>Creates the blocked verdict that takes this one's place when it could not be recorded. What the round produced is kept: its files, and in the report its note, its report, and the proof of a finding, because the note now says why the verdict could not be recorded and a blocked round has no proof of its own.</summary>
 	/// <param name="note">Why the verdict could not be recorded.</param>
 	/// <returns>The verdict.</returns>
 	public RoundVerdict ToBlocked(string note)
 	{
-		string? report = Report;
-		if (Proof is not null)
+		string? report = NoteAndReport();
+		if (!string.IsNullOrWhiteSpace(Proof))
 		{
 			string separator = report is null ? string.Empty : "\n\n";
 			string label = $"{separator}{ProofLabel}\n\n";
@@ -118,6 +118,18 @@ public sealed record RoundVerdict(RoundResult Result, string? Note, string? Repo
 		string? proof = string.IsNullOrWhiteSpace(Proof) ? null : ReportText.Excerpt(Proof, PyxieLimits.MaxRoundProofLength, ReportHeadLength);
 
 		return new RoundReport(note, report) { Proof = proof, Media = Media };
+	}
+
+	// Agents often open their report with the note, which then need not be said twice.
+	private string? NoteAndReport()
+	{
+		string? note = string.IsNullOrWhiteSpace(Note) ? null : Note.Trim();
+		if (string.IsNullOrWhiteSpace(Report))
+		{
+			return note;
+		}
+
+		return note is null || Report.TrimStart().StartsWith(note, StringComparison.Ordinal) ? Report : $"{note}\n\n{Report}";
 	}
 
 	private static string DefaultNote(RoundOutcome outcome)

@@ -73,6 +73,20 @@ public sealed class CardSandboxesTakeBackTests
 	}
 
 	[Fact]
+	public async Task TakeBackAsync_WhenTheAnswerOfGitInTheSandboxComesBackCut_ThrowsInsteadOfReadingWhatIsLeft()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
+		await using CardSandbox card = await rig.OpenAsync(1, 1, RoundKind.Work);
+		CardSandbox shortened = new(new ShorteningSandbox(card.Sandbox, maxOutputLength: 20), card.RepositoryPath, card.Branch, card.BaseCommit, card.TargetCommit, card.BranchIsNew, card.Folder);
+
+		SandboxException failure = await Assert.ThrowsAsync<SandboxException>(() => rig.Cards.TakeBackAsync(rig.Context, shortened, Token));
+
+		Assert.Equal("git rev-parse printed more than Pyxie can read in the sandbox.", failure.Message);
+		Assert.Null(await rig.HubCardTipAsync(1));
+	}
+
+	[Fact]
 	public async Task TakeBackAsync_BringsTheWorkersCommitsBackAndMovesTheCardBranchToThem()
 	{
 		await using TempGitRepository source = await TempGitRepository.CreateAsync();

@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Pyxie.Data.Enums;
+using Pyxie.Data.Services.Rules;
 
 namespace Pyxie.Data.Services.ReadModels;
 
@@ -11,7 +12,7 @@ namespace Pyxie.Data.Services.ReadModels;
 /// <param name="ResolveRounds">The number of resolve rounds, in which the merge agent took on a merge conflict.</param>
 /// <param name="ChallengeRounds">The number of challenge rounds, not counting skipped ones.</param>
 /// <param name="ProofCheckRounds">The number of proof check rounds, in which the reviewer judged the proof of a challenger's finding.</param>
-/// <param name="SendBacks">The number of times the card was sent back for more work: gate failures, rejections, merge conflicts, upheld challenges, and proven findings on a card without a reviewer.</param>
+/// <param name="SendBacks">The number of times the card was sent back for more work: gate failures, rejections, merge conflicts, upheld challenges, and proven findings that went to the worker without a ruling.</param>
 /// <param name="IsRunning">Whether a round is running now.</param>
 /// <param name="StopReason">Why the pipeline stopped the card, while it is in Error; otherwise <see langword="null"/>.</param>
 public sealed record CardHistorySummary(
@@ -38,18 +39,27 @@ public sealed record CardHistorySummary(
 	{
 		IReadOnlyCollection<RoundSummary> history = rounds as IReadOnlyCollection<RoundSummary> ?? rounds.ToArray();
 		var counts = history.GroupBy(round => (round.Kind, round.Outcome)).Select(group => (group.Key.Kind, group.Key.Outcome, group.Count()));
-		HashSet<int> proofChecks = [.. history.Where(round => round.Kind == RoundKind.ProofCheck).Select(round => round.Sequence)];
-		int sentBackByFinding = history.Count(round => round.Outcome == RoundOutcome.Challenged && !proofChecks.Contains(round.Sequence + 1));
-		return FromCounts(state, counts, history.MaxBy(round => round.Sequence), sentBackByFinding);
+		RoundStep[] steps = [.. history.Select(round => new RoundStep(round.Sequence, round.Kind, round.Outcome))];
+
+		return FromCounts(state, counts, history.MaxBy(round => round.Sequence), steps);
 	}
 
-	internal static CardHistorySummary FromCounts(CardState state, IEnumerable<(RoundKind Kind, RoundOutcome? Outcome, int Count)> counts, RoundSummary? last, int sentBackByFinding)
+	/// <summary>Summarizes a card from its rounds already counted, so the board's pages need not load every round.</summary>
+	/// <param name="state">The card's state.</param>
+	/// <param name="counts">The number of rounds of each kind and outcome.</param>
+	/// <param name="last">The card's latest round, needed only while the card is in Error.</param>
+	/// <param name="steps">All of the card's rounds, needed only when the challenger proved a finding: whether that sent the card back depends on what followed it.</param>
+	/// <returns>The summary.</returns>
+	internal static CardHistorySummary FromCounts(CardState state, IEnumerable<(RoundKind Kind, RoundOutcome? Outcome, int Count)> counts, RoundSummary? last, IReadOnlyCollection<RoundStep> steps)
 	{
 		var groups = counts.ToArray();
 		if (groups.Length == 0)
 		{
 			return state == CardState.Error ? Empty with { StopReason = StoppedNote } : Empty;
 		}
+
+		// An upheld finding is counted by its ruling, which is a send-back of its own.
+		int sentBackByFinding = steps.Count(step => step.Outcome == RoundOutcome.Challenged && PipelineRules.FindingStandingOf(step.Sequence, steps) == FindingStanding.SentToWorker);
 
 		int Ran(RoundKind kind) => groups.Where(group => group.Kind == kind && group.Outcome != RoundOutcome.Skipped).Sum(group => group.Count);
 		return new CardHistorySummary(

@@ -76,19 +76,20 @@ public sealed class CardService : ICardService
 			.ToListAsync(cancellationToken);
 		var countsByCard = counts.ToLookup(row => row.CardId, row => (row.Kind, row.Outcome, row.Count));
 
-		// A challenge that found something sent the card back itself unless the reviewer checked the proof next, which its outcome alone does not say.
-		Dictionary<int, int> sentBackByFinding = await context.Rounds.AsNoTracking()
-			.Where(round => ids.Contains(round.CardId) && round.Outcome == RoundOutcome.Challenged && !context.Rounds.Any(next => next.CardId == round.CardId && next.Sequence == round.Sequence + 1 && next.Kind == RoundKind.ProofCheck))
-			.GroupBy(round => round.CardId)
-			.Select(group => new { CardId = group.Key, Count = group.Count() })
-			.ToDictionaryAsync(row => row.CardId, row => row.Count, cancellationToken);
+		// Whether a proven finding sent the card back depends on the rounds that followed it, so the cards that have one need their rounds in order.
+		int[] challenged = [.. counts.Where(row => row.Outcome == RoundOutcome.Challenged).Select(row => row.CardId)];
+		ILookup<int, RoundStep> stepsByCard = (await context.Rounds.AsNoTracking()
+			.Where(round => challenged.Contains(round.CardId))
+			.Select(round => new { round.CardId, round.Sequence, round.Kind, round.Outcome })
+			.ToListAsync(cancellationToken))
+			.ToLookup(round => round.CardId, round => new RoundStep(round.Sequence, round.Kind, round.Outcome));
 
 		int[] stopped = [.. cards.Where(card => card.State == CardState.Error).Select(card => card.Id)];
 		Dictionary<int, RoundSummary> lastRounds = await context.Rounds.AsNoTracking()
 			.Where(round => stopped.Contains(round.CardId) && !context.Rounds.Any(later => later.CardId == round.CardId && later.Sequence > round.Sequence))
 			.Select(round => new RoundSummary(round.CardId, round.Sequence, round.Kind, round.Attempt, round.Outcome, round.Note, null, round.StartedUtc, round.EndedUtc))
 			.ToDictionaryAsync(round => round.CardId, cancellationToken);
-		return [.. cards.Select(card => new BoardCardSummary(card, CardHistorySummary.FromCounts(card.State, countsByCard[card.Id], lastRounds.GetValueOrDefault(card.Id), sentBackByFinding.GetValueOrDefault(card.Id))))];
+		return [.. cards.Select(card => new BoardCardSummary(card, CardHistorySummary.FromCounts(card.State, countsByCard[card.Id], lastRounds.GetValueOrDefault(card.Id), [.. stepsByCard[card.Id]])))];
 	}
 
 	/// <inheritdoc/>

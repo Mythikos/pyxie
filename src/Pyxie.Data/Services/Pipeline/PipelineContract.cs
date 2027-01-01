@@ -132,7 +132,7 @@ public static class PipelineContract
 	/// <param name="kind">The kind of the round the agent ran.</param>
 	/// <param name="result">The result the agent reported.</param>
 	/// <param name="proof">The proof, if any. Blank text is none.</param>
-	/// <returns>The result to record, and the proof without surrounding space when the result is a proven finding.</returns>
+	/// <returns>The result to record, and the proof exactly as given when the result is a proven finding.</returns>
 	public static (RoundResult Result, string? Proof) WithProof(RoundKind kind, RoundResult result, string? proof)
 	{
 		if (kind != RoundKind.Challenge || result != RoundResult.Failed)
@@ -140,7 +140,7 @@ public static class PipelineContract
 			return (result, null);
 		}
 
-		return string.IsNullOrWhiteSpace(proof) ? (RoundResult.Unproven, null) : (result, proof.Trim());
+		return string.IsNullOrWhiteSpace(proof) ? (RoundResult.Unproven, null) : (result, proof);
 	}
 
 	/// <summary>Reads the result an agent reported.</summary>

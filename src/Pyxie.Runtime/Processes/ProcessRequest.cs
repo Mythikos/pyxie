@@ -18,6 +18,9 @@ public sealed record ProcessRequest(string Command, IReadOnlyList<string> Argume
 	/// <summary>Gets the most output characters kept in <see cref="ProcessResult.Output"/>: the beginning and the end, with a marker for what was cut between them.</summary>
 	public int MaxOutputLength { get; init; } = 200_000;
 
+	/// <summary>Gets the most characters kept in <see cref="ProcessResult.StandardOutput"/>, for a caller that parses it and needs more of it than a person reads; <see langword="null"/> for the same as <see cref="MaxOutputLength"/>.</summary>
+	public int? MaxStandardOutputLength { get; init; }
+
 	/// <summary>Gets environment variables to set for the process, on top of Pyxie's own environment.</summary>
 	public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
 }

@@ -34,7 +34,7 @@ public static class RoundOutcomeExtensions
 		};
 	}
 
-	/// <summary>Determines whether an outcome always sent the card back for more work: a failed gate, a rejection, a merge conflict, or an upheld challenge. A <see cref="RoundOutcome.Challenged"/> round is not one: it sent the card back only when the card had no reviewer, which only the rounds after it tell (<see cref="Services.Rules.PipelineRules.RulingOn"/>).</summary>
+	/// <summary>Determines whether an outcome always sent the card back for more work: a failed gate, a rejection, a merge conflict, or an upheld challenge. A <see cref="RoundOutcome.Challenged"/> round is not one: it sent the card back only when nobody ruled on the finding, which only the rounds after it tell (<see cref="Services.Rules.PipelineRules.FindingStandingOf"/>).</summary>
 	/// <param name="outcome">The outcome.</param>
 	/// <returns><see langword="true"/> for <see cref="RoundOutcome.Failed"/>, <see cref="RoundOutcome.Rejected"/>, <see cref="RoundOutcome.Conflicted"/>, and <see cref="RoundOutcome.Upheld"/>.</returns>
 	public static bool IsSendBack(this RoundOutcome outcome)

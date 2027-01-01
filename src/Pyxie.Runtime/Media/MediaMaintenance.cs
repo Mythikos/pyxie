@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -45,15 +47,16 @@ public sealed partial class MediaMaintenance : BackgroundService
 					await SweepAsync(project, stoppingToken);
 				}
 			}
-			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or DbUpdateException)
+			catch (Exception exception) when (exception is not OperationCanceledException)
 			{
+				// An exception that leaves here stops Pyxie, and cleanup can always wait.
 				LogCleanupFailed(_logger, exception);
 			}
 		}
 		while (await timer.WaitForNextTickAsync(stoppingToken));
 	}
 
-	/// <summary>Reclaims one project's expired metadata and unreferenced files.</summary>
+	/// <summary>Reclaims one project's expired metadata and unreferenced files. While the receipt of an open round cannot be read, nobody knows which stored files are the round's, so none is removed; everything else is.</summary>
 	/// <param name="project">The captured project.</param>
 	/// <param name="cancellationToken">A token to cancel the sweep.</param>
 	/// <returns>A task completing after cleanup.</returns>
@@ -70,6 +73,7 @@ public sealed partial class MediaMaintenance : BackgroundService
 		await context.MediaUploads.Where(upload => upload.ExpiresUtc <= now).ExecuteDeleteAsync(cancellationToken);
 		await context.MediaFiles.Where(file => file.RemovedUtc != null && !context.RoundMediaInputs.Any(input => input.MediaFileId == file.Id)).ExecuteDeleteAsync(cancellationToken);
 		HashSet<Guid> referenced = (await context.MediaFiles.Select(file => file.Id).ToListAsync(cancellationToken)).ToHashSet();
+		bool removeObjects = true;
 		string staging = Path.Combine(MediaPaths.Root(project.Folder), "staging");
 		if (Directory.Exists(staging))
 		{
@@ -87,8 +91,16 @@ public sealed partial class MediaMaintenance : BackgroundService
 				}
 				else
 				{
-					MediaCollection receipt = await RoundMedia.ReadReceiptAsync(project.Folder, roundId, cancellationToken);
-					referenced.UnionWith(receipt.Files.Select(file => file.Id));
+					try
+					{
+						MediaCollection receipt = await MediaReceipt.ReadAsync(project.Folder, round.CardId, roundId, cancellationToken);
+						referenced.UnionWith(receipt.Files.Select(file => file.Id));
+					}
+					catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+					{
+						LogReceiptUnreadable(_logger, roundId, exception);
+						removeObjects = false;
+					}
 				}
 			}
 			foreach (string path in Directory.EnumerateFiles(staging, "*.part"))
@@ -100,7 +112,7 @@ public sealed partial class MediaMaintenance : BackgroundService
 			}
 		}
 		string objects = Path.Combine(MediaPaths.Root(project.Folder), "objects");
-		if (Directory.Exists(objects))
+		if (removeObjects && Directory.Exists(objects))
 		{
 			foreach (string path in Directory.EnumerateFiles(objects))
 			{
@@ -115,4 +127,7 @@ public sealed partial class MediaMaintenance : BackgroundService
 
 	[LoggerMessage(Level = LogLevel.Warning, Message = "Media cleanup could not finish; it will be retried.")]
 	private static partial void LogCleanupFailed(ILogger logger, Exception exception);
+
+	[LoggerMessage(Level = LogLevel.Warning, Message = "The record of the files of round {RoundId}, which is still open, could not be read; no stored media is removed meanwhile.")]
+	private static partial void LogReceiptUnreadable(ILogger logger, int roundId, Exception exception);
 }

@@ -150,12 +150,13 @@ public sealed class CardIntegrator
 	{
 		string tree = await _git.RevParseAsync(hub, $"{cardTip}^{{tree}}", cancellationToken);
 		string mergeCommit = await _git.CommitTreeAsync(hub, tree, [targetTip, cardTip], MergeMessage(branch, work), cancellationToken);
+
+		// Read before the target branch moves: a failure after that would report a merge that landed as one that did not.
+		IReadOnlyList<GitCommit> commits = await _git.LogAsync(hub, $"{targetTip}..{cardTip}", 0, 200, cancellationToken);
 		if (!await _git.TryMoveBranchAsync(hub, target, mergeCommit, targetTip, cancellationToken))
 		{
 			return RoundVerdict.Outdated($"{target} moved on while the merge was being written; the next merge round brings it in.");
 		}
-
-		IReadOnlyList<GitCommit> commits = await _git.LogAsync(hub, $"{targetTip}..{cardTip}", 0, 200, cancellationToken);
 
 		return RoundVerdict.Succeeded($"Merged into {target} as {mergeCommit[..Math.Min(12, mergeCommit.Length)]}.", MergeReport(mergeCommit, commits));
 	}

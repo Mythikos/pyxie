@@ -118,7 +118,7 @@ public sealed class RoundExecutor
 	// The round may have been handed files and published some before it failed; its receipt has what came of them.
 	private static async Task<RoundVerdict> BlockedAsync(Project project, PipelineWork work, string note, string report)
 	{
-		return RoundVerdict.Blocked(note, report).WithMedia(await RoundMedia.ReadReceiptToRecordAsync(project.Folder, work.RoundId));
+		return RoundVerdict.Blocked(note, report).WithMedia(await RoundMedia.ReadReceiptToRecordAsync(project.Folder, work.CardId, work.RoundId));
 	}
 
 	private static string CommitMessage(PipelineWork work)
@@ -200,7 +200,7 @@ public sealed class RoundExecutor
 			}
 			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SandboxException or SandboxUnavailableException or GitException or JsonException or OperationCanceledException)
 			{
-				collected = await _media.NoteUncollectedAsync(project, work.RoundId, CancellationToken.None);
+				collected = await _media.NoteUncollectedAsync(project, work.CardId, work.RoundId, CancellationToken.None);
 			}
 		}
 

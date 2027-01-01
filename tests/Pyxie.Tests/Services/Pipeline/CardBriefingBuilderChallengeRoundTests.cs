@@ -77,6 +77,48 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 	}
 
 	[Theory]
+	[InlineData("ProofCheck:Blocked Work:Completed", "Sent to the worker:")]
+	[InlineData("Work:Completed", "Sent to the worker:")]
+	[InlineData("ProofCheck:Errored ProofCheck:Upheld Work:Completed", "Upheld:")]
+	[InlineData("ProofCheck:Blocked", "Not checked yet:")]
+	public void Build_OfAChallenge_SaysThatAFindingWentToTheWorkerOnlyWhenItDid(string afterTheFinding, string expected)
+	{
+		string briefing = Build(Card(), RoundKind.Challenge, AfterAFinding(afterTheFinding));
+
+		Assert.Contains($"{expected} Round 2", BriefingSections.GetUntil(briefing, "Earlier challenges", "History"), StringComparison.Ordinal);
+		Assert.DoesNotContain("SECRET", briefing, StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData("ProofCheck:Blocked")]
+	[InlineData("ProofCheck:Errored ProofCheck:Interrupted")]
+	[InlineData("ProofCheck:Blocked Work:Errored")]
+	public void Build_OfWorkAfterAFindingNobodyRuledOn_QuotesTheFindingAsTheSetback(string afterTheFinding)
+	{
+		string briefing = Build(Card(), RoundKind.Work, AfterAFinding(afterTheFinding));
+
+		Assert.All(["UNRULEDFINDING", "UNRULEDPROOF"], text => Assert.Contains(text, BriefingSections.GetUntil(briefing, "Why this card came back", "History"), StringComparison.Ordinal));
+	}
+
+	[Fact]
+	public void Build_OfAReviewAfterAFindingNobodyRuledOn_QuotesTheFindingAmongThePreviousOnes()
+	{
+		string briefing = Build(Card(), RoundKind.Review, AfterAFinding("ProofCheck:Blocked Work:Completed Gate:Passed"));
+
+		Assert.All(["UNRULEDFINDING", "UNRULEDPROOF"], text => Assert.Contains(text, BriefingSections.GetUntil(briefing, "Previous review findings", "History"), StringComparison.Ordinal));
+	}
+
+	private static CardRound[] AfterAFinding(string afterTheFinding)
+	{
+		return
+		[
+			TestRound.Create(1, RoundKind.Work, RoundOutcome.Completed, "Wanda"),
+			TestRound.Create(2, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "UNRULEDFINDING", proof: "UNRULEDPROOF"),
+			.. RoundSteps.Parse(afterTheFinding).Select((round, index) => TestRound.Create(index + 3, round.Kind, round.Outcome, note: round.Kind == RoundKind.ProofCheck ? "SECRET" : null)),
+		];
+	}
+
+	[Theory]
 	[InlineData(CardChallenge.ChallengersChoice, true)]
 	[InlineData(CardChallenge.Always, false)]
 	public void Build_OfAChallenge_OffersToDeclineOnlyWhenTheCardAllowsIt(CardChallenge challenge, bool mayDecline)

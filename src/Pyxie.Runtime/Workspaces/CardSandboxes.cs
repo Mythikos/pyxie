@@ -388,7 +388,12 @@ public sealed class CardSandboxes
 	{
 		ProcessResult result = await GitAsync(sandbox, workingDirectory, arguments, cancellationToken);
 
-		return result.Succeeded ? result.StandardOutput : throw new SandboxException($"git {arguments[0]} failed in the sandbox: {FirstLine(result.Output)}");
+		if (!result.Succeeded)
+		{
+			throw new SandboxException($"git {arguments[0]} failed in the sandbox: {FirstLine(result.Output)}");
+		}
+
+		return result.IsStandardOutputCut ? throw new SandboxException($"git {arguments[0]} printed more than Pyxie can read in the sandbox.") : result.StandardOutput;
 	}
 
 	// The card's branch is put where Pyxie says it is. A worker keeps what an earlier attempt left, commits included, as long as it builds on that commit; a merge left half-done is abandoned. Only the worker's sandbox outlives a round, so only it can hold locks a killed git command left, and a setup cut short.
@@ -433,26 +438,12 @@ public sealed class CardSandboxes
 		await GitCheckedAsync(sandbox, repository, ["branch", "--force", target, $"refs/remotes/origin/{target}"], cancellationToken);
 	}
 
+	// git swaps the files by itself: the index takes the target branch's steering files and drops those only the card has, which makes them untracked, so cleaning removes them, ignored or not, and writing the index out brings the target's back, also where the card has a link or a file in the place of a folder. No list of them comes to the host, because a list could lose some: a name can hold bytes that are not text, or a line break, and together the names can be longer than any output Pyxie keeps. git fails the command when it cannot remove or write a file.
 	private static async Task TakeSteeringFilesFromTargetAsync(ISandbox sandbox, string repository, string target, CancellationToken cancellationToken)
 	{
-		HashSet<string> onCard = [.. Paths(await GitCheckedAsync(sandbox, repository, ["ls-tree", "-r", "-z", "--name-only", "HEAD"], cancellationToken))];
-		HashSet<string> onTarget = [.. Paths(await GitCheckedAsync(sandbox, repository, ["ls-tree", "-r", "-z", "--name-only", target], cancellationToken))];
-
-		List<string> fromTarget = [.. onTarget.Where(SteeringFiles.Contains).Order(StringComparer.Ordinal)];
-		if (fromTarget.Count > 0)
-		{
-			await GitCheckedAsync(sandbox, repository, ["checkout", "--quiet", target, "--", .. fromTarget], cancellationToken);
-		}
-
-		foreach (string path in onCard.Where(path => SteeringFiles.Contains(path) && !onTarget.Contains(path)))
-		{
-			await sandbox.DeleteFileAsync(SandboxPaths.Combine(repository, path), cancellationToken);
-		}
-
-		static IEnumerable<string> Paths(string output)
-		{
-			return output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-		}
+		await GitCheckedAsync(sandbox, repository, ["reset", "--quiet", $"refs/heads/{target}", "--", .. SteeringFiles.Pathspecs], cancellationToken);
+		await GitCheckedAsync(sandbox, repository, ["clean", "-ffdx", "--quiet", "--", .. SteeringFiles.Pathspecs], cancellationToken);
+		await GitCheckedAsync(sandbox, repository, ["checkout-index", "--all", "--force", "--quiet"], cancellationToken);
 	}
 
 	// Pyxie starts the merge so the agent only has to resolve it, and merges the commit it read when it opened the sandbox, which the hand-in bundle's target branch may have moved past. git reports conflicts with exit code 1, and also reports a merge it refused to start (a missing commit, say) with it, so only a merge in progress on that commit shows that the conflicts are the reason.
@@ -519,18 +510,43 @@ public sealed class CardSandboxes
 			return $"The resolution must be one merge commit of {card.Branch} and {target}. What came back is {Short(tip)}, {DescribeParents(parents)}.";
 		}
 
-		IReadOnlyList<string> unresolved = await FindUnresolvedFilesAsync(hub, card, tip, cancellationToken);
+		GitMergeTree merge = await _git.MergeTreeAsync(hub, card.BaseCommit, card.TargetCommit, cancellationToken);
+		if (await FindUnknownFilesAsync(hub, card, tip, merge.ConflictedFiles, cancellationToken) is { Count: > 0 } unknown)
+		{
+			return $"These files conflicted, and Pyxie cannot check them for conflict markers, because their names hold a line break or bytes that are not text: {string.Join(", ", unknown)}.";
+		}
+
+		IReadOnlyList<string> unresolved = await FindUnresolvedFilesAsync(hub, card, tip, merge.ConflictedFiles, cancellationToken);
 
 		return unresolved.Count == 0 ? null : $"Conflict markers are left in: {string.Join(", ", unresolved)}.";
 	}
 
-	// The files that conflict are the ones git's own merge of the two parents could not do, which the hub works out for itself. A marker that one of the file's versions before the merge already had is not a leftover.
-	private async Task<IReadOnlyList<string>> FindUnresolvedFilesAsync(string hub, CardSandbox card, string tip, CancellationToken cancellationToken)
+	// git's answer reaches Pyxie as lines of text, which turns a carriage return in a name into a line feed and a byte that is not text into a replacement character. No commit has a file of such a changed name, and taking it for one the resolution deleted would let its markers through.
+	private async Task<IReadOnlyList<string>> FindUnknownFilesAsync(string hub, CardSandbox card, string tip, IReadOnlyList<string> conflicted, CancellationToken cancellationToken)
 	{
-		GitMergeTree merge = await _git.MergeTreeAsync(hub, card.BaseCommit, card.TargetCommit, cancellationToken);
+		List<string> unknown = [];
+		foreach (string file in conflicted.Distinct().Where(file => file.AsSpan().ContainsAny('\n', '\uFFFD')).Order(StringComparer.Ordinal))
+		{
+			bool known = false;
+			foreach (string commit in new[] { tip, card.BaseCommit, card.TargetCommit })
+			{
+				known = known || await _git.ReadFileAsync(hub, commit, file, MaxCheckedFileBytes, cancellationToken) is not null;
+			}
 
+			if (!known)
+			{
+				unknown.Add(file.ReplaceLineEndings("?"));
+			}
+		}
+
+		return unknown;
+	}
+
+	// The files that conflict are the ones git's own merge of the two parents could not do, which the hub works out for itself. A marker that one of the file's versions before the merge already had is not a leftover.
+	private async Task<IReadOnlyList<string>> FindUnresolvedFilesAsync(string hub, CardSandbox card, string tip, IReadOnlyList<string> conflicted, CancellationToken cancellationToken)
+	{
 		List<string> unresolved = [];
-		foreach (string file in merge.ConflictedFiles.Distinct().Order(StringComparer.Ordinal))
+		foreach (string file in conflicted.Distinct().Order(StringComparer.Ordinal))
 		{
 			// A file the resolution deleted, and one that is binary or too large to search, has no lines to find a marker in.
 			if (await ReadTextAsync(hub, tip, file, cancellationToken) is not string resolved)

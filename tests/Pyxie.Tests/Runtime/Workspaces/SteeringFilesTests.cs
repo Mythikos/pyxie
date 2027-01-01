@@ -1,9 +1,11 @@
 using Pyxie.Runtime.Workspaces;
+using Pyxie.Tests.Support;
 
 using Xunit;
 
 namespace Pyxie.Tests.Runtime.Workspaces;
 
+/// <summary><see cref="SteeringFiles.Pathspecs"/>, as git reads them: they find a harness's settings and instructions anywhere in a repository, and nothing else.</summary>
 public sealed class SteeringFilesTests
 {
 	[Theory]
@@ -29,17 +31,24 @@ public sealed class SteeringFilesTests
 	[InlineData(".agents/skills/reviewer/SKILL.md")]
 	[InlineData("packages/web/.claude/settings.local.json")]
 	[InlineData(".Claude/settings.json")]
-	[InlineData("/CLAUDE.md")]
-	[InlineData(".claude//settings.json")]
-	public void Contains_ForAHarnesssSettingsOrInstructionsAnywhere_IsTrue(string path)
+	[InlineData(".codex")]
+	[InlineData("packages/web/.agents")]
+	[InlineData("a folder/.Gemini/deep/er/style.md")]
+	public async Task Pathspecs_MatchAHarnesssSettingsOrInstructionsAnywhere(string path)
 	{
-		Assert.True(SteeringFiles.Contains(path), $"{path} steers a harness.");
+		Assert.Equal([path], await SteeringPathFinder.FindAsync(path));
+	}
+
+	[Fact]
+	public async Task Pathspecs_MatchNamesThatDifferOnlyInCase()
+	{
+		string[] paths = ["CLAUDE.md", "Claude.md", "claude.md"];
+
+		Assert.Equal(paths, await SteeringPathFinder.FindAsync(paths));
 	}
 
 	[Theory]
-	[InlineData("")]
-	[InlineData("/")]
-	[InlineData("README.md")]
+	[InlineData("docs/README.md")]
 	[InlineData("src/app.cs")]
 	[InlineData("CLAUDE.md.bak")]
 	[InlineData("docs/CLAUDE.txt")]
@@ -47,8 +56,12 @@ public sealed class SteeringFilesTests
 	[InlineData("claude/settings.json")]
 	[InlineData("settings/.claudeignore")]
 	[InlineData("mcp.json")]
-	public void Contains_ForAnyOtherPath_IsFalse(string path)
+	[InlineData(".env/lib/x.py")]
+	[InlineData("app/.env/lib/x.py")]
+	[InlineData("AGENTS.md/notes.txt")]
+	[InlineData(".env.example")]
+	public async Task Pathspecs_MatchNoOtherPath(string path)
 	{
-		Assert.False(SteeringFiles.Contains(path), $"{path} does not steer a harness.");
+		Assert.Empty(await SteeringPathFinder.FindAsync(path));
 	}
 }

@@ -1,5 +1,9 @@
+using System.Globalization;
+
 using Pyxie.Data.Enums;
+using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Workspaces;
+using Pyxie.Tests.Runtime.Processes;
 using Pyxie.Tests.Support;
 
 using Xunit;
@@ -144,5 +148,77 @@ public sealed class CardSandboxesReviewTests
 		string repository = CardSandboxRig.HostPath(card);
 		Assert.Equal("120000", (await rig.RunGitInAsync(repository, "ls-tree", "HEAD", ".codex")).Split(' ')[0]);
 		Assert.False(Path.Exists(Path.Combine(repository, ".codex")), "A steering folder the card added, as a link to its own files, must not reach the reviewer.");
+	}
+
+	// A Python environment is often a folder called .env, and its files are the card's code.
+	[Fact]
+	public async Task OpenAsync_ForAReviewRound_KeepsAFolderNamedLikeASteeringFile()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
+		await rig.Hub.CommitPathsAsync(PipelineContract.BranchName(1), [".env/lib/x.py", "app/.env"], "the card's");
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+
+		string repository = CardSandboxRig.HostPath(card);
+		Assert.Equal("the card's", await CardSandboxRig.ReadAsync(repository, ".env/lib/x.py"));
+		Assert.False(Path.Exists(Path.Combine(repository, "app", ".env")), "An environment file only the card has must not reach the reviewer.");
+	}
+
+	[Fact]
+	public async Task OpenAsync_ForAReviewRound_TakesTheTargetsFolderWhereTheCardHasAFileOfThatName()
+	{
+		await using TempGitRepository source = await CreateSourceAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
+		await using (CardSandbox work = await rig.OpenAsync(1, 1, RoundKind.Work))
+		{
+			string worker = CardSandboxRig.HostPath(work);
+			Directory.Delete(Path.Combine(worker, "sub"), recursive: true);
+			Directory.Delete(Path.Combine(worker, ".claude"), recursive: true);
+			await CardSandboxRig.WriteAsync(worker, "sub", "a file where the target has a folder");
+			await CardSandboxRig.WriteAsync(worker, ".claude", "a file where the target has a folder");
+			Assert.Null(await rig.Cards.CommitAsync(work, "Put files in the place of folders", Token));
+			Assert.Null(await rig.Cards.TakeBackAsync(rig.Context, work, Token));
+		}
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+
+		string repository = CardSandboxRig.HostPath(card);
+		Assert.Equal("the target's nested instructions", await CardSandboxRig.ReadAsync(repository, "sub/CLAUDE.md"));
+		Assert.Equal("the target's settings", await CardSandboxRig.ReadAsync(repository, ".claude/settings.json"));
+	}
+
+	// Together the names are longer than any output Pyxie keeps of a command, so a swap that read a list of them would lose some.
+	[Fact]
+	public async Task OpenAsync_ForAReviewRound_RemovesEverySteeringFileOnlyTheCardHasHoweverManyThereAre()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
+		string[] paths = [.. Enumerable.Range(0, 12_000).Select(number => string.Create(CultureInfo.InvariantCulture, $".gemini/{new string('x', 80)}-{number:D5}.md"))];
+		Assert.True(paths.Sum(path => path.Length + 1) > 1_000_000, "The names must be longer than the output Pyxie keeps.");
+		await rig.Hub.CommitPathsAsync(PipelineContract.BranchName(1), paths, "x");
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+
+		string folder = Path.Combine(CardSandboxRig.HostPath(card), ".gemini");
+		int left = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count() : 0;
+		Assert.True(left == 0, $"{left} steering files only the card has reached the reviewer.");
+	}
+
+	// A command's output is read line by line, and a carriage return ends a line, so a name with one does not survive being read from a list.
+	[Theory(Skip = HostPlatform.NeedsAnotherPlatform, SkipUnless = nameof(HostPlatform.IsNotWindows), SkipType = typeof(HostPlatform))]
+	[InlineData(@"a\rb", "a\rb")]
+	[InlineData(@"a\nb", "a\nb")]
+	public async Task OpenAsync_ForAReviewRound_RemovesASteeringFileInAFolderWhoseNameHoldsALineBreak(string quotedFolder, string folder)
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
+		await rig.Hub.CommitPathsAsync(PipelineContract.BranchName(1), [$"{quotedFolder}/CLAUDE.md", $"{quotedFolder}/code.txt"], "the card's");
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+
+		string repository = CardSandboxRig.HostPath(card);
+		Assert.Equal("the card's", await CardSandboxRig.ReadAsync(repository, $"{folder}/code.txt"));
+		Assert.False(File.Exists(Path.Combine(repository, folder, "CLAUDE.md")), "A steering file only the card has must not reach the reviewer, whatever its folder is called.");
 	}
 }

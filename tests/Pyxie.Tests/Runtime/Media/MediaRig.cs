@@ -59,7 +59,7 @@ internal sealed class MediaRig : IAsyncDisposable
 		await using LocalSandbox sandbox = new(runner, spec, Path.Combine(Folder, "work-folder"));
 		await Rounds.HandInAsync(Project, work.RoundId, work.Kind, sandbox, Token);
 
-		return (await RoundMedia.ReadReceiptAsync(Folder, work.RoundId, Token)).Problems.SingleOrDefault();
+		return (await MediaReceipt.ReadAsync(Folder, work.CardId, work.RoundId, Token)).Problems.SingleOrDefault();
 	}
 
 	/// <summary>Reads the manifest <see cref="HandInAsync"/> wrote.</summary>

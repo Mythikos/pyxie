@@ -14,6 +14,10 @@ internal static class InstructionContext
 	internal static Dictionary<string, InstructionValue> Create(WorkCard card, RoundKind kind, int sequence, IReadOnlyCollection<CardRound> previous, string targetBranch)
 	{
 		List<CardRound> history = [.. previous.OrderBy(round => round.Sequence)];
+
+		// The round this briefing is for is not part of the history yet, but a work round that opens is what sends an unchecked finding to the worker.
+		RoundStep[] steps = [.. history.Select(RoundStep.From), new RoundStep(sequence, kind, null)];
+
 		Dictionary<string, InstructionValue> values = new(StringComparer.Ordinal)
 		{
 			["CARD_ID"] = card.Id.ToString(CultureInfo.InvariantCulture),
@@ -41,7 +45,7 @@ internal static class InstructionContext
 			values["WORK_TO_REVIEW"] = resolved ? InstructionPart.Empty : Quote(work);
 			values["CARD_WORK"] = resolved ? Quote(work, followingResolution: true) : InstructionPart.Empty;
 			values["GATE_RESULTS"] = Quote(gates, resolved);
-			values["PREVIOUS_FINDINGS"] = PreviousFindings(history, resolved);
+			values["PREVIOUS_FINDINGS"] = PreviousFindings(history, steps, resolved);
 			return values;
 		}
 
@@ -53,7 +57,7 @@ internal static class InstructionContext
 			values["RESOLUTION"] = resolved ? Quote(latestChange) : InstructionPart.Empty;
 			values["CARD_WORK"] = Quote(work, resolved);
 			values["GATE_RESULTS"] = Quote(gates, resolved);
-			values["PREVIOUS_CHALLENGES"] = PreviousChallenges(history);
+			values["PREVIOUS_CHALLENGES"] = PreviousChallenges(history, steps);
 			values["CAN_DECLINE"] = card.Challenge == CardChallenge.ChallengersChoice ? "true" : string.Empty;
 			values["MUST_CHALLENGE"] = card.Challenge == CardChallenge.Always ? "true" : string.Empty;
 		}
@@ -68,7 +72,7 @@ internal static class InstructionContext
 		}
 		else
 		{
-			CardRound? setback = history.LastOrDefault(round => round.Outcome is RoundOutcome outcome && (outcome.IsSendBack() || SentBackUnruled(round, history)));
+			CardRound? setback = history.LastOrDefault(round => round.Outcome is RoundOutcome outcome && (outcome.IsSendBack() || SentBackUnruled(round, steps)));
 			values["SETBACK"] = setback?.Outcome == RoundOutcome.Upheld ? UpheldFinding(setback, history, followingResolution: false) : Quote(setback);
 			values["MERGE_CONFLICT"] = setback?.Kind == RoundKind.Merge && (latestChange is null || latestChange.Sequence < setback.Sequence) ? "true" : string.Empty;
 		}
@@ -76,10 +80,10 @@ internal static class InstructionContext
 		return values;
 	}
 
-	// A proven finding nobody ruled on went to the worker as it was, because the card had no reviewer.
-	private static bool SentBackUnruled(CardRound round, List<CardRound> history)
+	// A proven finding nobody ruled on went to the worker as it was.
+	private static bool SentBackUnruled(CardRound round, RoundStep[] steps)
 	{
-		return round.Outcome == RoundOutcome.Challenged && PipelineRules.RulingOn(round, history) is null;
+		return round.Outcome == RoundOutcome.Challenged && PipelineRules.FindingStandingOf(round.Sequence, steps) == FindingStanding.SentToWorker;
 	}
 
 	// The finding with its proof, then the ruling that upheld it: whoever fixes or checks the work needs both.
@@ -91,10 +95,10 @@ internal static class InstructionContext
 	}
 
 	// What the next review must see fixed: the latest rejection and the latest finding of the challenger that sent the work back, oldest first.
-	private static InstructionValue PreviousFindings(List<CardRound> history, bool resolved)
+	private static InstructionValue PreviousFindings(List<CardRound> history, RoundStep[] steps, bool resolved)
 	{
 		CardRound? rejection = history.LastOrDefault(round => round is { Kind: RoundKind.Review, Outcome: RoundOutcome.Rejected });
-		CardRound? challenge = history.LastOrDefault(round => round.Outcome == RoundOutcome.Upheld || SentBackUnruled(round, history));
+		CardRound? challenge = history.LastOrDefault(round => round.Outcome == RoundOutcome.Upheld || SentBackUnruled(round, steps));
 		InstructionValue rejected = Quote(rejection, resolved);
 		InstructionValue challenged = challenge?.Outcome == RoundOutcome.Upheld ? UpheldFinding(challenge, history, resolved) : Quote(challenge, resolved);
 
@@ -102,7 +106,7 @@ internal static class InstructionContext
 	}
 
 	// The challenger's own earlier findings, so it neither repeats a dismissed one nor misses that an upheld one is still there. Of the reviewer's part only the ruling itself is given, never its reasons.
-	private static InstructionValue PreviousChallenges(List<CardRound> history)
+	private static InstructionValue PreviousChallenges(List<CardRound> history, RoundStep[] steps)
 	{
 		const int maxFindings = 5;
 		CardRound[] findings = [.. history.Where(round => round.Outcome is RoundOutcome.Challenged or RoundOutcome.Unproven)];
@@ -111,22 +115,23 @@ internal static class InstructionContext
 		{
 			InstructionPart quote = Quote(finding, maxLength: 6_000, headLength: 2_000);
 
-			return quote with { Text = $"{RulingText(finding, history)} {quote.Text}" };
+			return quote with { Text = $"{StandingText(finding, steps)} {quote.Text}" };
 		}));
 	}
 
-	private static string RulingText(CardRound finding, List<CardRound> history)
+	private static string StandingText(CardRound finding, RoundStep[] steps)
 	{
 		if (finding.Outcome == RoundOutcome.Unproven)
 		{
 			return "Not proven:";
 		}
 
-		return PipelineRules.RulingOn(finding, history)?.Outcome switch
+		return PipelineRules.FindingStandingOf(finding.Sequence, steps) switch
 		{
-			RoundOutcome.Upheld => "Upheld:",
-			RoundOutcome.Dismissed => "Dismissed:",
-			_ => "Sent to the worker:",
+			FindingStanding.Upheld => "Upheld:",
+			FindingStanding.Dismissed => "Dismissed:",
+			FindingStanding.SentToWorker => "Sent to the worker:",
+			_ => "Not checked yet:",
 		};
 	}
 

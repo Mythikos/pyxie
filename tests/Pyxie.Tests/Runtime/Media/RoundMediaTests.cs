@@ -95,11 +95,11 @@ public sealed class RoundMediaTests
 			Directory.CreateDirectory(MediaPaths.Receipt(rig.Folder, 2) + ".part");
 		}
 
-		MediaCollection noted = await rig.Rounds.NoteUncollectedAsync(rig.Project, 2, Token);
+		MediaCollection noted = await rig.Rounds.NoteUncollectedAsync(rig.Project, 1, 2, Token);
 
 		Assert.Equal(file.Id, Assert.Single(noted.Files).Id);
 		Assert.Equal((2, Uncollected), (noted.Problems.Count, noted.Problems[^1]));
-		Assert.Equal(unwritable ? 1 : 2, (await RoundMedia.ReadReceiptAsync(rig.Folder, 2, Token)).Problems.Count);
+		Assert.Equal(unwritable ? 1 : 2, (await MediaReceipt.ReadAsync(rig.Folder, 1, 2, Token)).Problems.Count);
 	}
 
 	[Fact]
@@ -112,7 +112,7 @@ public sealed class RoundMediaTests
 
 		await using (new FileStream(receipt, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
 		{
-			MediaCollection noted = await rig.Rounds.NoteUncollectedAsync(rig.Project, 2, Token);
+			MediaCollection noted = await rig.Rounds.NoteUncollectedAsync(rig.Project, 1, 2, Token);
 
 			Assert.Empty(noted.Files);
 			Assert.Equal([Uncollected], noted.Problems);
@@ -168,7 +168,7 @@ public sealed class RoundMediaTests
 		MediaCollection first = await rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);
 		Assert.Equal(["'gone.txt'", "'again.txt'"], first.Problems.Select(problem => problem.Split(' ')[0]));
 		await File.WriteAllTextAsync(MediaPaths.Receipt(rig.Folder, 2), JsonSerializer.Serialize(first with { Complete = false }, s_json), Token);
-		await rig.Rounds.NoteUncollectedAsync(rig.Project, 2, Token);
+		await rig.Rounds.NoteUncollectedAsync(rig.Project, 1, 2, Token);
 		await PublishAsync(rig, [.. entries, new() { Path = "files/result.txt", Name = "last.txt" }]);
 
 		MediaCollection resumed = await rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);

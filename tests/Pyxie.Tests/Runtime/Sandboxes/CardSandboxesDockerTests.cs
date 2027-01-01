@@ -205,6 +205,59 @@ public sealed class CardSandboxesDockerTests
 		Assert.False(Directory.Exists(WorkspaceLayout.CardSandboxesFolder(rig.Folder, CardId)), "Removing the card left its sandbox folders on the host.");
 	}
 
+	// Linux allows nearly any byte in a name, and a name that a list of files read on the host would garble or cut must not keep a file in the reviewer's workspace.
+	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task ReviewRound_WhateverTheNamesOfTheCardsSteeringFilesHold_HasOnlyTheTargetsSteeringFiles()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await source.CommitFileAsync("sub/CLAUDE.md", "the target's");
+		await using DockerSandboxRig rig = new(_image);
+		await using TempGitRepository hub = await CreateHubAsync(source, rig);
+		using ProcessRunner runner = new(TimeProvider.System);
+		using RepositoryLock repositoryLock = new();
+		using SandboxImageBuilds imageBuilds = new(rig.Sandboxes, TimeProvider.System);
+		CardSandboxes cards = new(rig.Sandboxes, imageBuilds, new StandInSignIns(), new GitClient(runner), repositoryLock);
+		await hub.CommitPathsAsync(Branch, ["sub/CLAUDE.md", @"carriage\rreturn/CLAUDE.md", @"line\nbreak/CLAUDE.md", @"not\377utf8/CLAUDE.md", "both/claude.md", "both/CLAUDE.md", "pkg/.gemini/settings.json", "pkg/.env/lib/x.py", @"carriage\rreturn/code.txt"], "the card's");
+
+		PipelineWork review = new(CardId, "Add the feature", RoundId: 2, Sequence: 2, RoundKind.Review, Attempt: 1, new AgentSnapshot("Shell", HarnessKind.Other, "sh", FirstRoundArguments, AgentAuthentication.None), Briefing);
+		await using CardSandbox card = await cards.OpenAsync(Context(rig, hub), review, Token);
+
+		// -b writes what is not printable as an escape, so the names reach the test whole.
+		ProcessResult files = await card.Sandbox.RunAsync(new SandboxCommand("sh", ["-c", "find . -path ./.git -prune -o -type f -exec ls -b {} +"], card.RepositoryPath) { Environment = new Dictionary<string, string> { ["LC_ALL"] = "C" } }, Token);
+		Assert.True(files.Succeeded, files.Output);
+		string[] expected = ["./README.md", @"./carriage\rreturn/code.txt", "./pkg/.env/lib/x.py", "./sub/CLAUDE.md"];
+		Assert.Equal(expected, files.StandardOutput.Split('\n').Order(StringComparer.Ordinal));
+		Assert.Equal("the target's", await card.Sandbox.ReadFileAsync(SandboxPaths.Combine(card.RepositoryPath, "sub/CLAUDE.md"), 1000, Token));
+	}
+
+	// The hub's list of conflicted files reaches Pyxie as text, where such a name is no longer the file's, so Pyxie cannot search the file for the markers that are left in it here.
+	[Theory(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData(@"carriage\rreturn.txt", "Pyxie cannot check them for conflict markers")]
+	[InlineData(@"ends with\r", "Pyxie cannot check them for conflict markers")]
+	[InlineData(@"not\377utf8.txt", "Pyxie cannot check them for conflict markers")]
+	[InlineData(@"line\nbreak.txt", "Conflict markers are left in")]
+	public async Task ResolveRound_LeavingConflictMarkersInAFileWithAnUnusualName_IsRefused(string path, string reason)
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using DockerSandboxRig rig = new(_image);
+		await using TempGitRepository hub = await CreateHubAsync(source, rig);
+		using ProcessRunner runner = new(TimeProvider.System);
+		using RepositoryLock repositoryLock = new();
+		using SandboxImageBuilds imageBuilds = new(rig.Sandboxes, TimeProvider.System);
+		CardSandboxes cards = new(rig.Sandboxes, imageBuilds, new StandInSignIns(), new GitClient(runner), repositoryLock);
+		CardRoundContext context = Context(rig, hub);
+		string cardTip = await hub.CommitPathsAsync(Branch, [path], "the card's");
+		await hub.CommitPathsAsync(TempGitRepository.MainBranch, [path], "the target's");
+		PipelineWork resolve = new(CardId, "Add the feature", RoundId: 2, Sequence: 2, RoundKind.Resolve, Attempt: 2, new AgentSnapshot("Merger", HarnessKind.Other, "sh", ResolveArguments, AgentAuthentication.None), Briefing);
+
+		await using CardSandbox card = await cards.OpenAsync(context, resolve, Token);
+		Assert.Null(await cards.CommitAsync(card, $"Merge {TempGitRepository.MainBranch} into {Branch}", Token));
+		string? problem = await cards.TakeBackResolutionAsync(context, card, Token);
+
+		Assert.Contains(reason, problem, StringComparison.Ordinal);
+		Assert.Equal(cardTip, await hub.GetHashAsync(Branch));
+	}
+
 	private static async Task<TempGitRepository> CreateHubAsync(TempGitRepository source, DockerSandboxRig rig)
 	{
 		string hubPath = WorkspaceLayout.HubPath(rig.Folder);
