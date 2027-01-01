@@ -59,7 +59,7 @@ internal sealed class DockerSandbox : ISandbox
 	public async Task<ProcessResult> RunAsync(SandboxCommand command, CancellationToken cancellationToken)
 	{
 		List<string> arguments = ["exec"];
-		if (command.StandardInput is not null)
+		if (command.StandardInput is not null || command.ExactInput is not null)
 		{
 			arguments.Add("--interactive");
 		}
@@ -80,7 +80,7 @@ internal sealed class DockerSandbox : ISandbox
 		ProcessResult result;
 		try
 		{
-			result = await _docker.RunAsync(arguments, cancellationToken, command.Timeout, command.StandardInput, command.LogPath, command.MaxOutputLength);
+			result = await _docker.RunAsync(arguments, cancellationToken, command.Timeout, command.StandardInput, command.LogPath, command.MaxOutputLength, command.ExactInput, command.ExactOutputLimit);
 		}
 		catch (OperationCanceledException)
 		{

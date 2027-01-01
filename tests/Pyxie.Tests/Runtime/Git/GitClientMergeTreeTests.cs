@@ -58,7 +58,7 @@ public sealed class GitClientMergeTreeTests
 		GitMergeTree merge = await repository.Git.MergeTreeAsync(repository.Folder, mainTip, featureTip, Token);
 
 		Assert.True(merge.IsClean, "The branches change different lines and different files, so they merge cleanly.");
-		Assert.Empty(merge.ConflictedFiles);
+		Assert.Empty(merge.Conflicts);
 		await AssertNothingMovedAsync(repository, ("main", mainTip), ("feature", featureTip));
 		Assert.Equal("ONE\ntwo\nthree\nfour\nFIVE", await repository.ReadFileAtAsync(merge.Tree, "shared.txt"));
 
@@ -97,7 +97,7 @@ public sealed class GitClientMergeTreeTests
 		GitMergeTree merge = await repository.Git.MergeTreeAsync(repository.Folder, mainTip, featureTip, Token);
 
 		Assert.False(merge.IsClean, "Both branches changed first.txt and docs/second.txt differently, so the merge conflicts.");
-		Assert.Equal(["docs/second.txt", "doomed.txt", "first.txt"], merge.ConflictedFiles.Order(StringComparer.Ordinal));
+		Assert.Equal(["docs/second.txt", "doomed.txt", "first.txt"], merge.Conflicts.Select(conflict => conflict.Path.ToString()));
 		await AssertNothingMovedAsync(repository, ("main", mainTip), ("feature", featureTip));
 	}
 
@@ -127,7 +127,7 @@ public sealed class GitClientMergeTreeTests
 
 		GitMergeTree merge = await repository.Git.MergeTreeAsync(repository.Folder, divergence.MainTip, divergence.FeatureTip, Token);
 
-		Assert.Equal(["docs/my notes äø.txt"], merge.ConflictedFiles);
+		Assert.Equal(["docs/my notes äø.txt"], merge.Conflicts.Select(conflict => conflict.Path.ToString()));
 	}
 
 	[Fact]

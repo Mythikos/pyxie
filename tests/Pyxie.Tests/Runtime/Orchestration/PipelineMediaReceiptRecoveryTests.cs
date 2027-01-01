@@ -41,6 +41,62 @@ public sealed class PipelineMediaReceiptRecoveryTests
 		await harness.WaitForLaneAsync(affected.CardId, CardLane.Complete, RuntimeTestTimeouts.Wait);
 	}
 
+	// Nothing about these receipts alone is wrong. Only the manifest shows that they leave the file out.
+	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData("{\"files\":[],\"problems\":[],\"complete\":true}")]
+	[InlineData("{\"files\":[],\"problems\":[],\"complete\":true,\"examined\":0}")]
+	public async Task Restart_WithACompleteReceiptThatLeavesOutThePublishedFile_CollectsThatRoundAgain(string receipt)
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		await WriteReceiptAsync(harness, affected, receipt);
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, "before the crash 1", DamagedReceipts.Problem);
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
+	// The marker only says whether the folder is still the round's, and a receipt that has everything needs nothing from there.
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Restart_WithACompleteReceiptAndAMarkerAnotherProgramHolds_TakesTheReceiptAsItIs()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		await using (AsyncServiceScope scope = harness.CreateScope())
+		{
+			Project project = harness.OpenProject.Current ?? throw new InvalidOperationException("No project is open.");
+			MediaCollection collected = await scope.ServiceProvider.GetRequiredService<RoundMedia>().CollectAsync(project, affected.CardId, affected.RoundId, harness.OutputFolder(affected.CardId, SandboxRole.Worker), null, Token);
+			Assert.Equal((true, 1, 0), (collected.Complete, collected.Files.Count, collected.Problems.Count));
+		}
+
+		await using (new FileStream(Marker(harness, affected), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+		{
+			await RestartAsync(harness);
+		}
+
+		await AssertInterruptedAsync(harness, affected, "before the crash 1", report: null);
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
+	// The marker names another round, so what is in the folder says nothing about this receipt.
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Restart_WithACompleteReceiptAndTheOutputOfAnotherRound_TakesTheReceiptAsItIs()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		await WriteReceiptAsync(harness, affected, "{\"files\":[],\"problems\":[\"One file was too large.\"],\"complete\":true,\"examined\":1}");
+		await File.WriteAllTextAsync(Marker(harness, affected), "999", Token);
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, content: null, "One file was too large.");
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
 	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
 	public async Task Restart_WithADamagedReceiptAndTheOutputOfAnotherRound_SaysFilesMayBeMissing()
 	{

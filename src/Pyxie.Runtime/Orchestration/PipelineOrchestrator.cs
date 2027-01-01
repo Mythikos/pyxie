@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -249,11 +250,29 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 	{
 		try
 		{
-			MediaCollection receipt = await rounds.ReadLeftoverReceiptAsync(project, round.CardId, round.Id, stoppingToken);
 			string folder = WorkspaceLayout.SandboxFolder(project.Folder, round.CardId, SandboxNames.RoleName(role));
 			string marker = Path.Combine(folder, "media-round");
 			string output = Path.Combine(folder, "out");
-			if (receipt.Complete || !File.Exists(marker) || await File.ReadAllTextAsync(marker, stoppingToken) != round.Id.ToString(CultureInfo.InvariantCulture) || !Directory.Exists(Path.Combine(output, "media")))
+			bool hasOutput = false;
+			ExceptionDispatchInfo? markerFailure = null;
+			try
+			{
+				hasOutput = File.Exists(marker) && await File.ReadAllTextAsync(marker, stoppingToken) == round.Id.ToString(CultureInfo.InvariantCulture) && Directory.Exists(Path.Combine(output, "media"));
+			}
+			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+			{
+				// Only files that still have to be collected need the marker. A receipt that is complete has them all.
+				markerFailure = ExceptionDispatchInfo.Capture(exception);
+			}
+
+			MediaCollection receipt = await rounds.ReadLeftoverReceiptAsync(project, round.CardId, round.Id, hasOutput ? output : null, stoppingToken);
+			if (receipt.Complete)
+			{
+				return receipt;
+			}
+
+			markerFailure?.Throw();
+			if (!hasOutput)
 			{
 				return receipt;
 			}

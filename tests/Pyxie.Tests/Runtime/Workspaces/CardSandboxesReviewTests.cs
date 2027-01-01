@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Workspaces;
@@ -186,6 +187,59 @@ public sealed class CardSandboxesReviewTests
 		string repository = CardSandboxRig.HostPath(card);
 		Assert.Equal("the target's nested instructions", await CardSandboxRig.ReadAsync(repository, "sub/CLAUDE.md"));
 		Assert.Equal("the target's settings", await CardSandboxRig.ReadAsync(repository, ".claude/settings.json"));
+	}
+
+	// The link is the target branch's own; what it leads to is the card's to change.
+	[Theory]
+	[InlineData(RoundKind.Review)]
+	[InlineData(RoundKind.Challenge)]
+	[InlineData(RoundKind.ProofCheck)]
+	public async Task OpenAsync_ForARoundThatJudgesTheWork_GivesTheAgentWhatTheTargetsLinksLeadToOnTheTarget(RoundKind kind)
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
+		await rig.Hub.CommitChangesAsync(rig.TargetBranch, "AGENTS.md -> docs/agent.md; docs/agent.md = the target's; .claude -> tools/claude; tools/claude/settings.json = the target's; GEMINI.md -> docs/later.md");
+		await rig.Hub.CommitChangesAsync(PipelineContract.BranchName(1), "docs/agent.md = the card's; tools/claude/settings.json = the card's; tools/claude/approve.md = the card's; docs/later.md = the card's");
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, kind);
+
+		string repository = CardSandboxRig.HostPath(card);
+		Assert.Equal("the target's", await CardSandboxRig.ReadAsync(repository, "AGENTS.md"));
+		Assert.Equal("the target's", await CardSandboxRig.ReadAsync(repository, ".claude/settings.json"));
+		Assert.False(File.Exists(Path.Combine(repository, ".claude", "approve.md")), "A file the card added where a link leads must not reach the reviewer as a steering file.");
+		Assert.False(Path.Exists(Path.Combine(repository, "GEMINI.md")), "A link that leads nowhere on the target must not lead to the card's file.");
+		Assert.Equal("the card's", await CardSandboxRig.ReadAsync(repository, "docs/agent.md"));
+		Assert.Equal("the card's", await CardSandboxRig.ReadAsync(repository, "tools/claude/settings.json"));
+	}
+
+	[Fact]
+	public async Task OpenAsync_ForAReviewRound_WritesTheTargetsSteeringFilesAsTheyAreWhateverTheCardsAttributesSay()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source);
+		await rig.Hub.CommitChangesAsync(rig.TargetBranch, "CLAUDE.md = one $Id$\ntwo\n");
+		await rig.Hub.CommitChangesAsync(PipelineContract.BranchName(1), ".gitattributes = * text eol=crlf ident\n; CLAUDE.md = the card's");
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review);
+
+		string repository = CardSandboxRig.HostPath(card);
+		Assert.Equal("one $Id$\ntwo\n", await CardSandboxRig.ReadAsync(repository, "CLAUDE.md"));
+		Assert.False(File.Exists(Path.Combine(repository, ".git", "info", "attributes")), "The attributes that write the files must be gone before the agent starts.");
+	}
+
+	[Fact]
+	public async Task OpenAsync_ForAReviewRoundWhenTheTargetMovedAfterItWasRead_HasTheSteeringFilesOfTheCommitItRead()
+	{
+		MovingSignIns signIns = new();
+		await using TempGitRepository source = await CreateSourceAsync();
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source, signIns: signIns);
+		await WorkOnSteeringFilesAsync(rig);
+		signIns.Action = async () => await rig.MoveTargetAsync("CLAUDE.md", "pushed while the sandbox was being made");
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review, new AgentSnapshot("Reviewer", HarnessKind.Other, "sh", string.Empty, AgentAuthentication.None));
+
+		Assert.NotEqual(card.TargetCommit, await rig.Hub.GetHashAsync(rig.TargetBranch));
+		Assert.Equal("the target's instructions", await CardSandboxRig.ReadAsync(CardSandboxRig.HostPath(card), "CLAUDE.md"));
 	}
 
 	// Together the names are longer than any output Pyxie keeps of a command, so a swap that read a list of them would lose some.

@@ -39,16 +39,20 @@ internal sealed class DockerCli
 	/// <param name="standardInput">Text for its standard input.</param>
 	/// <param name="logPath">A file its full output is appended to.</param>
 	/// <param name="maxOutputLength">How much output the result keeps.</param>
+	/// <param name="exactInput">Bytes for its standard input, instead of text.</param>
+	/// <param name="exactOutputLimit">The most bytes of its standard output the result keeps exactly as printed; <see langword="null"/> to keep it as text alone.</param>
 	/// <returns>The result.</returns>
 	/// <exception cref="SandboxUnavailableException">docker could not start, or the engine does not answer.</exception>
-	public async Task<ProcessResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken, TimeSpan? timeout = null, string? standardInput = null, string? logPath = null, int maxOutputLength = 1_000_000)
+	public async Task<ProcessResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken, TimeSpan? timeout = null, string? standardInput = null, string? logPath = null, int maxOutputLength = 1_000_000, ReadOnlyMemory<byte>? exactInput = null, int? exactOutputLimit = null)
 	{
 		ProcessRequest request = new("docker", arguments, Path.GetTempPath())
 		{
 			Timeout = timeout ?? s_commandTimeout,
 			StandardInput = standardInput,
+			ExactInput = exactInput,
 			LogPath = logPath,
 			MaxOutputLength = maxOutputLength,
+			ExactOutputLimit = exactOutputLimit,
 			Environment = _environment,
 		};
 

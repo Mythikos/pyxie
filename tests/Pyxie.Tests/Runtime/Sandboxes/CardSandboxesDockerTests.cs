@@ -230,13 +230,17 @@ public sealed class CardSandboxesDockerTests
 		Assert.Equal("the target's", await card.Sandbox.ReadFileAsync(SandboxPaths.Combine(card.RepositoryPath, "sub/CLAUDE.md"), 1000, Token));
 	}
 
-	// The hub's list of conflicted files reaches Pyxie as text, where such a name is no longer the file's, so Pyxie cannot search the file for the markers that are left in it here.
+	// Two of these names would be the same text if a carriage return came to the host as a line break, or a byte that is not text as a replacement character. Whatever the names are, each file is searched for the markers left in it, and the reason names the files with markers and no other.
 	[Theory(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
-	[InlineData(@"carriage\rreturn.txt", "Pyxie cannot check them for conflict markers")]
-	[InlineData(@"ends with\r", "Pyxie cannot check them for conflict markers")]
-	[InlineData(@"not\377utf8.txt", "Pyxie cannot check them for conflict markers")]
-	[InlineData(@"line\nbreak.txt", "Conflict markers are left in")]
-	public async Task ResolveRound_LeavingConflictMarkersInAFileWithAnUnusualName_IsRefused(string path, string reason)
+	[InlineData("", @"carriage\rreturn.txt", "Conflict markers are left in: \"carriage\\rreturn.txt\".")]
+	[InlineData("", @"ends with\r", "Conflict markers are left in: \"ends with\\r\".")]
+	[InlineData("", @"not\377utf8.txt", "Conflict markers are left in: \"not\\377utf8.txt\".")]
+	[InlineData("", @"line\nbreak.txt", "Conflict markers are left in: \"line\\nbreak.txt\".")]
+	[InlineData(@"p\none", @"p\rone", "Conflict markers are left in: \"p\\rone\".")]
+	[InlineData(@"p\rone", @"p\none", "Conflict markers are left in: \"p\\none\".")]
+	[InlineData(@"p\376", @"p\377", "Conflict markers are left in: \"p\\377\".")]
+	[InlineData(@"p\rone p\none p\377", "", null)]
+	public async Task ResolveRound_WithConflictsInFilesWithUnusualNames_IsRefusedForTheFilesWithMarkersLeft(string resolved, string unresolved, string? expected)
 	{
 		await using TempGitRepository source = await TempGitRepository.CreateAsync();
 		await using DockerSandboxRig rig = new(_image);
@@ -246,16 +250,24 @@ public sealed class CardSandboxesDockerTests
 		using SandboxImageBuilds imageBuilds = new(rig.Sandboxes, TimeProvider.System);
 		CardSandboxes cards = new(rig.Sandboxes, imageBuilds, new StandInSignIns(), new GitClient(runner), repositoryLock);
 		CardRoundContext context = Context(rig, hub);
-		string cardTip = await hub.CommitPathsAsync(Branch, [path], "the card's");
-		await hub.CommitPathsAsync(TempGitRepository.MainBranch, [path], "the target's");
+		string[] resolvedPaths = resolved.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+		string[] paths = unresolved.Length == 0 ? resolvedPaths : [.. resolvedPaths, unresolved];
+		string cardTip = await hub.CommitPathsAsync(Branch, paths, "the card's");
+		await hub.CommitPathsAsync(TempGitRepository.MainBranch, paths, "the target's");
 		PipelineWork resolve = new(CardId, "Add the feature", RoundId: 2, Sequence: 2, RoundKind.Resolve, Attempt: 2, new AgentSnapshot("Merger", HarnessKind.Other, "sh", ResolveArguments, AgentAuthentication.None), Briefing);
 
 		await using CardSandbox card = await cards.OpenAsync(context, resolve, Token);
+		foreach (string path in resolvedPaths)
+		{
+			ProcessResult written = await card.Sandbox.RunAsync(new SandboxCommand("sh", ["-c", "name=\"$(printf \"$1\")\" && grep -q '<<<<<<<' \"$name\" && printf 'both' > \"$name\"", "sh", path], card.RepositoryPath), Token);
+			Assert.True(written.Succeeded, written.Output);
+		}
+
 		Assert.Null(await cards.CommitAsync(card, $"Merge {TempGitRepository.MainBranch} into {Branch}", Token));
 		string? problem = await cards.TakeBackResolutionAsync(context, card, Token);
 
-		Assert.Contains(reason, problem, StringComparison.Ordinal);
-		Assert.Equal(cardTip, await hub.GetHashAsync(Branch));
+		Assert.Equal(expected, problem);
+		Assert.Equal(expected is null, cardTip != await hub.GetHashAsync(Branch));
 	}
 
 	private static async Task<TempGitRepository> CreateHubAsync(TempGitRepository source, DockerSandboxRig rig)

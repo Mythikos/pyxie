@@ -11,6 +11,6 @@ public sealed record MediaCollection(IReadOnlyList<MediaFile> Files, IReadOnlyLi
 	/// <summary>An empty hand-out.</summary>
 	public static readonly MediaCollection Empty = new([], []);
 
-	/// <summary>Gets how many entries of the agent's manifest were examined, from its start. A collection that was cut off goes on after them, so an entry that failed is not reported twice.</summary>
-	public int Examined { get; init; }
+	/// <summary>Gets how many entries of the agent's manifest were examined, from its start. A collection that was cut off goes on after them, so an entry that failed is not reported twice. Null when that is not known, because 1.0.0 wrote the receipt without it: a collection then goes over the manifest from its start and passes over the files the receipt has.</summary>
+	public int? Examined { get; init; } = 0;
 }

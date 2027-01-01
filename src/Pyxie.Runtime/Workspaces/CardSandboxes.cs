@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
@@ -22,9 +23,6 @@ public sealed class CardSandboxes
 	private const string GatesHomeVolume = "gates-home";
 	private const string HomeInside = "/home/node";
 	private const long MaxBundleBytes = 2L * 1024 * 1024 * 1024;
-
-	// A conflicted file larger than this is not searched for conflict markers.
-	private const int MaxCheckedFileBytes = 8 * 1024 * 1024;
 
 	private static readonly TimeSpan s_gitTimeout = TimeSpan.FromMinutes(30);
 
@@ -67,7 +65,7 @@ public sealed class CardSandboxes
 		};
 	}
 
-	/// <summary>Opens the sandbox a round runs in (every kind but a merge), with the card's repository checked out where the round starts. A card's first round starts afresh, so nothing an earlier card with the same number left is reused. A worker's sandbox is kept between the card's work rounds and keeps what an interrupted or broken attempt left, so the worker can carry on from it; every other round gets a fresh sandbox on the card's last commit. The workspace of an agent that judges the work (a review, challenge, or proof check round) has the target branch's version of the files that steer a harness (see <see cref="SteeringFiles"/>). A merge agent's workspace is in the middle of the merge Pyxie started: the target branch's commit that was current when the sandbox opened is merged into the card's branch without committing, which leaves the conflicts to resolve.</summary>
+	/// <summary>Opens the sandbox a round runs in (every kind but a merge), with the card's repository checked out where the round starts. A card's first round starts afresh, so nothing an earlier card with the same number left is reused. A worker's sandbox is kept between the card's work rounds and keeps what an interrupted or broken attempt left, so the worker can carry on from it; every other round gets a fresh sandbox on the card's last commit. The workspace of an agent that judges the work (a review, challenge, or proof check round) has the target branch's version of the files that steer a harness (see <see cref="SteeringFiles"/>), and of what links among them lead to (see <see cref="TargetSteeringFiles"/>). A merge agent's workspace is in the middle of the merge Pyxie started: the target branch's commit that was current when the sandbox opened is merged into the card's branch without committing, which leaves the conflicts to resolve.</summary>
 	/// <param name="context">The open project.</param>
 	/// <param name="work">The round about to run.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -146,7 +144,7 @@ public sealed class CardSandboxes
 
 			if (role == SandboxRole.Review)
 			{
-				await TakeSteeringFilesFromTargetAsync(sandbox, repository, target, cancellationToken);
+				await TakeSteeringFilesAsync(sandbox, repository, await TargetSteeringFiles.ListAsync(_git, hub, targetTip, cancellationToken), cancellationToken);
 			}
 			else if (role == SandboxRole.Resolve)
 			{
@@ -377,16 +375,16 @@ public sealed class CardSandboxes
 		};
 	}
 
-	private static Task<ProcessResult> GitAsync(ISandbox sandbox, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null)
+	private static Task<ProcessResult> GitAsync(ISandbox sandbox, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null, ReadOnlyMemory<byte>? input = null)
 	{
-		SandboxCommand command = new("git", ["-c", "core.quotepath=off", "-c", "color.ui=never", .. arguments], workingDirectory) { Timeout = s_gitTimeout, MaxOutputLength = 1_000_000 };
+		SandboxCommand command = new("git", ["-c", "core.quotepath=off", "-c", "color.ui=never", .. arguments], workingDirectory) { Timeout = s_gitTimeout, MaxOutputLength = 1_000_000, ExactInput = input };
 
 		return sandbox.RunAsync(environment is null ? command : command with { Environment = environment }, cancellationToken);
 	}
 
-	private static async Task<string> GitCheckedAsync(ISandbox sandbox, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+	private static async Task<string> GitCheckedAsync(ISandbox sandbox, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, ReadOnlyMemory<byte>? input = null)
 	{
-		ProcessResult result = await GitAsync(sandbox, workingDirectory, arguments, cancellationToken);
+		ProcessResult result = await GitAsync(sandbox, workingDirectory, arguments, cancellationToken, input: input);
 
 		if (!result.Succeeded)
 		{
@@ -438,12 +436,35 @@ public sealed class CardSandboxes
 		await GitCheckedAsync(sandbox, repository, ["branch", "--force", target, $"refs/remotes/origin/{target}"], cancellationToken);
 	}
 
-	// git swaps the files by itself: the index takes the target branch's steering files and drops those only the card has, which makes them untracked, so cleaning removes them, ignored or not, and writing the index out brings the target's back, also where the card has a link or a file in the place of a folder. No list of them comes to the host, because a list could lose some: a name can hold bytes that are not text, or a line break, and together the names can be longer than any output Pyxie keeps. git fails the command when it cannot remove or write a file.
-	private static async Task TakeSteeringFilesFromTargetAsync(ISandbox sandbox, string repository, string target, CancellationToken cancellationToken)
+	// The card's steering files go first, all of them: git takes them out of the index by pathspec, which makes them untracked, so cleaning removes them, ignored or not. No list of them is made, so none can be missed. That is done before the target branch's are in the index, because git does not clean a folder that the index has as a submodule. Then the index takes the target branch's, and exactly those are written out, also where the card has a file, a folder, or a link in the place of one or of a folder on its way. git fails a command when it cannot remove or write a file.
+	private static async Task TakeSteeringFilesAsync(ISandbox sandbox, string repository, IReadOnlyDictionary<GitPath, GitObject> files, CancellationToken cancellationToken)
 	{
-		await GitCheckedAsync(sandbox, repository, ["reset", "--quiet", $"refs/heads/{target}", "--", .. SteeringFiles.Pathspecs], cancellationToken);
+		// The tree that holds nothing. "git rm --cached" would do the same, but it refuses while .gitmodules looks changed, which the card's attributes can make it do.
+		string nothing = (await GitCheckedAsync(sandbox, repository, ["hash-object", "-t", "tree", "--stdin"], cancellationToken)).Trim();
+		await GitCheckedAsync(sandbox, repository, ["reset", "--quiet", nothing, "--", .. SteeringFiles.Pathspecs], cancellationToken);
 		await GitCheckedAsync(sandbox, repository, ["clean", "-ffdx", "--quiet", "--", .. SteeringFiles.Pathspecs], cancellationToken);
-		await GitCheckedAsync(sandbox, repository, ["checkout-index", "--all", "--force", "--quiet"], cancellationToken);
+
+		if (files.Count == 0)
+		{
+			return;
+		}
+
+		List<byte> entries = [];
+		List<byte> names = [];
+		foreach ((GitPath path, GitObject file) in files)
+		{
+			entries.AddRange(Encoding.ASCII.GetBytes($"{file.Mode} {file.Id}\t"));
+			entries.AddRange([.. path.Bytes.Span, 0]);
+			names.AddRange([.. path.Bytes.Span, 0]);
+		}
+
+		await GitCheckedAsync(sandbox, repository, ["update-index", "-z", "--index-info"], cancellationToken, entries.ToArray());
+
+		// The card's .gitattributes would otherwise decide how the files are written. These attributes win over any in the working tree, and are gone before the agent starts.
+		string attributes = SandboxPaths.Combine(repository, ".git/info/attributes");
+		await sandbox.WriteFileAsync(attributes, "* -text -ident !filter !working-tree-encoding\n", cancellationToken);
+		await GitCheckedAsync(sandbox, repository, ["checkout-index", "--force", "--index", "-z", "--stdin"], cancellationToken, names.ToArray());
+		await sandbox.DeleteFileAsync(attributes, cancellationToken);
 	}
 
 	// Pyxie starts the merge so the agent only has to resolve it, and merges the commit it read when it opened the sandbox, which the hand-in bundle's target branch may have moved past. git reports conflicts with exit code 1, and also reports a merge it refused to start (a missing commit, say) with it, so only a merge in progress on that commit shows that the conflicts are the reason.
@@ -511,61 +532,8 @@ public sealed class CardSandboxes
 		}
 
 		GitMergeTree merge = await _git.MergeTreeAsync(hub, card.BaseCommit, card.TargetCommit, cancellationToken);
-		if (await FindUnknownFilesAsync(hub, card, tip, merge.ConflictedFiles, cancellationToken) is { Count: > 0 } unknown)
-		{
-			return $"These files conflicted, and Pyxie cannot check them for conflict markers, because their names hold a line break or bytes that are not text: {string.Join(", ", unknown)}.";
-		}
-
-		IReadOnlyList<string> unresolved = await FindUnresolvedFilesAsync(hub, card, tip, merge.ConflictedFiles, cancellationToken);
+		IReadOnlyList<GitPath> unresolved = await ConflictMarkerSearch.FindAsync(_git, hub, merge, card.BaseCommit, card.TargetCommit, tip, cancellationToken);
 
 		return unresolved.Count == 0 ? null : $"Conflict markers are left in: {string.Join(", ", unresolved)}.";
-	}
-
-	// git's answer reaches Pyxie as lines of text, which turns a carriage return in a name into a line feed and a byte that is not text into a replacement character. No commit has a file of such a changed name, and taking it for one the resolution deleted would let its markers through.
-	private async Task<IReadOnlyList<string>> FindUnknownFilesAsync(string hub, CardSandbox card, string tip, IReadOnlyList<string> conflicted, CancellationToken cancellationToken)
-	{
-		List<string> unknown = [];
-		foreach (string file in conflicted.Distinct().Where(file => file.AsSpan().ContainsAny('\n', '\uFFFD')).Order(StringComparer.Ordinal))
-		{
-			bool known = false;
-			foreach (string commit in new[] { tip, card.BaseCommit, card.TargetCommit })
-			{
-				known = known || await _git.ReadFileAsync(hub, commit, file, MaxCheckedFileBytes, cancellationToken) is not null;
-			}
-
-			if (!known)
-			{
-				unknown.Add(file.ReplaceLineEndings("?"));
-			}
-		}
-
-		return unknown;
-	}
-
-	// The files that conflict are the ones git's own merge of the two parents could not do, which the hub works out for itself. A marker that one of the file's versions before the merge already had is not a leftover.
-	private async Task<IReadOnlyList<string>> FindUnresolvedFilesAsync(string hub, CardSandbox card, string tip, IReadOnlyList<string> conflicted, CancellationToken cancellationToken)
-	{
-		List<string> unresolved = [];
-		foreach (string file in conflicted.Distinct().Order(StringComparer.Ordinal))
-		{
-			// A file the resolution deleted, and one that is binary or too large to search, has no lines to find a marker in.
-			if (await ReadTextAsync(hub, tip, file, cancellationToken) is not string resolved)
-			{
-				continue;
-			}
-
-			string?[] versions = [await ReadTextAsync(hub, card.BaseCommit, file, cancellationToken), await ReadTextAsync(hub, card.TargetCommit, file, cancellationToken)];
-			if (ConflictMarkers.HasUnresolved(resolved, versions))
-			{
-				unresolved.Add(file);
-			}
-		}
-
-		return unresolved;
-	}
-
-	private async Task<string?> ReadTextAsync(string hub, string commit, string file, CancellationToken cancellationToken)
-	{
-		return (await _git.ReadFileAsync(hub, commit, file, MaxCheckedFileBytes, cancellationToken))?.Text;
 	}
 }

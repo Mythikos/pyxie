@@ -1,3 +1,4 @@
+using Pyxie.Runtime.Git;
 using Pyxie.Runtime.Workspaces;
 using Pyxie.Tests.Support;
 
@@ -63,5 +64,24 @@ public sealed class SteeringFilesTests
 	public async Task Pathspecs_MatchNoOtherPath(string path)
 	{
 		Assert.Empty(await SteeringPathFinder.FindAsync(path));
+	}
+
+	// What is in such a folder is taken from the target branch whatever it is called, so the two must agree on every name.
+	[Theory]
+	[InlineData(".claude", true)]
+	[InlineData("a/.Codex/b/c", true)]
+	[InlineData(".GEMINI/CLAUDE.md", true)]
+	[InlineData(".dsh/x", true)]
+	[InlineData("x/.agents", true)]
+	[InlineData(".env/x", false)]
+	[InlineData("CLAUDE.md/x", false)]
+	[InlineData("my.claude/x", false)]
+	[InlineData(".claudex/x", false)]
+	[InlineData(".c\u017fodex/x", false)]
+	[InlineData("docs/x", false)]
+	public async Task IsInFolder_AgreesWithThePathspecs(string path, bool expected)
+	{
+		Assert.Equal(expected, SteeringFiles.IsInFolder(GitPath.FromText(path)));
+		Assert.Equal(expected ? 1 : 0, (await SteeringPathFinder.FindAsync($"{path}/any name")).Count);
 	}
 }

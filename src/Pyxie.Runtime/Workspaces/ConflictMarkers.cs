@@ -1,6 +1,6 @@
 namespace Pyxie.Runtime.Workspaces;
 
-/// <summary>Recognizes the conflict markers git writes into a file it could not merge, so a resolution that still has some can be refused. A marker is a line that starts with seven <c>&lt;</c>, <c>&gt;</c>, or <c>|</c> characters and then ends or goes on with a space, or a line of exactly seven <c>=</c> characters. Text that merely looks like a marker is allowed when the same line is already in one of the file's versions before the merge: a document about git, test data, or a heading underlined with <c>=======</c>.</summary>
+/// <summary>Recognizes the conflict markers git writes into a file it could not merge, so a resolution that still has some can be refused. A marker is a line that starts with seven or more <c>&lt;</c>, <c>&gt;</c>, or <c>|</c> characters and then ends or goes on with a space, or a line of exactly seven <c>=</c> characters. git writes more than seven when both sides moved the file, when conflicts are nested, and when the repository's attributes say so; a longer line of <c>=</c> is a heading far more often than a marker, and git never writes one without the others. Text that merely looks like a marker is allowed when the same line is already in one of the file's versions before the merge: a document about git, test data, or a heading underlined with <c>=======</c>.</summary>
 public static class ConflictMarkers
 {
 	private const int MarkerLength = 7;
@@ -22,15 +22,11 @@ public static class ConflictMarkers
 			return false;
 		}
 
-		for (int index = 1; index < MarkerLength; index++)
-		{
-			if (text[index] != first)
-			{
-				return false;
-			}
-		}
+		int length = text.AsSpan().IndexOfAnyExcept(first) is int end and >= 0 ? end : text.Length;
 
-		return first == '=' ? text.Length == MarkerLength : text.Length == MarkerLength || text[MarkerLength] == ' ';
+		return first == '='
+			? length == MarkerLength && text.Length == MarkerLength
+			: length >= MarkerLength && (text.Length == length || text[length] == ' ');
 	}
 
 	/// <summary>Determines whether a resolved file still has conflict markers that its versions before the merge did not have.</summary>

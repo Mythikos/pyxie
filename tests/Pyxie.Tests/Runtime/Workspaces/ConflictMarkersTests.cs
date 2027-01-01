@@ -17,6 +17,10 @@ public sealed class ConflictMarkersTests
 	[InlineData("=======")]
 	[InlineData("=======\r")]
 	[InlineData("<<<<<<< HEAD\r\n")]
+	[InlineData("<<<<<<<< HEAD:one.txt")]
+	[InlineData(">>>>>>>> main:two.txt")]
+	[InlineData("||||||||| merged common ancestors")]
+	[InlineData("<<<<<<<<")]
 	public void IsMarker_ForTheLinesGitWrites_IsTrue(string line)
 	{
 		Assert.True(ConflictMarkers.IsMarker(line), $"{line.ReplaceLineEndings("\\n")} is a conflict marker.");
@@ -25,9 +29,8 @@ public sealed class ConflictMarkersTests
 	[Theory]
 	[InlineData("")]
 	[InlineData("<<<<<<")]
-	[InlineData("<<<<<<<<")]
 	[InlineData("<<<<<<<HEAD")]
-	[InlineData(">>>>>>>>> text")]
+	[InlineData(">>>>>>>>>text")]
 	[InlineData("======")]
 	[InlineData("========")]
 	[InlineData("======= trailing text")]

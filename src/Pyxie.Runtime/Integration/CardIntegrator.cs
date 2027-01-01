@@ -9,7 +9,7 @@ using Pyxie.Runtime.Workspaces;
 
 namespace Pyxie.Runtime.Integration;
 
-/// <summary>Runs a merge round, in the hub and without a checkout. A card branch that already contains the target branch is integrated as a merge commit on the target branch, put in place by a compare-and-swap of the branch: one atomic step that a crash leaves either done or not started. Otherwise the target branch is merged into the card's branch with <c>merge-tree</c>: a clean merge becomes a merge commit on the card's branch and sends the combination back through the gates, and a conflict is reported with the files that conflict and what landed on the target branch since the card's branch last took it in, for whoever resolves it: the pipeline sends it to the project's merge agent, or to the worker when the project has none. Integrations run one at a time.</summary>
+/// <summary>Runs a merge round, in the hub and without a checkout. A card branch that already contains the target branch is integrated as a merge commit on the target branch, put in place by a compare-and-swap of the branch: one atomic step that a crash leaves either done or not started. Otherwise the target branch is merged into the card's branch with <c>merge-tree</c>: a clean merge becomes a merge commit on the card's branch and sends the combination back through the gates, and a conflict is reported with what conflicts and what landed on the target branch since the card's branch last took it in, for whoever resolves it: the pipeline sends it to the project's merge agent, or to the worker when the project has none. Integrations run one at a time.</summary>
 public sealed class CardIntegrator
 {
 	// What landed on the target branch is listed up to this many entries, newest first, and each card's task is quoted up to this many characters.
@@ -51,7 +51,7 @@ public sealed class CardIntegrator
 			return RoundVerdict.Succeeded($"Already merged into {target}.");
 		}
 
-		IReadOnlyList<string> conflicts;
+		GitMergeTree merge;
 		using (await _repositoryLock.AcquireAsync(cancellationToken))
 		{
 			targetTip = await _git.RevParseAsync(hub, targetRef, cancellationToken);
@@ -62,7 +62,7 @@ public sealed class CardIntegrator
 				return await IntegrateUnlockedAsync(hub, target, branch, targetTip, cardTip, work, cancellationToken);
 			}
 
-			GitMergeTree merge = await _git.MergeTreeAsync(hub, cardTip, targetTip, cancellationToken);
+			merge = await _git.MergeTreeAsync(hub, cardTip, targetTip, cancellationToken);
 			if (merge.IsClean)
 			{
 				string combined = await _git.CommitTreeAsync(hub, merge.Tree, [cardTip, targetTip], $"Merge {target} into {branch}", cancellationToken);
@@ -73,25 +73,22 @@ public sealed class CardIntegrator
 
 				return RoundVerdict.Outdated($"{target} had moved on, so it was merged into {branch}; the gates check the combination.");
 			}
-
-			conflicts = merge.ConflictedFiles;
 		}
 
 		// A conflict moves nothing, so what landed is read, and the cards that landed it are looked up, after the lock is released: other integrations do not wait for it.
-		string note = string.Create(CultureInfo.InvariantCulture, $"Merging {target} into {branch} conflicts in {conflicts.Count} {(conflicts.Count == 1 ? "file" : "files")}.");
+		string note = merge.Conflicts.Count == 0
+			? $"Merging {target} into {branch} conflicts, but in no file: git cannot tell how to combine the changes."
+			: string.Create(CultureInfo.InvariantCulture, $"Merging {target} into {branch} conflicts in {merge.Conflicts.Count} {(merge.Conflicts.Count == 1 ? "file" : "files")}.");
 
-		return RoundVerdict.Failed(note, await ConflictReportAsync(hub, target, cardTip, targetTip, conflicts, describeCard, cancellationToken));
+		return RoundVerdict.Failed(note, await ConflictReportAsync(hub, target, cardTip, targetTip, merge, describeCard, cancellationToken));
 	}
 
-	// The report is what the briefing of whoever resolves the conflict quotes: the files first, then what landed on the target branch since the card's branch last took it in, so the resolver knows what the other side was for. A merge Pyxie wrote names the card that landed it in its trailer, and that card's task is quoted. How to resolve the conflict is not said here: the briefing says it for each kind of round.
-	private async Task<string> ConflictReportAsync(string hub, string target, string cardTip, string targetTip, IReadOnlyList<string> files, CardDescriptionLookup describeCard, CancellationToken cancellationToken)
+	// The report is what the briefing of whoever resolves the conflict quotes: the files first, then what git says of a conflict that is in none of them (a file added to a folder that the other side split in two, say), then what landed on the target branch since the card's branch last took it in, so the resolver knows what the other side was for. A merge Pyxie wrote names the card that landed it in its trailer, and that card's task is quoted. How to resolve the conflict is not said here: the briefing says it for each kind of round.
+	private async Task<string> ConflictReportAsync(string hub, string target, string cardTip, string targetTip, GitMergeTree merge, CardDescriptionLookup describeCard, CancellationToken cancellationToken)
 	{
 		StringBuilder report = new();
-		report.AppendLine("Conflicting files:").AppendLine();
-		foreach (string file in files)
-		{
-			report.Append("- ").AppendLine(file);
-		}
+		AppendList(report, "Conflicting files:", [.. merge.Conflicts.Select(conflict => conflict.Path.ToString())]);
+		AppendList(report, "Conflicts that are in no file:", merge.ConflictsInNoFile());
 
 		IReadOnlyList<GitCommit> landed = await _git.LogFirstParentAsync(hub, $"{cardTip}..{targetTip}", skip: 0, MaxLandedEntries + 1, cancellationToken);
 		if (landed.Count == 0)
@@ -99,7 +96,7 @@ public sealed class CardIntegrator
 			return report.ToString().TrimEnd();
 		}
 
-		report.AppendLine().Append(CultureInfo.InvariantCulture, $"Landed on {target} since this branch last took it in, newest first:").AppendLine().AppendLine();
+		StartParagraph(report).Append(CultureInfo.InvariantCulture, $"Landed on {target} since this branch last took it in, newest first:").AppendLine().AppendLine();
 		foreach (GitCommit commit in landed.Take(MaxLandedEntries))
 		{
 			report.Append(CultureInfo.InvariantCulture, $"- {commit.ShortSha} {commit.Subject}").AppendLine();
@@ -120,6 +117,25 @@ public sealed class CardIntegrator
 		}
 
 		return report.ToString().TrimEnd();
+	}
+
+	private static void AppendList(StringBuilder report, string heading, IReadOnlyList<string> items)
+	{
+		if (items.Count == 0)
+		{
+			return;
+		}
+
+		StartParagraph(report).AppendLine(heading).AppendLine();
+		foreach (string item in items)
+		{
+			report.Append("- ").AppendLine(item);
+		}
+	}
+
+	private static StringBuilder StartParagraph(StringBuilder report)
+	{
+		return report.Length == 0 ? report : report.AppendLine();
 	}
 
 	// The subject says what merged; the trailer, which must be the last paragraph for git to read it, names the card, and it is the only place that does: a conflict report reads what landed from it (see ConflictReportAsync).

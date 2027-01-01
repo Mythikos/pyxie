@@ -34,6 +34,12 @@ public sealed class GitClient
 		["GIT_OPTIONAL_LOCKS"] = "0",
 		["GIT_EDITOR"] = "true",
 		["GIT_MERGE_AUTOEDIT"] = "no",
+
+		// Any of these set where Pyxie runs would change what its pathspecs match, and git would say nothing.
+		["GIT_LITERAL_PATHSPECS"] = "0",
+		["GIT_GLOB_PATHSPECS"] = "0",
+		["GIT_NOGLOB_PATHSPECS"] = "0",
+		["GIT_ICASE_PATHSPECS"] = "0",
 	};
 
 	private readonly ProcessRunner _runner;
@@ -146,40 +152,77 @@ public sealed class GitClient
 	{
 		string normalized = path.Trim('/');
 		string treeish = normalized.Length == 0 ? $"{revision}^{{tree}}" : $"{revision}:{normalized}";
-		ProcessResult result = await RunAsync(directory, ["ls-tree", "-l", "-z", "--end-of-options", treeish], cancellationToken);
+		ProcessResult result = await RunAsync(directory, ["ls-tree", "-l", "-z", "--end-of-options", treeish], cancellationToken, limit: GitOutputLimit.Exact(_maxParsedOutputLength));
 		if (!result.Succeeded)
 		{
 			return null;
 		}
 
 		List<GitTreeEntry> entries = [];
-		foreach (string record in result.StandardOutput.Split(FieldSeparator, StringSplitOptions.RemoveEmptyEntries))
+		foreach (ReadOnlyMemory<byte> record in GitRecords.Split(ExactOutputOf(result)))
 		{
-			int tab = record.IndexOf('\t', StringComparison.Ordinal);
-			if (tab < 0)
-			{
-				continue;
-			}
-
-			string[] fields = record[..tab].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-			string name = record[(tab + 1)..];
-			if (fields.Length < 4)
-			{
-				continue;
-			}
-
-			GitTreeEntryKind kind = fields[1] switch
+			(string[] words, GitPath entryPath) = GitRecords.ParseEntry(record, words: 4);
+			string name = entryPath.Text;
+			GitTreeEntryKind kind = words[1] switch
 			{
 				"tree" => GitTreeEntryKind.Directory,
 				"commit" => GitTreeEntryKind.Submodule,
 				_ => GitTreeEntryKind.File,
 			};
 
-			long? size = kind == GitTreeEntryKind.File && long.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out long bytes) ? bytes : null;
+			long? size = kind == GitTreeEntryKind.File && long.TryParse(words[3], NumberStyles.None, CultureInfo.InvariantCulture, out long bytes) ? bytes : null;
 			entries.Add(new GitTreeEntry(name, normalized.Length == 0 ? name : $"{normalized}/{name}", kind, size));
 		}
 
 		return [.. entries.OrderBy(entry => entry.Kind == GitTreeEntryKind.Directory ? 0 : 1).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)];
+	}
+
+	/// <summary>Opens the repository for reading many trees and contents by their hashes.</summary>
+	/// <param name="directory">A directory of the repository.</param>
+	/// <returns>The reader, which the caller disposes.</returns>
+	public GitObjectReader OpenObjects(string directory)
+	{
+		return new GitObjectReader(() => _runner.TryStart(CreateRequest(directory, ["cat-file", "--batch-command"], s_environment, s_commandTimeout), out string? problem) ?? throw new GitException($"git cat-file failed: {problem}"), _maxParsedOutputLength);
+	}
+
+	/// <summary>Lists the hash of everything a commit holds: the contents of its files and links, and the commits of its submodules.</summary>
+	/// <param name="directory">A directory of the repository.</param>
+	/// <param name="commit">The full hash of the commit.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The full hashes.</returns>
+	/// <exception cref="GitException">There is no such commit.</exception>
+	public async Task<IReadOnlySet<string>> ListContentsAsync(string directory, string commit, CancellationToken cancellationToken)
+	{
+		ReadOnlyMemory<byte> output = await RunExactAsync(directory, ["ls-tree", "-r", "-z", "--full-tree", "--object-only", "--end-of-options", commit], cancellationToken);
+
+		return GitRecords.Split(output).Select(GitRecords.Text).ToHashSet();
+	}
+
+	/// <summary>Lists what one tree holds at paths where another holds nothing. A file that moved is one of them.</summary>
+	/// <param name="directory">A directory of the repository.</param>
+	/// <param name="before">The full hash of the tree or commit to compare with.</param>
+	/// <param name="after">The full hash of the tree or commit whose additions are listed.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The files, links, and submodules added, by their full path.</returns>
+	/// <exception cref="GitException">There is no such tree.</exception>
+	public async Task<IReadOnlyDictionary<GitPath, GitObject>> ListAddedAsync(string directory, string before, string after, CancellationToken cancellationToken)
+	{
+		return await ListAddedAsync(directory, before, after, [], cancellationToken);
+	}
+
+	/// <summary>Lists the files of a commit that pathspecs match, byte for byte.</summary>
+	/// <param name="directory">A directory of the repository.</param>
+	/// <param name="commit">The full hash of the commit.</param>
+	/// <param name="pathspecs">The pathspecs.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The files, links, and submodules, by their full path. A link is listed as itself, and nothing below it is.</returns>
+	/// <exception cref="GitException">There is no such commit.</exception>
+	public async Task<IReadOnlyDictionary<GitPath, GitObject>> ListMatchingAsync(string directory, string commit, IReadOnlyList<string> pathspecs, CancellationToken cancellationToken)
+	{
+		// ls-tree takes no pathspecs, so the commit is compared with a tree that holds nothing, whose hash depends on the repository's hash function. Nothing is written to git's input, which makes that tree.
+		string nothing = (await RunCheckedAsync(directory, ["hash-object", "-t", "tree", "--stdin"], cancellationToken)).Trim();
+
+		return await ListAddedAsync(directory, nothing, commit, pathspecs, cancellationToken);
 	}
 
 	/// <summary>Reads a file at a revision.</summary>
@@ -296,7 +339,7 @@ public sealed class GitClient
 		string message = fields.Length > CommitFieldCount ? fields[CommitFieldCount].Trim() : commit.Subject;
 		// Compared with the first parent explicitly: diff-tree ignores --first-parent, so a merge would otherwise also show what the other parent brought in.
 		string[] range = commit.ParentShas.Count > 0 ? [commit.ParentShas[0], commit.Sha] : ["--root", commit.Sha];
-		string numstat = await RunCheckedAsync(directory, ["diff-tree", "-r", "-M", "--no-commit-id", "--numstat", "-z", .. range], cancellationToken);
+		ReadOnlyMemory<byte> numstat = await RunExactAsync(directory, ["diff-tree", "-r", "-M", "--no-commit-id", "--numstat", "-z", .. range], cancellationToken);
 		ProcessResult patch = await RunAsync(directory, ["diff-tree", "-r", "-M", "--no-commit-id", "-p", .. range], cancellationToken, limit: GitOutputLimit.Excerpt(maxPatchLength));
 
 		return new GitCommitDetail(commit, message, ParseNumstat(numstat), patch.StandardOutput);
@@ -382,23 +425,19 @@ public sealed class GitClient
 	/// <param name="ours">The commit merged into.</param>
 	/// <param name="theirs">The commit merged in.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The merged tree, and the files that conflict; with conflicts, the tree holds conflict markers and must not be committed.</returns>
+	/// <returns>The merged tree, whether the merge is clean, and what conflicts; with conflicts, the tree holds conflict markers and must not be committed.</returns>
 	/// <exception cref="GitException">git could not merge them for another reason.</exception>
 	public async Task<GitMergeTree> MergeTreeAsync(string directory, string ours, string theirs, CancellationToken cancellationToken)
 	{
-		ProcessResult result = await RunAsync(directory, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs], cancellationToken, GitAccess.Change);
-		if (result.Outcome != ProcessOutcome.Exited || result.ExitCode is not (0 or 1))
+		ProcessResult result = await RunAsync(directory, ["merge-tree", "--write-tree", "-z", ours, theirs], cancellationToken, GitAccess.Change, limit: GitOutputLimit.Exact(_maxParsedOutputLength));
+		// git also exits with 1, and prints nothing for programs, when a revision does not exist.
+		ReadOnlyMemory<byte> output = result.ExactOutput?.Bytes ?? default;
+		if (result.Outcome != ProcessOutcome.Exited || result.ExitCode is not (0 or 1) || output.IsEmpty)
 		{
 			throw Failure("merge-tree", result);
 		}
 
-		string[] fields = result.StandardOutput.Split(FieldSeparator, StringSplitOptions.RemoveEmptyEntries);
-		if (fields.Length == 0)
-		{
-			throw Failure("merge-tree", result);
-		}
-
-		return new GitMergeTree(fields[0].Trim(), result.ExitCode == 0 ? [] : [.. fields.Skip(1)]);
+		return ParseMergeTree(GitRecords.Split(output), isClean: result.ExitCode == 0);
 	}
 
 	/// <summary>Writes a bundle: a file that carries commits from one repository to another without either running anything of the other's.</summary>
@@ -575,35 +614,92 @@ public sealed class GitClient
 		return DateTimeOffset.TryParse(value.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTimeOffset parsed) ? parsed.UtcDateTime : DateTime.MinValue;
 	}
 
+	// The merged tree, then "mode hash stage<TAB>path" for each side of each conflicted path, an empty field, and the messages: how many paths, the paths, the type, and the text. Stage 1 is what both sides started from, 2 is ours, and 3 is theirs. Only the exit code says whether the merge is clean: some conflicts are in no path.
+	private static GitMergeTree ParseMergeTree(IReadOnlyList<ReadOnlyMemory<byte>> fields, bool isClean)
+	{
+		string tree = GitRecords.Text(fields[0]);
+		if (isClean)
+		{
+			return new GitMergeTree(tree, IsClean: true, [], []);
+		}
+
+		int next = 1;
+		List<GitConflict> conflicts = [];
+		for (; next < fields.Count && !fields[next].IsEmpty; next++)
+		{
+			(string[] words, GitPath path) = GitRecords.ParseEntry(fields[next], words: 3);
+			GitObject version = new(words[0], words[1]);
+			if (conflicts.Count == 0 || conflicts[^1].Path != path)
+			{
+				conflicts.Add(new GitConflict(path, null, null));
+			}
+
+			conflicts[^1] = words[2] switch
+			{
+				"2" => conflicts[^1] with { Ours = version },
+				"3" => conflicts[^1] with { Theirs = version },
+				_ => conflicts[^1],
+			};
+		}
+
+		List<GitMergeMessage> messages = [];
+		for (next++; next < fields.Count;)
+		{
+			if (!int.TryParse(GitRecords.Text(fields[next]), NumberStyles.None, CultureInfo.InvariantCulture, out int paths) || paths > fields.Count - next - 3)
+			{
+				throw GitRecords.Unreadable();
+			}
+
+			next++;
+			GitPath[] about = [.. fields.Skip(next).Take(paths).Select(path => new GitPath(path.Span))];
+			next += paths;
+			messages.Add(new GitMergeMessage(GitRecords.Text(fields[next]), GitText.Escape(fields[next + 1].Span.TrimEnd((byte)'\n'), quoted: false), about));
+			next += 2;
+		}
+
+		return new GitMergeTree(tree, IsClean: false, conflicts, messages);
+	}
+
 	// With -z, an entry is "added<TAB>deleted<TAB>path<NUL>", or for a rename "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>"; binary files count "-".
-	private static List<GitChangedFile> ParseNumstat(string output)
+	private static List<GitChangedFile> ParseNumstat(ReadOnlyMemory<byte> output)
 	{
 		List<GitChangedFile> files = [];
-		string[] parts = output.Split(FieldSeparator);
+		IReadOnlyList<ReadOnlyMemory<byte>> fields = GitRecords.Split(output);
 
-		for (int index = 0; index < parts.Length; index++)
+		for (int index = 0; index < fields.Count; index++)
 		{
-			string[] stats = parts[index].TrimStart('\n').Split('\t');
-			if (stats.Length < 3)
+			ReadOnlyMemory<byte> entry = fields[index];
+			int first = entry.Span.IndexOf((byte)'\t');
+			int second = first < 0 ? -1 : entry.Span[(first + 1)..].IndexOf((byte)'\t') + first + 1;
+			if (second <= first)
 			{
-				continue;
+				throw GitRecords.Unreadable();
 			}
 
-			int? additions = int.TryParse(stats[0], NumberStyles.None, CultureInfo.InvariantCulture, out int added) ? added : null;
-			int? deletions = int.TryParse(stats[1], NumberStyles.None, CultureInfo.InvariantCulture, out int deleted) ? deleted : null;
-
-			if (stats[2].Length > 0)
+			int? additions = ParseCount(entry[..first]);
+			int? deletions = ParseCount(entry[(first + 1)..second]);
+			ReadOnlyMemory<byte> path = entry[(second + 1)..];
+			if (!path.IsEmpty)
 			{
-				files.Add(new GitChangedFile(stats[2], null, additions, deletions));
+				files.Add(new GitChangedFile(new GitPath(path.Span).Text, null, additions, deletions));
 			}
-			else if (index + 2 < parts.Length)
+			else if (index + 2 < fields.Count)
 			{
-				files.Add(new GitChangedFile(parts[index + 2], parts[index + 1], additions, deletions));
+				files.Add(new GitChangedFile(new GitPath(fields[index + 2].Span).Text, new GitPath(fields[index + 1].Span).Text, additions, deletions));
 				index += 2;
+			}
+			else
+			{
+				throw GitRecords.Unreadable();
 			}
 		}
 
 		return files;
+
+		static int? ParseCount(ReadOnlyMemory<byte> field)
+		{
+			return int.TryParse(field.Span, NumberStyles.None, CultureInfo.InvariantCulture, out int count) ? count : null;
+		}
 	}
 
 	// Git before 2.46 ignores fetch.fsckObjects when it fetches from a bundle, and Ubuntu 24.04 has 2.43. So git unpacks the bundle into a store of its own, which borrows what the repository has, and runs the check a fetch runs on what came out before the repository takes any of it.
@@ -644,6 +740,31 @@ public sealed class GitClient
 		}
 	}
 
+	private async Task<IReadOnlyDictionary<GitPath, GitObject>> ListAddedAsync(string directory, string before, string after, IReadOnlyList<string> pathspecs, CancellationToken cancellationToken)
+	{
+		IReadOnlyList<ReadOnlyMemory<byte>> fields = GitRecords.Split(await RunExactAsync(directory, ["diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--diff-filter=A", "--end-of-options", before, after, "--", .. pathspecs], cancellationToken));
+
+		// An entry is ":mode mode id id A", before and after, and then the path as a field of its own.
+		Dictionary<GitPath, GitObject> added = [];
+		for (int index = 0; index < fields.Count; index += 2)
+		{
+			string[] words = GitRecords.Text(fields[index]).Split(' ');
+			if (words.Length != 5 || index + 1 == fields.Count)
+			{
+				throw GitRecords.Unreadable();
+			}
+
+			added.Add(new GitPath(fields[index + 1].Span), new GitObject(words[1], words[3]));
+		}
+
+		return added;
+	}
+
+	private static ProcessRequest CreateRequest(string directory, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, TimeSpan timeout)
+	{
+		return new ProcessRequest("git", ["-c", "core.quotepath=off", "-c", "color.ui=never", .. arguments], directory) { Timeout = timeout, MaxOutputLength = MaxMessageOutputLength, Environment = environment };
+	}
+
 	private static GitException Failure(string command, ProcessResult result)
 	{
 		string reason = result.Outcome switch
@@ -671,6 +792,19 @@ public sealed class GitClient
 		return result.Succeeded ? result.StandardOutput : throw Failure(CommandName(arguments), result);
 	}
 
+	// The whole output of a command that must succeed, byte for byte.
+	private async Task<ReadOnlyMemory<byte>> RunExactAsync(string directory, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+	{
+		ProcessResult result = await RunAsync(directory, arguments, cancellationToken, limit: GitOutputLimit.Exact(_maxParsedOutputLength));
+
+		return result.Succeeded ? ExactOutputOf(result) : throw Failure(CommandName(arguments), result);
+	}
+
+	private static ReadOnlyMemory<byte> ExactOutputOf(ProcessResult result)
+	{
+		return (result.ExactOutput ?? throw new InvalidOperationException("The command was not asked for its exact output.")).Bytes;
+	}
+
 	// The first argument that is not an option of git's own or a setting given with -c.
 	private static string CommandName(IReadOnlyList<string> arguments)
 	{
@@ -678,7 +812,7 @@ public sealed class GitClient
 	}
 
 	/// <summary>
-	/// Runs git. A command that changes the repository is not cancelled once started (see <see cref="GitAccess.Change"/>). A command on a working tree (<paramref name="workingTreeOnly"/>) never looks above it for a repository, so a working tree that lost its <c>.git</c> fails instead of reaching a repository around it. Output is taken to be parsed unless <paramref name="limit"/> says it is an excerpt, and a command that prints more than can be parsed is a <see cref="GitException"/>, whatever its exit code: what is left of it must never be read as the whole answer.
+	/// Runs git. A command that changes the repository is not cancelled once started (see <see cref="GitAccess.Change"/>). A command on a working tree (<paramref name="workingTreeOnly"/>) never looks above it for a repository, so a working tree that lost its <c>.git</c> fails instead of reaching a repository around it. Output is taken to be parsed unless <paramref name="limit"/> says it is an excerpt, and a command that prints more than can be parsed is a <see cref="GitException"/>, whatever its exit code: what is left of it must never be read as the whole answer. The same goes for exact output whose end Pyxie did not reach.
 	/// </summary>
 	private async Task<ProcessResult> RunAsync(string directory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, GitAccess access = GitAccess.Read, bool workingTreeOnly = false, GitOutputLimit? limit = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? environment = null)
 	{
@@ -699,18 +833,26 @@ public sealed class GitClient
 		}
 
 		GitOutputLimit outputLimit = limit ?? GitOutputLimit.Parsed(_maxParsedOutputLength);
-		ProcessRequest request = new("git", ["-c", "core.quotepath=off", "-c", "color.ui=never", .. arguments], directory)
+		ProcessRequest request = CreateRequest(directory, arguments, variables, timeout ?? (access == GitAccess.Change ? s_changeTimeout : s_commandTimeout)) with
 		{
-			Timeout = timeout ?? (access == GitAccess.Change ? s_changeTimeout : s_commandTimeout),
-			MaxOutputLength = MaxMessageOutputLength,
 			MaxStandardOutputLength = outputLimit.Length,
-			Environment = variables,
+			ExactOutputLimit = outputLimit.IsExact ? outputLimit.Length : null,
 		};
 
 		ProcessResult result = await _runner.RunAsync(request, access == GitAccess.Change ? CancellationToken.None : cancellationToken);
-		if (result.IsStandardOutputCut && !outputLimit.MayBeCut && result.Outcome == ProcessOutcome.Exited)
+		if (result.Outcome != ProcessOutcome.Exited)
 		{
-			throw new GitException(string.Create(CultureInfo.InvariantCulture, $"git {CommandName(arguments)} printed more than Pyxie can read, which is {outputLimit.Length} characters."));
+			return result;
+		}
+
+		if ((result.IsStandardOutputCut || result.ExactOutput is { IsCut: true }) && !outputLimit.MayBeCut)
+		{
+			throw new GitException(string.Create(CultureInfo.InvariantCulture, $"git {CommandName(arguments)} printed more than Pyxie can read, which is {outputLimit.Length} {(outputLimit.IsExact ? "bytes" : "characters")}."));
+		}
+
+		if (result.ExactOutput is { IsUnfinished: true })
+		{
+			throw new GitException($"git {CommandName(arguments)} ended, but a process it left running held its output open, so Pyxie cannot tell whether it read all of it.");
 		}
 
 		return result;

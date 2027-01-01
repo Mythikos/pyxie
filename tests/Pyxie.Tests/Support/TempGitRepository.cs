@@ -29,6 +29,15 @@ public sealed class TempGitRepository : IAsyncDisposable
 	/// <summary>The content of <see cref="InitialFile"/>.</summary>
 	public const string InitialContent = "initial";
 
+	/// <summary>The mode of a file in a commit.</summary>
+	public const string FileMode = "100644";
+
+	/// <summary>The mode of an executable file in a commit.</summary>
+	public const string ExecutableMode = "100755";
+
+	/// <summary>The mode of a symbolic link in a commit.</summary>
+	public const string LinkMode = "120000";
+
 	/// <summary>The commit identity configured in the repository.</summary>
 	public const string AuthorName = "Pyxie Tests";
 
@@ -171,27 +180,46 @@ public sealed class TempGitRepository : IAsyncDisposable
 	/// <summary>Commits files on a branch by handing them to git itself (<c>git fast-import</c>), so nothing is written to a working tree: it works in a bare repository, for thousands of files, and for names the machine's file system does not allow.</summary>
 	/// <param name="branch">The branch to commit on; it is created from <see cref="MainBranch"/> when it does not exist.</param>
 	/// <param name="paths">The files' paths from the repository root, with forward slashes. Each is written between double quotes, so git reads the escapes of a C string in it: <c>\r</c>, <c>\n</c>, or <c>\377</c> for a byte.</param>
-	/// <param name="content">The text of every file.</param>
+	/// <param name="content">The text of every file, or where every link leads.</param>
+	/// <param name="mode">The mode git gives them: a file unless given, or <see cref="LinkMode"/>.</param>
 	/// <returns>The new commit's hash.</returns>
-	public async Task<string> CommitPathsAsync(string branch, IEnumerable<string> paths, string content)
+	public async Task<string> CommitPathsAsync(string branch, IEnumerable<string> paths, string content, string mode = FileMode)
 	{
-		string reference = $"refs/heads/{branch}";
-		bool exists = (await TryRunGitAsync("show-ref", "--verify", "--quiet", reference)).Succeeded;
-		StringBuilder input = new();
-		input.Append("blob\nmark :1\n").Append(Data(content));
-		input.Append(CultureInfo.InvariantCulture, $"commit {reference}\ncommitter {AuthorName} <tests@pyxie.invalid> 1767225600 +0000\n").Append(Data("Add files"));
-		input.Append(CultureInfo.InvariantCulture, $"from {(exists ? reference : $"refs/heads/{MainBranch}")}^0\n");
+		StringBuilder changes = new();
 		foreach (string path in paths)
 		{
-			input.Append(CultureInfo.InvariantCulture, $"M 100644 :1 \"{path}\"\n");
+			changes.Append(CultureInfo.InvariantCulture, $"M {mode} :1 \"{path}\"\n");
 		}
 
-		// On Windows git is set up to ignore case, and would take names that differ only in case as one file.
-		ProcessRequest request = new("git", ["-c", "core.ignorecase=false", "fast-import", "--quiet"], Folder) { Timeout = s_commandTimeout, Environment = s_environment, StandardInput = input.ToString() };
-		ProcessResult result = await _runner.RunAsync(request, Token);
-		Assert.True(result.Succeeded, $"git fast-import failed ({result.Outcome}, exit code {result.ExitCode}): {result.StartError ?? result.Output}");
+		return await ImportAsync(branch, $"blob\nmark :1\n{Data(content)}", changes.ToString());
+	}
 
-		return await GetHashAsync(reference);
+	/// <summary>Commits files, links, and deletions on a branch in one commit, the way <see cref="CommitPathsAsync"/> does.</summary>
+	/// <param name="branch">The branch to commit on; it is created from <see cref="MainBranch"/> when it does not exist.</param>
+	/// <param name="changes">The changes in order, separated by a semicolon and a space: <c>path = text</c> for a file, <c>path x= text</c> for an executable one, <c>path -&gt; destination</c> for a symbolic link, <c>path @</c> for a submodule, and <c>- path</c> to delete a file or folder. Paths take the escapes of a C string, as in <see cref="CommitPathsAsync"/>; texts and destinations are taken as they are.</param>
+	/// <returns>The new commit's hash.</returns>
+	public async Task<string> CommitChangesAsync(string branch, string changes)
+	{
+		StringBuilder commands = new();
+		foreach (string change in changes.Split("; ", StringSplitOptions.RemoveEmptyEntries))
+		{
+			if (change.StartsWith("- ", StringComparison.Ordinal))
+			{
+				commands.Append(CultureInfo.InvariantCulture, $"D \"{change[2..]}\"\n");
+			}
+			else if (change.EndsWith(" @", StringComparison.Ordinal))
+			{
+				commands.Append(CultureInfo.InvariantCulture, $"M 160000 {new string('5', 40)} \"{change[..^2]}\"\n");
+			}
+			else
+			{
+				(string separator, string mode) = new[] { (Separator: " -> ", Mode: LinkMode), (Separator: " x= ", Mode: ExecutableMode), (Separator: " = ", Mode: FileMode) }.First(kind => change.Contains(kind.Separator, StringComparison.Ordinal));
+				string[] parts = change.Split(separator, 2);
+				commands.Append(CultureInfo.InvariantCulture, $"M {mode} inline \"{parts[0]}\"\n").Append(Data(parts[1]));
+			}
+		}
+
+		return await ImportAsync(branch, string.Empty, commands.ToString());
 	}
 
 	/// <summary>Creates a branch without checking it out.</summary>
@@ -256,6 +284,22 @@ public sealed class TempGitRepository : IAsyncDisposable
 	private static string Data(string text)
 	{
 		return string.Create(CultureInfo.InvariantCulture, $"data {Encoding.UTF8.GetByteCount(text)}\n{text}\n");
+	}
+
+	private async Task<string> ImportAsync(string branch, string blobs, string changes)
+	{
+		string reference = $"refs/heads/{branch}";
+		bool exists = (await TryRunGitAsync("show-ref", "--verify", "--quiet", reference)).Succeeded;
+		StringBuilder input = new(blobs);
+		input.Append(CultureInfo.InvariantCulture, $"commit {reference}\ncommitter {AuthorName} <tests@pyxie.invalid> 1767225600 +0000\n").Append(Data("Add files"));
+		input.Append(CultureInfo.InvariantCulture, $"from {(exists ? reference : $"refs/heads/{MainBranch}")}^0\n").Append(changes);
+
+		// On Windows git is set up to ignore case, and would take names that differ only in case as one file.
+		ProcessRequest request = new("git", ["-c", "core.ignorecase=false", "fast-import", "--quiet"], Folder) { Timeout = s_commandTimeout, Environment = s_environment, StandardInput = input.ToString() };
+		ProcessResult result = await _runner.RunAsync(request, Token);
+		Assert.True(result.Succeeded, $"git fast-import failed ({result.Outcome}, exit code {result.ExitCode}): {result.StartError ?? result.Output}");
+
+		return await GetHashAsync(reference);
 	}
 
 	private void RequireWorkingTree()

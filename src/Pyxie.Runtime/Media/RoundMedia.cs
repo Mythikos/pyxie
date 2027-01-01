@@ -21,9 +21,6 @@ public sealed class RoundMedia
 	// How many unavailable files a round's report names.
 	private const int MaxNamedFiles = 10;
 
-	private const string UncollectedProblem = "This round's files could not all be collected. Any it published that are not attached to it are lost.";
-	private const string DamagedProblem = "Pyxie's record of this round's files was damaged, so some of them may be missing.";
-
 	// Long enough for a full batch on a slow disk. Other rounds wait for the storage meanwhile, so it still has an end.
 	private static readonly TimeSpan s_collectionLimit = TimeSpan.FromMinutes(5);
 
@@ -83,11 +80,11 @@ public sealed class RoundMedia
 		}
 	}
 
-	/// <summary>Collects a quiescent output directory. File problems are recorded independently of the round's result. Waiting for other rounds to store their files does not count against the time the collection has; when that runs out, what was stored is kept and a problem says the rest is lost. A damaged receipt can never be read again, so the collection starts over from the folder, where the published files still are, and a problem says so; the files the receipt listed are reclaimed by <see cref="MediaMaintenance"/>.</summary>
+	/// <summary>Collects a quiescent output directory. File problems are recorded independently of the round's result. Waiting for other rounds to store their files does not count against the time the collection has; when that runs out, what was stored is kept and a problem says the rest is lost. A damaged receipt, which includes one that does not fit what is in the folder, can never be used, so the collection starts over from the folder, where the published files still are, and a problem says so; the files the receipt listed are reclaimed by <see cref="MediaMaintenance"/>.</summary>
 	/// <param name="project">The captured project.</param>
 	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
-	/// <param name="outputFolder">The sandbox's host output folder.</param>
+	/// <param name="outputFolder">The sandbox's host output folder, which must still hold this round's output and no other's.</param>
 	/// <param name="commit">The round commit observed by Pyxie, or null.</param>
 	/// <param name="cancellationToken">A token to cancel the collection, which the receipt then lets a later one finish.</param>
 	/// <returns>Durable files and any collection problems.</returns>
@@ -96,94 +93,88 @@ public sealed class RoundMedia
 	public async Task<MediaCollection> CollectAsync(Project project, int cardId, int roundId, string outputFolder, string? commit, CancellationToken cancellationToken)
 	{
 		using IDisposable held = await _storage.AcquireAsync(cancellationToken);
-		MediaCollection recovered = await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, cancellationToken);
+		using CancellationTokenSource limit = new(s_collectionLimit, _clock);
+		using CancellationTokenSource collecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+		(MediaManifest? manifest, string? manifestProblem) = await ReadManifestAsync(outputFolder, collecting.Token, cancellationToken);
+		MediaCollection recovered = await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, manifest, cancellationToken);
 		if (recovered.Complete)
 		{
 			return recovered;
 		}
 
-		using CancellationTokenSource limit = new(s_collectionLimit, _clock);
-		using CancellationTokenSource collecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
-		string root = Path.Combine(outputFolder, "media");
-		string manifestPath = Path.Combine(root, "manifest.json");
-
 		// An earlier try that could not finish no longer matters: this one does, or says so itself.
-		List<string> problems = [.. recovered.Problems.Where(problem => problem != UncollectedProblem)];
-		if (!File.Exists(manifestPath))
-		{
-			return recovered with { Problems = problems };
-		}
+		List<string> problems = [.. recovered.Problems.Where(problem => problem != MediaProblems.Uncollected)];
 		List<MediaFile> files = [.. recovered.Files];
-		int examined = recovered.Examined;
-		try
+		int? examined = recovered.Examined;
+		if (manifest is null)
 		{
-			MediaSource.CheckPath(outputFolder);
-			MediaSource.CheckPath(root);
-			await using FileStream source = MediaSource.OpenRegular(manifestPath);
-			if (source.Length > MaxManifestBytes)
+			if (manifestProblem is null)
 			{
-				throw new IOException("The media manifest exceeds 128 KiB.");
+				return recovered with { Problems = problems };
 			}
-			MediaManifest? manifest = await JsonSerializer.DeserializeAsync<MediaManifest>(source, s_json, collecting.Token);
-			if (manifest is null || manifest.Version != 1 || manifest.Files is null || manifest.Files.Count > MediaLimits.MaxFiles)
-			{
-				throw new IOException("The media manifest must use version 1 and contain at most 50 files.");
-			}
+
+			problems.Add(manifestProblem);
+		}
+		else
+		{
+			string root = MediaFolder(outputFolder);
+			int answered = MediaReceipt.CountExamined(recovered, manifest);
 			HashSet<string> paths = new(StringComparer.OrdinalIgnoreCase);
-			for (int index = 0; index < manifest.Files.Count; index++)
+			try
 			{
-				MediaManifestEntry? entry = manifest.Files[index];
-				if (index < recovered.Examined)
+				for (int index = 0; index < manifest.Files.Count; index++)
 				{
-					if (entry?.Path is not null)
+					MediaManifestEntry? entry = manifest.Files[index];
+					if (index < recovered.Examined)
 					{
-						paths.Add(entry.Path);
-					}
+						if (entry?.Path is not null)
+						{
+							paths.Add(entry.Path);
+						}
 
-					continue;
-				}
-
-				collecting.Token.ThrowIfCancellationRequested();
-				examined = index + 1;
-				try
-				{
-					if (entry is null || entry.Path is null || entry.Path.Length > 512 || !paths.Add(entry.Path) || entry.Caption?.Length > MediaLimits.MaxCaptionLength)
-					{
-						throw new IOException("A media entry has a duplicate path or invalid metadata.");
-					}
-					if (files.Any(file => file.PublicationKey == entry.Path))
-					{
 						continue;
 					}
-					await using FileStream content = MediaSource.Open(root, entry.Path);
-					ServiceResult<MediaFile> stored = await _storage.WriteAsync(project.Folder, entry.Name, content, _storage.Limits.MaxBatchBytes - files.Sum(file => file.Length), collecting.Token);
-					if (stored.Value is not MediaFile file)
+
+					collecting.Token.ThrowIfCancellationRequested();
+
+					bool stored = false;
+					try
 					{
-						problems.Add(DescribeFailure(entry, stored.Error ?? "It could not be stored."));
-						continue;
+						if (entry is null || entry.Path is null || entry.Path.Length > 512 || !paths.Add(entry.Path) || entry.Caption?.Length > MediaLimits.MaxCaptionLength)
+						{
+							throw new IOException("A media entry has a duplicate path or invalid metadata.");
+						}
+						if (!files.Any(file => file.PublicationKey == entry.Path))
+						{
+							MediaFile file = await StoreAsync(project.Folder, root, entry, files, collecting.Token);
+							file.CardId = cardId;
+							file.RoundId = roundId;
+							file.PublicationKey = entry.Path;
+							file.Caption = entry.Caption;
+							file.Commit = commit;
+							files.Add(file);
+							stored = true;
+						}
 					}
-					file.CardId = cardId;
-					file.RoundId = roundId;
-					file.PublicationKey = entry.Path;
-					file.Caption = entry.Caption;
-					file.Commit = commit;
-					files.Add(file);
-					await MediaReceipt.WriteAsync(project.Folder, roundId, new MediaCollection(files, problems) { Examined = examined }, collecting.Token);
-				}
-				catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-				{
-					problems.Add(DescribeFailure(entry, exception.Message));
+					catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+					{
+						problems.Add(DescribeFailure(entry, exception.Message));
+					}
+
+					// Counted now that the entry is a file or a problem, and not when the time ran out over it. Going over a receipt of 1.0.0 again, its files can lie ahead, and the count says nothing until the last of them is passed.
+					examined = index + 1 < answered ? null : index + 1;
+					if (stored)
+					{
+						await TryWriteProgressAsync(project.Folder, roundId, new MediaCollection(files, problems) { Examined = examined }, collecting.Token);
+					}
 				}
 			}
+			catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+			{
+				problems.Add(MediaProblems.Uncollected);
+			}
 		}
-		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-		{
-			problems.Add($"Media could not be collected: {exception.Message}");
-		}
-		catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-		{
-			problems.Add(UncollectedProblem);
-		}
+
 		MediaCollection result = new(files, problems, Complete: true) { Examined = examined };
 		await MediaReceipt.WriteAsync(project.Folder, roundId, result, cancellationToken);
 		return result;
@@ -197,12 +188,12 @@ public sealed class RoundMedia
 	/// <returns>What the receipt had, with the note added.</returns>
 	public async Task<MediaCollection> NoteUncollectedAsync(Project project, int cardId, int roundId, CancellationToken cancellationToken)
 	{
-		MediaCollection noted = new([], [UncollectedProblem]);
+		MediaCollection noted = new([], [MediaProblems.Uncollected]);
 		try
 		{
 			using IDisposable held = await _storage.AcquireAsync(cancellationToken);
 			MediaCollection receipt = await ReadOrStartOverAsync(project.Folder, cardId, roundId, cancellationToken);
-			noted = receipt with { Problems = [.. receipt.Problems.Where(problem => problem != UncollectedProblem), UncollectedProblem] };
+			noted = receipt with { Problems = [.. receipt.Problems.Where(problem => problem != MediaProblems.Uncollected), MediaProblems.Uncollected] };
 			await MediaReceipt.WriteAsync(project.Folder, roundId, noted, cancellationToken);
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -226,23 +217,33 @@ public sealed class RoundMedia
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 		{
-			return new MediaCollection([], [UncollectedProblem]);
+			return new MediaCollection([], [MediaProblems.Uncollected]);
 		}
 	}
 
-	/// <summary>Reads the receipt of a round an earlier run of Pyxie left open. A damaged one is replaced, so nothing meets it again and its round can still be collected.</summary>
+	/// <summary>Reads the receipt of a round an earlier run of Pyxie left open. A damaged one, which includes one that does not fit what the round published, is replaced, so nothing meets it again and its round can still be collected.</summary>
 	/// <param name="project">The captured project.</param>
 	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
+	/// <param name="outputFolder">The sandbox's host output folder, or null when it does not hold this round's output.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
 	/// <returns>The recorded collection, an empty one when the round has no receipt, or only the problem that files may be missing when the receipt was damaged.</returns>
 	/// <exception cref="IOException">The receipt could not be read, or a damaged one not replaced, now.</exception>
 	/// <exception cref="UnauthorizedAccessException">The receipt may not be read or replaced.</exception>
-	public async Task<MediaCollection> ReadLeftoverReceiptAsync(Project project, int cardId, int roundId, CancellationToken cancellationToken)
+	public async Task<MediaCollection> ReadLeftoverReceiptAsync(Project project, int cardId, int roundId, string? outputFolder, CancellationToken cancellationToken)
 	{
 		using IDisposable held = await _storage.AcquireAsync(cancellationToken);
+		MediaManifest? manifest = outputFolder is null ? null : (await ReadManifestAsync(outputFolder, cancellationToken, cancellationToken)).Manifest;
 
-		return await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, cancellationToken);
+		return await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, manifest, cancellationToken);
+	}
+
+	private async Task<MediaFile> StoreAsync(string projectFolder, string root, MediaManifestEntry entry, IReadOnlyList<MediaFile> files, CancellationToken cancellationToken)
+	{
+		await using FileStream content = MediaSource.Open(root, entry.Path);
+		ServiceResult<MediaFile> stored = await _storage.WriteAsync(projectFolder, entry.Name, content, _storage.Limits.MaxBatchBytes - files.Sum(file => file.Length), cancellationToken);
+
+		return stored.Value ?? throw new IOException(stored.Error ?? "It could not be stored.");
 	}
 
 	private static async Task<MediaCollection> ReadOrStartOverAsync(string projectFolder, int cardId, int roundId, CancellationToken cancellationToken)
@@ -253,23 +254,75 @@ public sealed class RoundMedia
 		}
 		catch (JsonException)
 		{
-			return new MediaCollection([], [DamagedProblem]);
+			return new MediaCollection([], [MediaProblems.Damaged]);
 		}
 	}
 
 	// Replaced before anything is collected, so the problem survives a collection that is cut off. The caller holds the storage.
-	private static async Task<MediaCollection> ReadOrReplaceReceiptAsync(string projectFolder, int cardId, int roundId, CancellationToken cancellationToken)
+	private static async Task<MediaCollection> ReadOrReplaceReceiptAsync(string projectFolder, int cardId, int roundId, MediaManifest? manifest, CancellationToken cancellationToken)
 	{
 		try
 		{
-			return await MediaReceipt.ReadAsync(projectFolder, cardId, roundId, cancellationToken);
+			return await MediaReceipt.ReadAsync(projectFolder, cardId, roundId, manifest, cancellationToken);
 		}
 		catch (JsonException)
 		{
-			MediaCollection startedOver = new([], [DamagedProblem]);
+			MediaCollection startedOver = new([], [MediaProblems.Damaged]);
 			await MediaReceipt.WriteAsync(projectFolder, roundId, startedOver, cancellationToken);
 
 			return startedOver;
+		}
+	}
+
+	private static string MediaFolder(string outputFolder) => Path.Combine(outputFolder, "media");
+
+	// What a round published, or a problem for its report when that cannot be read, also because the time for it, which ends the reading, ran out. Both are null when it published nothing.
+	private static async Task<(MediaManifest? Manifest, string? Problem)> ReadManifestAsync(string outputFolder, CancellationToken reading, CancellationToken cancellationToken)
+	{
+		string root = MediaFolder(outputFolder);
+		string path = Path.Combine(root, "manifest.json");
+		if (!File.Exists(path))
+		{
+			return (null, null);
+		}
+
+		try
+		{
+			MediaSource.CheckPath(outputFolder);
+			MediaSource.CheckPath(root);
+			await using FileStream source = MediaSource.OpenRegular(path);
+			if (source.Length > MaxManifestBytes)
+			{
+				throw new IOException("The media manifest exceeds 128 KiB.");
+			}
+
+			MediaManifest? manifest = await JsonSerializer.DeserializeAsync<MediaManifest>(source, s_json, reading);
+			if (manifest is null || manifest.Version != 1 || manifest.Files is null || manifest.Files.Count > MediaLimits.MaxFiles)
+			{
+				throw new IOException("The media manifest must use version 1 and contain at most 50 files.");
+			}
+
+			return (manifest, null);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+		{
+			return (null, MediaProblems.NoManifest(exception.Message));
+		}
+		catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+		{
+			return (null, MediaProblems.Uncollected);
+		}
+	}
+
+	// Lets a later collection go on from here. The file is stored whether this succeeds or not, so a failure is no problem of the file's: the next write holds it too, and the last one reports a failure.
+	private static async Task TryWriteProgressAsync(string projectFolder, int roundId, MediaCollection progress, CancellationToken cancellationToken)
+	{
+		try
+		{
+			await MediaReceipt.WriteAsync(projectFolder, roundId, progress, cancellationToken);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
 		}
 	}
 
@@ -326,7 +379,7 @@ public sealed class RoundMedia
 
 		string more = named.Length > MaxNamedFiles ? $", {named.Length - MaxNamedFiles} more" : string.Empty;
 
-		return $"Not supplied to this round, because the stored file is missing or changed: {string.Join(", ", named.Take(MaxNamedFiles))}{more}.";
+		return MediaProblems.NotSupplied($"{string.Join(", ", named.Take(MaxNamedFiles))}{more}");
 	}
 
 	/// <summary>Copies a stored object while checking it against its record, so every byte the agent gets was verified and each file is read once.</summary>

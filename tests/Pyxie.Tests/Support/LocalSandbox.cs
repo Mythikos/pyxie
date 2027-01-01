@@ -55,9 +55,11 @@ public sealed class LocalSandbox : ISandbox
 		ProcessRequest request = new(command.Command, command.Arguments, command.WorkingDirectory)
 		{
 			StandardInput = command.StandardInput,
+			ExactInput = command.ExactInput,
 			Timeout = command.Timeout,
 			LogPath = command.LogPath,
 			MaxOutputLength = command.MaxOutputLength,
+			ExactOutputLimit = command.ExactOutputLimit,
 			Environment = command.Environment,
 		};
 

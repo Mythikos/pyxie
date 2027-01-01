@@ -303,7 +303,7 @@ public sealed class CardSandboxRig : IAsyncDisposable
 		string cardTip = await Hub.GetHashAsync($"refs/heads/{branch}");
 		string targetTip = await Hub.GetHashAsync($"refs/heads/{TargetBranch}");
 		GitMergeTree merge = await Git.MergeTreeAsync(Hub.Folder, cardTip, targetTip, Token);
-		Assert.True(merge.ConflictedFiles.Count == 0, $"The target branch must merge cleanly into {branch}: {string.Join(", ", merge.ConflictedFiles)}");
+		Assert.True(merge.IsClean, $"The target branch must merge cleanly into {branch}: {string.Join(", ", merge.Messages.Select(message => message.Text))}");
 		string commit = await Git.CommitTreeAsync(Hub.Folder, merge.Tree, [cardTip, targetTip], $"Merge {TargetBranch} into {branch}", Token);
 		Assert.True(await Git.TryMoveBranchAsync(Hub.Folder, branch, commit, cardTip, Token), $"{branch} moved while the test merged into it.");
 

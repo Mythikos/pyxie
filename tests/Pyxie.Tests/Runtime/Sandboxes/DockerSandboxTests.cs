@@ -48,6 +48,21 @@ public sealed class DockerSandboxTests
 	}
 
 	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task RunAsync_ExactInputAndOutput_PassByteForByte()
+	{
+		await using DockerSandboxRig rig = new(_image);
+		await using ISandbox sandbox = await rig.Sandboxes.StartAsync(rig.Spec(1, SandboxRole.Review), Token);
+		byte[] bytes = [.. Enumerable.Range(0, 200_000).Select(index => (byte)(index % 256)), (byte)'\r', (byte)'\n', (byte)'\r'];
+
+		ProcessResult whole = await sandbox.RunAsync(new SandboxCommand("cat", [], sandbox.WorkPath) { ExactInput = bytes, ExactOutputLimit = bytes.Length }, Token);
+		ProcessResult cut = await sandbox.RunAsync(new SandboxCommand("cat", [], sandbox.WorkPath) { ExactInput = bytes, ExactOutputLimit = 10 }, Token);
+
+		Assert.True(whole.Succeeded, whole.Output);
+		Assert.Equal((true, true), (whole.ExactOutput?.IsWhole, whole.ExactOutput?.Bytes.Span.SequenceEqual(bytes)));
+		Assert.Equal((true, true), (cut.ExactOutput?.IsCut, cut.ExactOutput?.Bytes.Span.SequenceEqual(bytes.AsSpan(0, 10))));
+	}
+
+	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
 	public async Task RunAsync_Environment_ReachesTheCommandAsWritten()
 	{
 		await using DockerSandboxRig rig = new(_image);

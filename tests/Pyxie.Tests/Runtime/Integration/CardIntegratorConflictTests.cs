@@ -3,6 +3,7 @@ using System.Text;
 using Pyxie.Data.Enums;
 using Pyxie.Runtime.Orchestration;
 using Pyxie.Runtime.Processes;
+using Pyxie.Tests.Runtime.Git;
 using Pyxie.Tests.Support;
 
 using Xunit;
@@ -100,6 +101,46 @@ public sealed class CardIntegratorConflictTests
 		Assert.Equal(RoundResult.Failed, verdict.Result);
 		Assert.Equal("Merging main into pyxie/card-1 conflicts in 1 file.", verdict.Note);
 		Assert.Equal($"Conflicting files:\n\n- {TempGitRepository.InitialFile}\n\nLanded on main since this branch last took it in, newest first:\n\n- {await ShortAsync(rig, "main")} Remove {TempGitRepository.InitialFile}", Normalized(verdict));
+	}
+
+	// The card splits a folder in two, so git cannot tell where the file the target adds to it belongs: a conflict that is in no file.
+	[Fact]
+	public async Task IntegrateAsync_WhenTheMergeConflictsInNoFile_FailsWithWhatGitSaysInsteadOfMergingIt()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await SplitFolder.AddAsync(source);
+		await using IntegrationRig rig = await IntegrationRig.CreateAsync(source);
+		await rig.PrepareWorkerAsync(1);
+		await SplitFolder.SplitAsync(rig.Worker);
+		await rig.HandBackAsync(1);
+		string landed = await rig.PushToTargetAsync(SplitFolder.AddedFile, "added to the folder");
+		IReadOnlyList<string> refsBefore = await rig.ListRefsAsync();
+
+		RoundVerdict verdict = await rig.IntegrateAsync(1);
+
+		Assert.Equal(RoundResult.Failed, verdict.Result);
+		Assert.Equal("Merging main into pyxie/card-1 conflicts, but in no file: git cannot tell how to combine the changes.", verdict.Note);
+		Assert.Matches($@"^Conflicts that are in no file:\n\n- CONFLICT \(directory rename split\): .*{SplitFolder.Folder}.*\n\nLanded on main since this branch last took it in, newest first:\n\n- {await ShortAsync(rig, landed)} Add {SplitFolder.AddedFile}$", Normalized(verdict));
+		Assert.Equal(refsBefore, await rig.ListRefsAsync());
+	}
+
+	[Fact]
+	public async Task IntegrateAsync_WhenAFileConflictsBesideAConflictInNoFile_ReportsBoth()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await SplitFolder.AddAsync(source);
+		await using IntegrationRig rig = await IntegrationRig.CreateAsync(source);
+		await rig.PrepareWorkerAsync(1);
+		await SplitFolder.SplitAsync(rig.Worker);
+		await rig.HandBackAsync(1);
+		await rig.CommitOnCardAsync(1, TempGitRepository.InitialFile, "the card's version");
+		await rig.PushToTargetAsync(SplitFolder.AddedFile, "added to the folder");
+		await rig.PushToTargetAsync(TempGitRepository.InitialFile, "main's version");
+
+		RoundVerdict verdict = await rig.IntegrateAsync(1);
+
+		Assert.Equal("Merging main into pyxie/card-1 conflicts in 1 file.", verdict.Note);
+		Assert.Matches($@"^Conflicting files:\n\n- {TempGitRepository.InitialFile}\n\nConflicts that are in no file:\n\n- CONFLICT \(directory rename split\): .*\n\nLanded on main ", Normalized(verdict));
 	}
 
 	[Fact]

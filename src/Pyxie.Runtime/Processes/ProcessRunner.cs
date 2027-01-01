@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Pyxie.Runtime.Processes;
@@ -9,6 +10,8 @@ public sealed class ProcessRunner : IDisposable
 {
 	// Once the process has exited (or been killed), the result waits at most this long for the rest of its output.
 	private static readonly TimeSpan s_drainTimeout = TimeSpan.FromSeconds(2);
+
+	private const int ReadBufferSize = 81_920;
 
 	private readonly TimeProvider _timeProvider;
 	private readonly ChildProcessJob _job = new();
@@ -30,64 +33,30 @@ public sealed class ProcessRunner : IDisposable
 	/// <param name="request">The command.</param>
 	/// <param name="cancellationToken">A token that kills the process and its children when cancelled.</param>
 	/// <returns>How the run ended and its output. Starting failures and timeouts are results, not exceptions.</returns>
+	/// <exception cref="ArgumentException">The request gives standard input both as text and as bytes.</exception>
 	/// <exception cref="OperationCanceledException">The token was cancelled; the process tree has been killed.</exception>
 	public async Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken)
 	{
+		if (request.StandardInput is not null && request.ExactInput is not null)
+		{
+			throw new ArgumentException("Standard input is given either as text or as bytes.", nameof(request));
+		}
+
 		cancellationToken.ThrowIfCancellationRequested();
 
-		if (!Directory.Exists(request.WorkingDirectory))
+		if (CreateStartInfo(request, out string? problem) is not ProcessStartInfo startInfo)
 		{
-			return NotStarted($"The working directory {request.WorkingDirectory} does not exist.");
-		}
-
-		string? executable = CommandLine.Resolve(request.Command, request.WorkingDirectory);
-		if (executable is null)
-		{
-			return NotStarted($"The command {request.Command} was not found.");
-		}
-
-		ProcessStartInfo startInfo = new()
-		{
-			WorkingDirectory = request.WorkingDirectory,
-			UseShellExecute = false,
-			CreateNoWindow = true,
-			RedirectStandardInput = true,
-			RedirectStandardOutput = true,
-			RedirectStandardError = true,
-			StandardOutputEncoding = Encoding.UTF8,
-			StandardErrorEncoding = Encoding.UTF8,
-			StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-		};
-
-		if (CommandLine.IsBatchFile(executable))
-		{
-			string? refusal = CommandLine.TryBuildBatchCommandLine(executable, request.Arguments, out string commandLine);
-			if (refusal is not null)
-			{
-				return NotStarted(refusal);
-			}
-
-			startInfo.FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
-			startInfo.Arguments = commandLine;
-		}
-		else
-		{
-			startInfo.FileName = executable;
-			foreach (string argument in request.Arguments)
-			{
-				startInfo.ArgumentList.Add(argument);
-			}
-		}
-
-		foreach ((string name, string value) in request.Environment)
-		{
-			startInfo.Environment[name] = value;
+			return NotStarted(problem);
 		}
 
 		(StreamWriter? log, string? logProblem) = TryOpenLog(request.LogPath);
 		OutputCapture capture = new(request.MaxOutputLength, log, logProblem);
 		OutputCapture standardOutput = new(request.MaxStandardOutputLength ?? request.MaxOutputLength, log: null, logProblem: null);
+		ExactOutputCapture? exactOutput = request.ExactOutputLimit is int limit ? new ExactOutputCapture(limit) : null;
 		using Process process = new() { StartInfo = startInfo, EnableRaisingEvents = true };
+		using CancellationTokenSource abandoned = new();
+		Task exactReading = Task.CompletedTask;
+		Stream? exactStream = null;
 		TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		process.Exited += (_, _) => exited.TrySetResult();
 		process.OutputDataReceived += (_, line) =>
@@ -110,8 +79,16 @@ public sealed class ProcessRunner : IDisposable
 			}
 
 			_job.Add(process);
-			process.BeginOutputReadLine();
 			process.BeginErrorReadLine();
+			if (exactOutput is null)
+			{
+				process.BeginOutputReadLine();
+			}
+			else
+			{
+				exactStream = process.StandardOutput.BaseStream;
+				exactReading = ReadExactAsync(exactStream, exactOutput, capture, abandoned.Token);
+			}
 
 			using CancellationTokenSource timeout = new(request.Timeout, _timeProvider);
 			using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -120,7 +97,7 @@ public sealed class ProcessRunner : IDisposable
 			{
 				try
 				{
-					await WriteInputAsync(process, request.StandardInput, linked.Token);
+					await WriteInputAsync(process, request, linked.Token);
 				}
 				catch (IOException)
 				{
@@ -132,26 +109,123 @@ public sealed class ProcessRunner : IDisposable
 			}
 			catch (OperationCanceledException) when (linked.IsCancellationRequested)
 			{
-				await KillAsync(process);
+				await KillAsync(process, exactReading);
 				cancellationToken.ThrowIfCancellationRequested();
 
-				return new ProcessResult(ProcessOutcome.TimedOut, -1, capture.ToString(), _timeProvider.GetElapsedTime(started), null) { StandardOutput = standardOutput.ToString(), IsStandardOutputCut = standardOutput.IsCut };
+				return new ProcessResult(ProcessOutcome.TimedOut, -1, capture.ToString(), _timeProvider.GetElapsedTime(started), null) { StandardOutput = standardOutput.ToString(), IsStandardOutputCut = standardOutput.IsCut, ExactOutput = exactOutput?.Seal() };
 			}
 
 			TimeSpan duration = _timeProvider.GetElapsedTime(started);
-			await DrainAsync(process);
+			await DrainAsync(process, exactReading);
 
-			return new ProcessResult(ProcessOutcome.Exited, process.ExitCode, capture.ToString(), duration, null) { StandardOutput = standardOutput.ToString(), IsStandardOutputCut = standardOutput.IsCut };
+			return new ProcessResult(ProcessOutcome.Exited, process.ExitCode, capture.ToString(), duration, null) { StandardOutput = standardOutput.ToString(), IsStandardOutputCut = standardOutput.IsCut, ExactOutput = exactOutput?.Seal() };
 		}
 		finally
 		{
 			capture.Seal();
 			standardOutput.Seal();
+			exactOutput?.Seal();
+
+			// The process closes the stream only when it reads it itself. A read that is still waiting, because another process holds the pipe, ends by itself once that process does.
+			await abandoned.CancelAsync();
+			exactStream?.Dispose();
 			await CloseLogAsync(log);
 		}
 	}
 
-	private static ProcessResult NotStarted(string error)
+	/// <summary>Starts a process that answers requests on its standard input and output until the caller disposes it. Nothing of the request's input, output limits, or log applies.</summary>
+	/// <param name="request">The command. Its <see cref="ProcessRequest.Timeout"/> is for the whole life of the process.</param>
+	/// <param name="problem">Why the process could not start; otherwise <see langword="null"/>.</param>
+	/// <returns>The process, or <see langword="null"/> when it could not start.</returns>
+	internal ProcessSession? TryStart(ProcessRequest request, [NotNullWhen(false)] out string? problem)
+	{
+		if (CreateStartInfo(request, out problem) is not ProcessStartInfo startInfo)
+		{
+			return null;
+		}
+
+		OutputCapture errors = new(request.MaxOutputLength, log: null, logProblem: null);
+		Process process = new() { StartInfo = startInfo };
+		process.ErrorDataReceived += (_, line) => AddLine(errors, line);
+		try
+		{
+			process.Start();
+		}
+		catch (Win32Exception exception)
+		{
+			process.Dispose();
+			problem = $"The command {request.Command} could not start: {exception.Message}";
+
+			return null;
+		}
+
+		_job.Add(process);
+		process.BeginErrorReadLine();
+
+		return new ProcessSession(process, errors, new CancellationTokenSource(request.Timeout, _timeProvider));
+	}
+
+	private static ProcessStartInfo? CreateStartInfo(ProcessRequest request, out string? problem)
+	{
+		if (!Directory.Exists(request.WorkingDirectory))
+		{
+			problem = $"The working directory {request.WorkingDirectory} does not exist.";
+
+			return null;
+		}
+
+		string? executable = CommandLine.Resolve(request.Command, request.WorkingDirectory);
+		if (executable is null)
+		{
+			problem = $"The command {request.Command} was not found.";
+
+			return null;
+		}
+
+		ProcessStartInfo startInfo = new()
+		{
+			WorkingDirectory = request.WorkingDirectory,
+			UseShellExecute = false,
+			CreateNoWindow = true,
+			RedirectStandardInput = true,
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			StandardOutputEncoding = Encoding.UTF8,
+			StandardErrorEncoding = Encoding.UTF8,
+			StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+		};
+
+		if (CommandLine.IsBatchFile(executable))
+		{
+			problem = CommandLine.TryBuildBatchCommandLine(executable, request.Arguments, out string commandLine);
+			if (problem is not null)
+			{
+				return null;
+			}
+
+			startInfo.FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+			startInfo.Arguments = commandLine;
+		}
+		else
+		{
+			startInfo.FileName = executable;
+			foreach (string argument in request.Arguments)
+			{
+				startInfo.ArgumentList.Add(argument);
+			}
+		}
+
+		foreach ((string name, string value) in request.Environment)
+		{
+			startInfo.Environment[name] = value;
+		}
+
+		problem = null;
+
+		return startInfo;
+	}
+
+	private static ProcessResult NotStarted(string? error)
 	{
 		return new ProcessResult(ProcessOutcome.NotStarted, -1, string.Empty, TimeSpan.Zero, error);
 	}
@@ -202,10 +276,37 @@ public sealed class ProcessRunner : IDisposable
 		}
 	}
 
-	private static async Task WriteInputAsync(Process process, string? input, CancellationToken cancellationToken)
+	// Reads standard output to its end, also past what is kept, so the process never waits for room in the pipe. The text of it goes to the excerpt and the log as it does for a caller that takes lines. The task never fails: output whose end was not reached says so itself.
+	private static async Task ReadExactAsync(Stream stream, ExactOutputCapture exact, OutputCapture capture, CancellationToken cancellationToken)
+	{
+		OutputLines lines = new(capture.Add);
+		byte[] buffer = new byte[ReadBufferSize];
+		try
+		{
+			int read;
+			while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+			{
+				exact.Add(buffer.AsSpan(0, read));
+				lines.Add(buffer.AsSpan(0, read));
+			}
+
+			lines.End();
+			exact.End();
+		}
+		catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
+		{
+		}
+	}
+
+	private static async Task WriteInputAsync(Process process, ProcessRequest request, CancellationToken cancellationToken)
 	{
 		StreamWriter stdin = process.StandardInput;
-		if (input is not null)
+		if (request.ExactInput is ReadOnlyMemory<byte> bytes)
+		{
+			await stdin.BaseStream.WriteAsync(bytes, cancellationToken);
+			await stdin.BaseStream.FlushAsync(cancellationToken);
+		}
+		else if (request.StandardInput is string input)
 		{
 			await stdin.WriteAsync(input.AsMemory(), cancellationToken);
 			await stdin.FlushAsync(cancellationToken);
@@ -214,7 +315,7 @@ public sealed class ProcessRunner : IDisposable
 		stdin.Close();
 	}
 
-	private static async Task KillAsync(Process process)
+	private static async Task KillAsync(Process process, Task exactReading)
 	{
 		try
 		{
@@ -225,16 +326,17 @@ public sealed class ProcessRunner : IDisposable
 			// It exited on its own between the timeout and the kill.
 		}
 
-		await DrainAsync(process);
+		await DrainAsync(process, exactReading);
 	}
 
 	// Gives the output that is still in the pipes a bounded time to arrive. A process left running by the one that exited (or that escaped a kill) can hold the pipes open; the excerpt keeps what arrived by then.
-	private static async Task DrainAsync(Process process)
+	private static async Task DrainAsync(Process process, Task exactReading)
 	{
 		using CancellationTokenSource drain = new(s_drainTimeout);
 		try
 		{
 			await process.WaitForExitAsync(drain.Token);
+			await exactReading.WaitAsync(drain.Token);
 		}
 		catch (OperationCanceledException) when (drain.IsCancellationRequested)
 		{

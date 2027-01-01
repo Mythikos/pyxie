@@ -35,7 +35,7 @@ public sealed class GitClientOutputLimitTests
 		await AssertTooMuchAsync(() => new GitClient(runner, SmallLimit).MergeTreeAsync(repository.Folder, sides.MainTip, sides.FeatureTip, Token));
 
 		GitMergeTree whole = await repository.Git.MergeTreeAsync(repository.Folder, sides.MainTip, sides.FeatureTip, Token);
-		Assert.Equal(s_files, whole.ConflictedFiles);
+		Assert.Equal(s_files, whole.Conflicts.Select(conflict => conflict.Path.Text));
 	}
 
 	[Fact]

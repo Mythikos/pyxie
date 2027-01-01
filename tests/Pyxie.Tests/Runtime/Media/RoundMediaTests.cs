@@ -148,9 +148,7 @@ public sealed class RoundMediaTests
 		string output = await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }]);
 		await using MediaRig stored = new();
 		MediaCollection first = await stored.Rounds.CollectAsync(stored.Project, 1, 2, await PublishAsync(stored, [new() { Path = "files/result.txt", Name = "first.txt" }]), null, Token);
-		string receipt = MediaPaths.Receipt(rig.Folder, 2);
-		Directory.CreateDirectory(Path.GetDirectoryName(receipt) ?? rig.Folder);
-		await File.WriteAllTextAsync(receipt, JsonSerializer.Serialize(first with { Complete = false }, s_json), Token);
+		await MediaReceipt.WriteAsync(rig.Folder, 2, first with { Complete = false }, Token);
 
 		MediaCollection collected = await rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);
 
