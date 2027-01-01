@@ -36,7 +36,7 @@ internal sealed class CardTools(PipelineController pipeline, PipelineActivity ac
 		return Describe((await cards.GetAsync(cardId, cancellationToken)).Value());
 	}
 
-	[McpServerTool(ReadOnly = true), Description("Read a card's round history, briefings, reports and outcomes, starting at a one-based sequence number.")]
+	[McpServerTool(ReadOnly = true), Description("Read a card's round history, briefings, reports, outcomes, the proof of a proven challenge finding and, in mediaInputs, the files a round ran without because their stored bytes were missing or changed, starting at a one-based sequence number.")]
 	public async Task<object> GetCardHistoryAsync(int projectId, int cardId, CancellationToken cancellationToken, int firstSequence = 1, int count = 10)
 	{
 		using ProjectLease lease = pipeline.AcquireProject(projectId).Value();

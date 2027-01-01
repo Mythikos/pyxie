@@ -52,6 +52,15 @@ public static class PipelineContract
 	/// <summary>The word for a finding whose proof proves nothing.</summary>
 	public const string Dismissed = "dismissed";
 
+	/// <summary>The field of the result file that holds the outcome word.</summary>
+	public const string OutcomeField = "outcome";
+
+	/// <summary>The field of the result file that holds the one line for the card's history.</summary>
+	public const string NoteField = "note";
+
+	/// <summary>The field of the result file that holds the details.</summary>
+	public const string ReportField = "report";
+
 	/// <summary>The field of the result file, beside the note and the report, that holds the proof of a challenger's finding.</summary>
 	public const string ProofField = "proof";
 
@@ -61,16 +70,8 @@ public static class PipelineContract
 	/// <summary>The word for a round that cannot go on without a person.</summary>
 	public const string Blocked = "blocked";
 
-	// A finding and its proof share one report; these keep both, with the heading, within the limit of a round's report.
-	private const int MaxFindingLength = 30_000;
-	private const int FindingHeadLength = 10_000;
-	private const int MaxProofLength = 60_000;
-	private const int ProofHeadLength = 20_000;
-
-	// Below this a finding and its proof cannot each keep a beginning, an end, and the marker between them.
-	private const int MinSplitLength = 300;
-
-	private const string ProofHeading = "## Proof\n\n";
+	/// <summary>Gets the fields of the result file that Pyxie reads, without regard to case. A file may have others, which mean nothing.</summary>
+	public static IReadOnlyList<string> ResultFields { get; } = Array.AsReadOnly([OutcomeField, NoteField, ReportField, ProofField]);
 
 	/// <summary>Gets the branch a card works on.</summary>
 	/// <param name="cardId">The card identifier.</param>
@@ -127,46 +128,19 @@ public static class PipelineContract
 		};
 	}
 
-	/// <summary>Applies the proof that came with a challenger's finding: a finding without proof is unproven, and with proof its report ends with the proof, in a section of its own. Pyxie never judges the proof. The rest of the report gives way when both are too long, and a long proof keeps its beginning and end. Any other result is returned as it is.</summary>
+	/// <summary>Decides what a result comes to given the proof that came with it: a challenger's finding without proof is unproven. Only a finding has a proof, so any other result is returned without one. Pyxie never judges the proof.</summary>
 	/// <param name="kind">The kind of the round the agent ran.</param>
 	/// <param name="result">The result the agent reported.</param>
-	/// <param name="report">The report from the result file, if any.</param>
-	/// <param name="proof">The proof from the result file, if any.</param>
-	/// <returns>The result and report to record.</returns>
-	public static (RoundResult Result, string? Report) WithProof(RoundKind kind, RoundResult result, string? report, string? proof)
+	/// <param name="proof">The proof, if any. Blank text is none.</param>
+	/// <returns>The result to record, and the proof without surrounding space when the result is a proven finding.</returns>
+	public static (RoundResult Result, string? Proof) WithProof(RoundKind kind, RoundResult result, string? proof)
 	{
 		if (kind != RoundKind.Challenge || result != RoundResult.Failed)
 		{
-			return (result, report);
+			return (result, null);
 		}
 
-		if (string.IsNullOrWhiteSpace(proof))
-		{
-			return (RoundResult.Unproven, report);
-		}
-
-		string section = ProofHeading + ReportText.Excerpt(proof.Trim(), MaxProofLength, ProofHeadLength);
-
-		return (result, string.IsNullOrWhiteSpace(report) ? section : ReportText.Excerpt(report.Trim(), MaxFindingLength, FindingHeadLength) + "\n\n" + section);
-	}
-
-	/// <summary>Shortens the report of a proven finding, as <see cref="WithProof"/> wrote it, for a briefing, or a text that ends with one. The finding and its proof are shortened apart, each keeping its beginning and end, so a long finding cannot hide where the proof starts. The finding gets a third of the length and the proof the rest, and either may use what the other leaves.</summary>
-	/// <param name="report">The report of the challenge round. One without a proof keeps its beginning and end.</param>
-	/// <param name="maxLength">The most characters to keep.</param>
-	/// <returns>The report, shortened when it is longer than <paramref name="maxLength"/>.</returns>
-	internal static string ExcerptFinding(string report, int maxLength)
-	{
-		int start = report.StartsWith(ProofHeading, StringComparison.Ordinal) ? 0 : report.IndexOf("\n\n" + ProofHeading, StringComparison.Ordinal);
-		if (report.Length <= maxLength || start <= 0 || maxLength < MinSplitLength)
-		{
-			return ReportText.Excerpt(report, maxLength, maxLength / 3);
-		}
-
-		int proofLength = report.Length - start;
-		int findingLimit = Math.Max(maxLength / 3, maxLength - proofLength);
-		int proofLimit = maxLength - Math.Min(start, findingLimit);
-
-		return ReportText.Excerpt(report[..start], findingLimit, findingLimit / 3) + ReportText.Excerpt(report[start..], proofLimit, proofLimit / 3);
+		return string.IsNullOrWhiteSpace(proof) ? (RoundResult.Unproven, null) : (result, proof.Trim());
 	}
 
 	/// <summary>Reads the result an agent reported.</summary>

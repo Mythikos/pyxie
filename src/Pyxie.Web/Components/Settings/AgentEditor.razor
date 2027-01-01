@@ -55,7 +55,7 @@
 				<Check @bind-Value="_model.CanReview">Can review</Check>
 			</Field>
 			<Field>
-				<Check @bind-Value="_model.CanChallenge">Challenges work before merge</Check>
+				<Check Value="@_model.CanChallenge" ValueChanged="@((bool canChallenge) => SetCanChallenge(canChallenge))">Challenges work before merge</Check>
 			</Field>
 			<Field>
 				<Check @bind-Value="_model.CanMerge">Resolves merge conflicts</Check>
@@ -65,6 +65,6 @@
 				<Alert Color="Color.Danger">@_serviceError</Alert>
 			}
 		</ModalBody>
-		<EditorFooter Subject="@(_opening.Subject?.Name ?? string.Empty)" Visible="@Visible" Deletable="@(_opening.Subject is not null)" Busy="@_busy" SaveRequested="@SaveAsync" CancelRequested="@CancelAsync" DeleteRequested="@DeleteAsync" />
+		<EditorFooter Subject="@(_opening.Subject?.Name ?? string.Empty)" Visible="@Visible" Deletable="@(_opening.Subject is not null)" Busy="@_busy" Removal="@_removal" SaveRequested="@SaveAsync" SaveConfirmed="@ConfirmSaveAsync" CancelRequested="@CancelAsync" DeleteStarting="@BeginDeleteAsync" DeleteRequested="@DeleteAsync" />
 	</ModalContent>
 </Modal>

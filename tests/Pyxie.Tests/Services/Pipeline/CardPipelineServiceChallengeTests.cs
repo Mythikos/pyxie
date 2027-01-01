@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Limits;
 using Pyxie.Data.Persistence;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Pipeline;
@@ -26,9 +27,9 @@ public sealed class CardPipelineServiceChallengeTests
 		return (rig, card);
 	}
 
-	private static async Task<PipelineWork> RecordNextAsync(PipelineRig rig, PipelineWork work, RoundResult result, string? note = null, string? report = null)
+	private static async Task<PipelineWork> RecordNextAsync(PipelineRig rig, PipelineWork work, RoundResult result, string? note = null, string? report = null, string? proof = null)
 	{
-		PipelineWork? next = await rig.RecordAsync(work, result, note, report);
+		PipelineWork? next = await rig.RecordAsync(work, result, note, report, proof);
 		Assert.NotNull(next);
 
 		return next;
@@ -79,7 +80,7 @@ public sealed class CardPipelineServiceChallengeTests
 		(PipelineRig rig, WorkCard card) = await ArrangeAsync(attemptLimit: 1);
 		await using (rig)
 		{
-			PipelineWork check = await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", "REPORT\n\n## Proof\n\nPROOF");
+			PipelineWork check = await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", "REPORT", "PROOF");
 
 			Assert.Equal((RoundKind.ProofCheck, 1), (check.Kind, check.Attempt));
 			Assert.Equal("Rita", check.Agent?.Name);
@@ -96,13 +97,71 @@ public sealed class CardPipelineServiceChallengeTests
 		}
 	}
 
+	[Theory]
+	[InlineData(CardChallenge.ChallengersChoice, null)]
+	[InlineData(CardChallenge.Always, " \n")]
+	public async Task RecordResultAsync_OfAFindingWithoutAProof_RecordsItAsUnprovenAndOpensTheMerge(CardChallenge challenge, string? proof)
+	{
+		(PipelineRig rig, WorkCard card) = await ArrangeAsync(challenge);
+		await using (rig)
+		{
+			await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", "REPORT", proof);
+
+			Assert.Equal(["Challenge@1:Unproven", "Merge@1:Open"], await LastAsync(rig, card, 2));
+			CardRound recorded = (await TestData.ReadRoundsAsync(rig.Database, card.Id))[^2];
+			Assert.Equal(("FINDING", "REPORT", null), (recorded.Note, recorded.Report, recorded.Proof));
+		}
+	}
+
+	[Fact]
+	public async Task RecordResultAsync_OfAProvenFinding_StoresTheReportAndTheProofApart()
+	{
+		(PipelineRig rig, WorkCard card) = await ArrangeAsync();
+		await using (rig)
+		{
+			string longest = new('p', PyxieLimits.MaxRoundProofLength);
+			PipelineWork challenge = await rig.ClaimAtAsync(RoundKind.Challenge);
+			Assert.Contains("Proof", ResultAssert.Failed(await rig.Pipeline.RecordResultAsync(challenge.RoundId, RoundResult.Failed, new RoundReport("FINDING", "REPORT") { Proof = longest + "p" }, Token)), StringComparison.Ordinal);
+
+			await RecordNextAsync(rig, challenge, RoundResult.Failed, "FINDING", "REPORT", longest);
+
+			CardRound recorded = (await TestData.ReadRoundsAsync(rig.Database, card.Id))[^2];
+			Assert.Equal(("REPORT", longest), (recorded.Report, recorded.Proof));
+		}
+	}
+
+	[Theory]
+	[InlineData(RoundKind.Work, RoundResult.Succeeded)]
+	[InlineData(RoundKind.Review, RoundResult.Failed)]
+	[InlineData(RoundKind.Challenge, RoundResult.Succeeded)]
+	[InlineData(RoundKind.Challenge, RoundResult.Unproven)]
+	[InlineData(RoundKind.Challenge, RoundResult.Errored)]
+	[InlineData(RoundKind.Challenge, RoundResult.Blocked)]
+	[InlineData(RoundKind.ProofCheck, RoundResult.Failed)]
+	[InlineData(RoundKind.Merge, RoundResult.Failed)]
+	public async Task RecordResultAsync_OfAProofWithAnythingButAFinding_IsRefusedAndTheRoundStaysOpen(RoundKind kind, RoundResult result)
+	{
+		(PipelineRig rig, WorkCard card) = await ArrangeAsync();
+		await using (rig)
+		{
+			PipelineWork running = kind == RoundKind.ProofCheck
+				? await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", proof: "PROOF")
+				: await rig.ClaimAtAsync(kind);
+			RoundReport report = new("Note", "Report") { Proof = "PROOF" };
+
+			Assert.Equal("Only a challenge round that reports a finding can have a proof.", ResultAssert.Failed(await rig.Pipeline.RecordResultAsync(running.RoundId, result, report, Token)));
+			Assert.Equal("Only a challenge round that reports a finding can have a proof.", ResultAssert.Failed(await rig.Pipeline.InterruptAsync(running.RoundId, report, Token)));
+			Assert.Equal([$"{kind}@1:Open"], await LastAsync(rig, card, 1));
+		}
+	}
+
 	[Fact]
 	public async Task RecordResultAsync_OfAnUpheldFinding_SendsTheCardToTheWorkerWithTheFindingTheProofAndTheRulingAndChallengesTheFix()
 	{
 		(PipelineRig rig, WorkCard card) = await ArrangeAsync();
 		await using (rig)
 		{
-			PipelineWork check = await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", "REPORT\n\n## Proof\n\nPROOF");
+			PipelineWork check = await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", "REPORT", "PROOF");
 			PipelineWork work = await RecordNextAsync(rig, check, RoundResult.Failed, "RULING", "RULINGREPORT");
 
 			Assert.Equal((RoundKind.Work, 2), (work.Kind, work.Attempt));
@@ -122,13 +181,13 @@ public sealed class CardPipelineServiceChallengeTests
 		(PipelineRig rig, WorkCard card) = await ArrangeAsync(hasReviewer: false, attemptLimit: 2);
 		await using (rig)
 		{
-			PipelineWork work = await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", "PROOF");
+			PipelineWork work = await RecordNextAsync(rig, await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", proof: "PROOF");
 			Assert.Equal((RoundKind.Work, 2), (work.Kind, work.Attempt));
-			string reason = BriefingSections.Get(work.Briefing!, "Why this card came back");
+			string reason = BriefingSections.GetUntil(work.Briefing!, "Why this card came back", "History");
 			Assert.Contains("FINDING", reason, StringComparison.Ordinal);
 			Assert.Contains("PROOF", reason, StringComparison.Ordinal);
 
-			Assert.Null(await rig.RecordAsync(await rig.AdvanceToAsync(work, RoundKind.Challenge), RoundResult.Failed, "STILL BROKEN", "PROOF"));
+			Assert.Null(await rig.RecordAsync(await rig.AdvanceToAsync(work, RoundKind.Challenge), RoundResult.Failed, "STILL BROKEN", proof: "PROOF"));
 
 			WorkCard? stopped = await TestData.FindCardAsync(rig.Database, card.Id);
 			Assert.Equal((CardLane.Queue, CardState.Error), (stopped?.Lane, stopped?.State));
@@ -148,7 +207,7 @@ public sealed class CardPipelineServiceChallengeTests
 			PipelineWork running = await rig.ClaimAtAsync(RoundKind.Challenge);
 			if (kind == RoundKind.ProofCheck)
 			{
-				running = await RecordNextAsync(rig, running, RoundResult.Failed, "FINDING", "PROOF");
+				running = await RecordNextAsync(rig, running, RoundResult.Failed, "FINDING", proof: "PROOF");
 			}
 
 			PipelineWork again = await RecordNextAsync(rig, running, RoundResult.Errored, "It crashed.");
@@ -173,7 +232,7 @@ public sealed class CardPipelineServiceChallengeTests
 			PipelineWork running = await rig.ClaimAtAsync(RoundKind.Challenge);
 			if (kind == RoundKind.ProofCheck)
 			{
-				running = await RecordNextAsync(rig, running, RoundResult.Failed, "FINDING", "PROOF");
+				running = await RecordNextAsync(rig, running, RoundResult.Failed, "FINDING", proof: "PROOF");
 			}
 
 			ResultAssert.Succeeded(await rig.Pipeline.InterruptAsync(running.RoundId, "Stopped.", Token));
@@ -277,7 +336,7 @@ public sealed class CardPipelineServiceChallengeTests
 		await using (rig)
 		{
 			PipelineWork review = await rig.ClaimAtAsync(RoundKind.Review);
-			ResultAssert.Succeeded(await rig.Agents.SetChallengerAsync(null, Token));
+			await rig.Agents.ReplaceChallengerAsync(null);
 
 			PipelineWork merge = await rig.SucceedAsync(review);
 

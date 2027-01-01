@@ -2,20 +2,21 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 using Pyxie.Web.Components.Controls;
+using Pyxie.Web.Components.Settings.Models;
 
 namespace Pyxie.Web.Components.Settings;
 
-/// <summary>The footer of an editor dialog: Cancel and Save, and for an item that already exists a Delete that asks for confirmation in place. Confirming puts Cancel where Delete was, so a second click on the same spot backs out instead of deleting. The keyboard focus follows: Delete hands it to that Cancel, and Delete gets it back when the confirmation ends and the dialog stays.</summary>
+/// <summary>The footer of an editor dialog: Cancel and Save, and for an item that already exists a Delete that asks for confirmation in place. Confirming puts Cancel where Delete was, so a second click on the same spot backs out instead of deleting. A save that would end the challenge of cards asks in the same place. The keyboard focus follows: the question hands it to its Cancel, and the button that was pressed gets it back when the question ends and the dialog stays.</summary>
 public partial class EditorFooter : ComponentBase
 {
 	private Button? _delete;
-	private Button? _cancelDelete;
+	private Button? _save;
 	private bool _confirmingDelete;
 	private bool _wasVisible;
 
 	// Where the focus goes once the next render has put the button there: the button that had it was replaced, which would leave it nowhere.
-	private bool _focusCancelDelete;
 	private bool _focusDelete;
+	private bool _focusSave;
 
 	/// <summary>Gets or sets the name of the item being edited, which the labels of the confirmation buttons carry.</summary>
 	[Parameter]
@@ -33,15 +34,27 @@ public partial class EditorFooter : ComponentBase
 	[Parameter]
 	public bool Busy { get; set; }
 
+	/// <summary>Gets or sets the question the editor asks before it loses the project's challenger, or <see langword="null"/> for an editor that cannot. While it is asked, the footer shows it in place of its buttons, or with the confirmation of a delete. The footer reads it as it is when a callback has ended, before the editor has rendered again.</summary>
+	[Parameter]
+	public ChallengerRemovalQuestion? Removal { get; set; }
+
 	/// <summary>Gets or sets the callback raised when Save is pressed.</summary>
 	[Parameter]
 	public EventCallback SaveRequested { get; set; }
+
+	/// <summary>Gets or sets the callback raised when a save that <see cref="Removal"/> asked about was confirmed.</summary>
+	[Parameter]
+	public EventCallback SaveConfirmed { get; set; }
 
 	/// <summary>Gets or sets the callback raised when Cancel is pressed.</summary>
 	[Parameter]
 	public EventCallback CancelRequested { get; set; }
 
-	/// <summary>Gets or sets the callback raised when deleting was confirmed. The footer waits for it to finish and then asks for no more confirmation, so a refused delete leaves the dialog as it was.</summary>
+	/// <summary>Gets or sets the callback raised when Delete is pressed, before the footer asks for confirmation, so the editor can find out what the confirmation has to say.</summary>
+	[Parameter]
+	public EventCallback DeleteStarting { get; set; }
+
+	/// <summary>Gets or sets the callback raised when deleting was confirmed. The footer waits for it to finish and then asks for no more confirmation, so a refused delete leaves the dialog as it was, unless <see cref="Removal"/> asks again.</summary>
 	[Parameter]
 	public EventCallback DeleteRequested { get; set; }
 
@@ -61,20 +74,16 @@ public partial class EditorFooter : ComponentBase
 	{
 		try
 		{
-			// Cancel is the safe button to land on: it stands where Delete was, so pressing the same key again backs out instead of deleting.
-			if (_focusCancelDelete && _cancelDelete is not null)
+			if (_focusDelete || _focusSave)
 			{
-				_focusCancelDelete = false;
-				await _cancelDelete.ElementRef.FocusAsync();
-			}
-			else if (_focusDelete)
-			{
+				Button? target = _focusDelete ? _delete : _save;
 				_focusDelete = false;
+				_focusSave = false;
 
-				// A delete that went through closes the dialog, and there is nothing in it to focus then.
-				if (Visible && _delete is not null)
+				// A change that went through closes the dialog, and there is nothing in it to focus then.
+				if (Visible && target is not null)
 				{
-					await _delete.ElementRef.FocusAsync();
+					await target.ElementRef.FocusAsync();
 				}
 			}
 		}
@@ -83,14 +92,20 @@ public partial class EditorFooter : ComponentBase
 		}
 	}
 
-	private void BeginDelete()
+	private async Task BeginDeleteAsync()
 	{
+		await DeleteStarting.InvokeAsync();
 		_confirmingDelete = true;
-		_focusCancelDelete = true;
 	}
 
 	private void CancelDelete()
 	{
+		if (Busy)
+		{
+			return;
+		}
+
+		Removal?.Clear();
 		_confirmingDelete = false;
 		_focusDelete = true;
 	}
@@ -98,7 +113,27 @@ public partial class EditorFooter : ComponentBase
 	private async Task ConfirmDeleteAsync()
 	{
 		await DeleteRequested.InvokeAsync();
-		_confirmingDelete = false;
-		_focusDelete = true;
+		if (Removal?.Asked is null)
+		{
+			_confirmingDelete = false;
+			_focusDelete = true;
+		}
+	}
+
+	private void CancelSave()
+	{
+		if (Busy)
+		{
+			return;
+		}
+
+		Removal?.Clear();
+		_focusSave = true;
+	}
+
+	private async Task ConfirmSaveAsync()
+	{
+		await SaveConfirmed.InvokeAsync();
+		_focusSave = Removal?.Asked is null;
 	}
 }

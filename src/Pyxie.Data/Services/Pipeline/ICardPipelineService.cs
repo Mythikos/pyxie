@@ -17,12 +17,12 @@ public interface ICardPipelineService
 	/// <returns>The opened round, or <see langword="null"/> when no repository is connected, there is nothing to claim, or every candidate was taken by another worker meanwhile.</returns>
 	Task<PipelineWork?> ClaimNextAsync(CancellationToken cancellationToken);
 
-	/// <summary>Records the result of an open round and applies what follows (<see cref="Rules.PipelineRules.Next"/>): the round closes with its outcome, and the card either moves on and opens its next round, completes, or stops in Error at the top of the Queue.</summary>
+	/// <summary>Records the result of an open round and applies what follows (<see cref="Rules.PipelineRules.Next"/>). A challenge reported as failed without a proof is recorded as unproven. The round closes with its outcome, and the card either moves on and opens its next round, completes, or stops in Error at the top of the Queue.</summary>
 	/// <param name="roundId">The round the caller owns, from <see cref="PipelineWork.RoundId"/>.</param>
 	/// <param name="result">What happened.</param>
-	/// <param name="report">The note and report to record. A note is required for the outcomes <see cref="Rules.PipelineRules.RequiresNote"/> names.</param>
+	/// <param name="report">The note, report, and proof to record. A note is required for the outcomes <see cref="Rules.PipelineRules.RequiresNote"/> names.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The next round to run, or a successful <see langword="null"/> when the card's run has ended (complete or stopped). A failure when the round does not exist or is no longer open (for example it was interrupted), the result is not valid for the round kind (a work or resolve round cannot fail; only a merge can be outdated; only a challenge can be declined, on a card that may be, or unproven), the note is missing where one is required, or the note or report is too long.</returns>
+	/// <returns>The next round to run, or a successful <see langword="null"/> when the card's run has ended (complete or stopped). A failure when the round does not exist or is no longer open (for example it was interrupted), the result is not valid for the round kind (a work or resolve round cannot fail; only a merge can be outdated; only a challenge can be declined, on a card that may be, or unproven), a proof comes with anything but a failed challenge, the note is missing where one is required, or the note, report, or proof is too long.</returns>
 	Task<ServiceResult<PipelineWork?>> RecordResultAsync(int roundId, RoundResult result, RoundReport report, CancellationToken cancellationToken);
 
 	/// <summary>
@@ -39,6 +39,6 @@ public interface ICardPipelineService
 	/// <param name="roundId">The round the caller owns.</param>
 	/// <param name="report">The interruption reason and durable outputs.</param>
 	/// <param name="cancellationToken">A token to cancel recording.</param>
-	/// <returns>The same refusals as the note-only overload.</returns>
+	/// <returns>The same refusals as the note-only overload, and a failure when the report has a proof, which an unfinished round cannot have.</returns>
 	Task<ServiceResult> InterruptAsync(int roundId, RoundReport report, CancellationToken cancellationToken);
 }

@@ -18,6 +18,7 @@ public partial class AgentEditor : IDisposable
 	// The agent the form was filled from, which Save and Delete write, and whether the editor can still act.
 	private readonly EditorOpening<Agent> _opening = new();
 	private AgentFormModel _model = AgentFormModel.CreateNew();
+	private readonly ChallengerRemovalQuestion _removal = new() { OnlyTakesTheRole = false };
 	private bool _busy;
 	private string? _nameError;
 	private string? _commandError;
@@ -65,6 +66,7 @@ public partial class AgentEditor : IDisposable
 		_argumentsError = null;
 		_serviceError = null;
 		_busy = false;
+		_removal.Clear();
 	}
 
 	// Save, Delete, and Cancel act only while the editor is open and nothing is running, whatever the browser shows: a click the person made while the app was busy with the last one is handled once that has ended, when the closed modal's buttons are enabled again.
@@ -89,60 +91,109 @@ public partial class AgentEditor : IDisposable
 		return _nameError is null && _commandError is null && _argumentsError is null;
 	}
 
+	// A changed role is a new answer to the question, so a save asks afresh.
+	private void SetCanChallenge(bool canChallenge)
+	{
+		_model.CanChallenge = canChallenge;
+		_removal.Clear();
+	}
+
+	// Saving an agent that drops the challenger role asks first when cards would no longer be challenged. The form stays as it is meanwhile, and confirming saves what it holds then.
 	private async Task SaveAsync()
 	{
-		using var lease = AcquireProject(out _serviceError);
-		if (lease is null)
+		await RunAsync(async () =>
 		{
-			return;
-		}
-
-		if (!CanAct)
-		{
-			return;
-		}
-
-		_serviceError = null;
-		if (!Validate())
-		{
-			return;
-		}
-
-		_busy = true;
-
-		try
-		{
-			AgentInput input = _model.ToInput();
-			ServiceResult<Agent> result = _opening.Subject is not Agent subject
-				? await AgentService.CreateAsync(input, _cts.Token)
-				: await AgentService.UpdateIfCurrentAsync(subject.Id, input, SettingsRevision.Of(subject), _cts.Token);
-			if (!result.Succeeded)
+			if (!Validate())
 			{
-				_serviceError = result.Error;
-				return;
+				return null;
 			}
 
-			await FinishChangeAsync();
-		}
-		catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+			AgentInput input = _model.ToInput();
+			if (_opening.Subject is not Agent subject)
+			{
+				return Outcome(await AgentService.CreateAsync(input, _cts.Token));
+			}
+
+			return subject.CanChallenge && !input.CanChallenge
+				? await _removal.AskOrWriteAsync(AgentService, subject.Id, consent => UpdateAsync(subject, input, consent), _cts.Token)
+				: await UpdateAsync(subject, input, ChallengerRemovalConsent.NotConfirmed);
+		});
+	}
+
+	private async Task ConfirmSaveAsync()
+	{
+		await RunAsync(async () =>
 		{
-		}
-		finally
+			if (_removal.Asked is null || _opening.Subject is not Agent subject)
+			{
+				return null;
+			}
+
+			if (!Validate())
+			{
+				_removal.Clear();
+				return null;
+			}
+
+			AgentInput input = _model.ToInput();
+
+			return await _removal.WriteAsync(AgentService, subject.Id, consent => UpdateAsync(subject, input, consent), _cts.Token);
+		});
+	}
+
+	// The one confirmation of a delete also says what losing the challenger does. What refuses the delete is said once it is confirmed, whatever the reason.
+	private async Task BeginDeleteAsync()
+	{
+		_removal.Clear();
+		if (_opening.Subject is not { CanChallenge: true } subject)
 		{
-			_busy = false;
+			return;
 		}
+
+		await RunAsync(async () =>
+		{
+			await _removal.PreviewAsync(AgentService, subject.Id, _cts.Token);
+
+			return null;
+		});
 	}
 
 	// A refusal, such as an agent a card still needs, shows in the dialog and leaves the agent as it was.
 	private async Task DeleteAsync()
 	{
-		using var lease = AcquireProject(out _serviceError);
-		if (lease is null)
+		await RunAsync(async () =>
 		{
-			return;
-		}
+			if (_opening.Subject is not Agent subject)
+			{
+				return null;
+			}
 
-		if (!CanAct || _opening.Subject is not Agent subject)
+			return subject.CanChallenge
+				? await _removal.WriteAsync(AgentService, subject.Id, consent => DeleteAsync(subject, consent), _cts.Token)
+				: await DeleteAsync(subject, ChallengerRemovalConsent.NotConfirmed);
+		});
+	}
+
+	private Task<ServiceResult> DeleteAsync(Agent subject, ChallengerRemovalConsent consent)
+	{
+		return AgentService.DeleteIfCurrentAsync(subject.Id, SettingsRevision.Of(subject), consent, _cts.Token);
+	}
+
+	private async Task<ServiceResult> UpdateAsync(Agent subject, AgentInput input, ChallengerRemovalConsent consent)
+	{
+		return Outcome(await AgentService.UpdateIfCurrentAsync(subject.Id, input, SettingsRevision.Of(subject), consent, _cts.Token));
+	}
+
+	private static ServiceResult Outcome(ServiceResult<Agent> result)
+	{
+		return result.Succeeded ? ServiceResult.Success() : ServiceResult.Failure(result.Error ?? "The agent could not be saved.", result.Refusal);
+	}
+
+	// Runs one action at a time, and only while the editor can act. An action returns its outcome, or nothing when it wrote nothing and the form stays.
+	private async Task RunAsync(Func<Task<ServiceResult?>> action)
+	{
+		using var lease = AcquireProject(out _serviceError);
+		if (lease is null || !CanAct)
 		{
 			return;
 		}
@@ -152,14 +203,15 @@ public partial class AgentEditor : IDisposable
 
 		try
 		{
-			ServiceResult result = await AgentService.DeleteIfCurrentAsync(subject.Id, SettingsRevision.Of(subject), _cts.Token);
-			if (!result.Succeeded)
+			ServiceResult? result = await action();
+			if (result is { Succeeded: true })
 			{
-				_serviceError = result.Error;
-				return;
+				await FinishChangeAsync();
 			}
-
-			await FinishChangeAsync();
+			else
+			{
+				_serviceError = result?.Error;
+			}
 		}
 		catch (OperationCanceledException) when (_cts.IsCancellationRequested)
 		{

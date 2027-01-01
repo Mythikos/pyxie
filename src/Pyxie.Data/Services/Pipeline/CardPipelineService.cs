@@ -28,6 +28,7 @@ public sealed class CardPipelineService : ICardPipelineService
 	private const string CardNotFound = "Card not found.";
 	private const string CardBusy = "The card kept changing while the change was being saved. Try again.";
 	private const string NotOpen = "This round is no longer open.";
+	private const string ProofNotAllowed = "Only a challenge round that reports a finding can have a proof.";
 	private const string RecoveredNote = "Pyxie stopped while this round was running.";
 	private const string NoWorkerNote = "No worker is assigned.";
 	private const string NoChallengerForAlwaysNote = "This card is always challenged, but no challenger is chosen.";
@@ -131,7 +132,10 @@ public sealed class CardPipelineService : ICardPipelineService
 	{
 		string? note = NormalizeNote(report.Note);
 		string? reportText = string.IsNullOrWhiteSpace(report.Report) ? null : report.Report;
-		string? inputError = ValidateNote(note) ?? (reportText is null ? null : InputRules.ValidateMaxLength(reportText, "Report", PyxieLimits.MaxRoundReportLength));
+		string? proof = string.IsNullOrWhiteSpace(report.Proof) ? null : report.Proof;
+		string? inputError = ValidateNote(note)
+			?? (reportText is null ? null : InputRules.ValidateMaxLength(reportText, "Report", PyxieLimits.MaxRoundReportLength))
+			?? (proof is null ? null : InputRules.ValidateMaxLength(proof, "Proof", PyxieLimits.MaxRoundProofLength));
 		if (inputError is not null)
 		{
 			return ServiceResult<PipelineWork?>.Failure(inputError);
@@ -152,7 +156,13 @@ public sealed class CardPipelineService : ICardPipelineService
 				return ServiceResult<PipelineWork?>.Failure("Round not found.");
 			}
 
-			if (PipelineRules.OutcomeOf(round.Kind, result) is not RoundOutcome outcome)
+			(RoundResult decided, string? recordedProof) = PipelineContract.WithProof(round.Kind, result, proof);
+			if (proof is not null && recordedProof is null)
+			{
+				return ServiceResult<PipelineWork?>.Failure(ProofNotAllowed);
+			}
+
+			if (PipelineRules.OutcomeOf(round.Kind, decided) is not RoundOutcome outcome)
 			{
 				return ServiceResult<PipelineWork?>.Failure(InvalidResultMessage(round.Kind, result));
 			}
@@ -202,6 +212,7 @@ public sealed class CardPipelineService : ICardPipelineService
 			finished.EndedUtc = now;
 			finished.Note = note;
 			finished.Report = reportText;
+			finished.Proof = recordedProof;
 			MediaStore.AddOutputs(context, card, roundId, report.Media);
 
 			// The next round opens after the finished one is closed, so its briefing includes the result just recorded.
@@ -228,7 +239,7 @@ public sealed class CardPipelineService : ICardPipelineService
 	public async Task<ServiceResult> InterruptAsync(int roundId, RoundReport report, CancellationToken cancellationToken)
 	{
 		string? normalizedNote = NormalizeNote(report.Note);
-		string? inputError = normalizedNote is null ? "A note is required when a round is interrupted." : ValidateNote(normalizedNote);
+		string? inputError = normalizedNote is null ? "A note is required when a round is interrupted." : ValidateNote(normalizedNote) ?? (string.IsNullOrWhiteSpace(report.Proof) ? null : ProofNotAllowed);
 		if (inputError is not null)
 		{
 			return ServiceResult.Failure(inputError);
@@ -277,7 +288,7 @@ public sealed class CardPipelineService : ICardPipelineService
 			running.EndedUtc = now;
 			running.Note = normalizedNote;
 			running.Report = report.Report;
-			WorkCard card = await LoadForPipelineAsync(context, roundCardId, cancellationToken);
+			WorkCard card = await context.Cards.Include(existing => existing.MediaFiles).FirstAsync(existing => existing.Id == roundCardId, cancellationToken);
 			MediaStore.AddOutputs(context, card, roundId, report.Media);
 			await context.SaveChangesAsync(cancellationToken);
 			await transaction.CommitAsync(cancellationToken);
@@ -402,7 +413,10 @@ public sealed class CardPipelineService : ICardPipelineService
 		card.Rounds.Add(round);
 		if (kind.RunsAgent())
 		{
-			foreach (MediaFile file in MediaStore.InputsFor(card, kind))
+			RoundMediaSelection media = MediaStore.InputsFor(card, kind);
+			round.OmittedEvidenceFiles = media.OmittedFiles;
+			round.OmittedEvidenceBytes = media.OmittedBytes;
+			foreach (MediaFile file in media.Files)
 			{
 				round.MediaInputs.Add(new RoundMediaInput { MediaFileId = file.Id, File = file });
 			}
@@ -510,9 +524,14 @@ public sealed class CardPipelineService : ICardPipelineService
 		return updated == 1;
 	}
 
+	// Rounds and files are loaded apart: one query for both returns every round, with its briefing and report, once per file. The caller's transaction already holds the card's write lock, so the two reads agree.
 	private static async Task<WorkCard> LoadForPipelineAsync(ProjectDbContext context, int cardId, CancellationToken cancellationToken)
 	{
-		return await context.Cards.Include(card => card.Category).Include(card => card.WorkerAgent).Include(card => card.ReviewerAgent).Include(card => card.Rounds).Include(card => card.MediaFiles).FirstAsync(card => card.Id == cardId, cancellationToken);
+		WorkCard card = await context.Cards.Include(existing => existing.Category).Include(existing => existing.WorkerAgent).Include(existing => existing.ReviewerAgent).FirstAsync(existing => existing.Id == cardId, cancellationToken);
+		await context.Entry(card).Collection(existing => existing.Rounds).LoadAsync(cancellationToken);
+		await context.Entry(card).Collection(existing => existing.MediaFiles).LoadAsync(cancellationToken);
+
+		return card;
 	}
 
 	// A stopped card goes to the top of the Queue, where it runs next once retried; any other card that changed lanes goes to the bottom of its new lane. Either way the lane it left closes the gap.

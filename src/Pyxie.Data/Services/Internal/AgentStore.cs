@@ -4,6 +4,8 @@ using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Persistence;
 using Pyxie.Data.Services.Inputs;
+using Pyxie.Data.Services.ReadModels;
+using Pyxie.Data.Services.Results;
 using Pyxie.Data.Services.Rules;
 
 namespace Pyxie.Data.Services.Internal;
@@ -11,6 +13,8 @@ namespace Pyxie.Data.Services.Internal;
 /// <summary>Owns how agents are written within a caller's context and transaction: what an agent's fields become, how finished cards let go of an agent, which unfinished cards hold on to it, and the messages that refuse a change those cards forbid. <see cref="AgentService"/> and the settings import both write agents through it, so the two follow one set of rules.</summary>
 internal static class AgentStore
 {
+	private const string RemovalNotConfirmedMessage = "Removing the challenger would end the challenge of cards that were not confirmed, so nothing was changed.";
+
 	// Finished cards are the only cards that let go of an agent; every other card keeps the agents it was given.
 	private static readonly CardLane[] s_finishedLanes = [.. CardLifecycleRules.FinishedLanes];
 
@@ -86,6 +90,16 @@ internal static class AgentStore
 		return context.Agents.Where(agent => agent.CanChallenge && agent.Id != keptAgentId).ExecuteUpdateAsync(changes => changes.SetProperty(agent => agent.CanChallenge, false), cancellationToken);
 	}
 
+	/// <summary>Clears the challenger role from one agent, as one statement.</summary>
+	/// <param name="context">The context, inside the caller's transaction.</param>
+	/// <param name="agentId">The agent.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns><see langword="true"/> when the agent had the role.</returns>
+	public static async Task<bool> ClearChallengerRoleAsync(ProjectDbContext context, int agentId, CancellationToken cancellationToken)
+	{
+		return await context.Agents.Where(agent => agent.Id == agentId && agent.CanChallenge).ExecuteUpdateAsync(changes => changes.SetProperty(agent => agent.CanChallenge, false), cancellationToken) > 0;
+	}
+
 	/// <summary>Lets the unfinished cards go of a challenger the project is about to lose without getting another: those that leave the challenge to the challenger's choice are no longer challenged. Finished cards keep what they were set to. Then counts the unfinished cards that must be challenged, which hold on to it; the count follows the write, so a card another caller saved meanwhile is counted. The caller refuses the change and rolls back when any card holds on.</summary>
 	/// <param name="context">The context, inside the caller's transaction.</param>
 	/// <param name="now">The time the changed cards are stamped with.</param>
@@ -111,16 +125,58 @@ internal static class AgentStore
 		return context.Cards.CountAsync(card => card.Challenge == CardChallenge.Always && !finishedLanes.Contains(card.Lane), cancellationToken);
 	}
 
-	/// <summary>Says what losing the challenger without getting another does to the unfinished cards that leave the challenge to its choice (see <see cref="ReleaseChallengesAsync"/>), without changing anything, so a person can be asked first.</summary>
-	/// <param name="context">The context.</param>
+	/// <summary>Takes the role from a challenger the project gets no successor for, under the one rule for it: refused while an unfinished card must always be challenged, and refused when the cards that would change are not the ones the caller consented to. Clearing the role is the first write, which takes the database's write lock, so the cards that are compared are the cards that change. The caller rolls back a refusal.</summary>
+	/// <param name="context">The context, inside the caller's transaction.</param>
+	/// <param name="challenger">The project's challenger.</param>
+	/// <param name="consent">What the caller knows about the cards that would change.</param>
+	/// <param name="now">The time the changed cards are stamped with.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The message, or <see langword="null"/> when no card would change.</returns>
-	public static async Task<string?> EndedChallengesNoticeAsync(ProjectDbContext context, CancellationToken cancellationToken)
+	/// <returns>Success once the role is gone and the cards are changed, or the refusal.</returns>
+	public static async Task<ServiceResult> LoseChallengerAsync(ProjectDbContext context, Agent challenger, ChallengerRemovalConsent consent, DateTime now, CancellationToken cancellationToken)
 	{
-		CardLane[] finishedLanes = s_finishedLanes;
-		int cards = await context.Cards.CountAsync(card => card.Challenge == CardChallenge.ChallengersChoice && !finishedLanes.Contains(card.Lane), cancellationToken);
+		await ClearChallengerRoleExceptAsync(context, null, cancellationToken);
 
-		return cards == 0 ? null : $"{UnfinishedCards(cards)} will no longer be challenged.";
+		int challenged = await CountAlwaysChallengedAsync(context, cancellationToken);
+		if (challenged > 0)
+		{
+			return ServiceResult.Failure(KeepChallengerRefusal(challenger.Name, challenged));
+		}
+
+		if (!consent.Covers(await ReadChallengerRemovalAsync(context, challenger.Id, challenger, cancellationToken)))
+		{
+			return ServiceResult.Failure(RemovalNotConfirmedMessage, ServiceRefusal.ChallengerRemovalNotConfirmed);
+		}
+
+		await ReleaseChallengesAsync(context, now, cancellationToken);
+
+		return ServiceResult.Success();
+	}
+
+	/// <summary>Says what taking the challenger role from an agent, with no other getting it, does to the unfinished cards that leave the challenge to its choice (see <see cref="ReleaseChallengesAsync"/>), without changing anything, so a person can be asked first. An agent that is not the challenger has nothing to lose, and the revision is then one that no removal has.</summary>
+	/// <param name="context">The context.</param>
+	/// <param name="agentId">The agent that would lose the role.</param>
+	/// <param name="challenger">The project's challenger, or <see langword="null"/> when it has none.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>Who the challenger is, and the cards that would change.</returns>
+	public static async Task<ChallengerRemoval> ReadChallengerRemovalAsync(ProjectDbContext context, int agentId, Agent? challenger, CancellationToken cancellationToken)
+	{
+		if (challenger?.Id != agentId)
+		{
+			return new ChallengerRemoval(agentId, challenger?.Id, challenger?.Name, 0, SettingsRevision.Hash(new { NotTheChallenger = agentId, ChallengerId = challenger?.Id }));
+		}
+
+		CardLane[] finishedLanes = s_finishedLanes;
+		List<int> cards = await context.Cards.Where(card => card.Challenge == CardChallenge.ChallengersChoice && !finishedLanes.Contains(card.Lane)).Select(card => card.Id).OrderBy(id => id).ToListAsync(cancellationToken);
+
+		return new ChallengerRemoval(agentId, challenger.Id, challenger.Name, cards.Count, SettingsRevision.Hash(new { ChallengerId = challenger.Id, Cards = cards }));
+	}
+
+	/// <summary>Gets the message that refuses taking the challenger role from an agent the person did not mean, because it got the role since.</summary>
+	/// <param name="name">The name of the agent that is the challenger now.</param>
+	/// <returns>The message.</returns>
+	public static string OtherChallengerRefusal(string name)
+	{
+		return $"Agent '{name}' is the challenger now, so nothing was changed.";
 	}
 
 	/// <summary>Gets the message that refuses leaving the project without a challenger while unfinished cards must be challenged.</summary>
@@ -172,7 +228,10 @@ internal static class AgentStore
 		return $"Agent '{name}' is assigned to {UnfinishedCards(cards)} ({string.Join(", ", parts)}) and cannot be deleted.";
 	}
 
-	private static string UnfinishedCards(int count)
+	/// <summary>Gets the words for a number of unfinished cards.</summary>
+	/// <param name="count">The number of cards, at least one.</param>
+	/// <returns>The words, which start a sentence or continue one.</returns>
+	public static string UnfinishedCards(int count)
 	{
 		return count == 1 ? "1 card that is not complete" : $"{count} cards that are not complete";
 	}

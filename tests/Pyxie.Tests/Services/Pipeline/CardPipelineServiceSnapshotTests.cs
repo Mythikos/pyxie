@@ -21,7 +21,7 @@ public sealed class CardPipelineServiceSnapshotTests
 		WorkCard card = await rig.CreateCardAsync("Card", agent.Id);
 		PipelineWork work = await rig.ClaimAsync();
 
-		ResultAssert.Succeeded(await rig.Agents.UpdateAsync(agent.Id, new AgentInput("Wendy", HarnessKind.Codex, "codex", "--full-auto", true, false), TestContext.Current.CancellationToken));
+		ResultAssert.Succeeded(await rig.Agents.UpdateAsync(agent.Id, new AgentInput("Wendy", HarnessKind.Codex, "codex", "--full-auto", true, false), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 		PipelineWork gate = await rig.SucceedAsync(work);
 		PipelineWork? again = await rig.RecordAsync(gate, RoundResult.Failed, "Build failed");
 
@@ -49,10 +49,10 @@ public sealed class CardPipelineServiceSnapshotTests
 		Agent agent = await TestData.AddAgentAsync(rig.Database, "Wanda", canWork: true, canReview: false);
 		WorkCard card = await rig.CreateCardAsync("Card", agent.Id);
 		PipelineWork work = await rig.ClaimAsync();
-		ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 		await rig.CompleteAsync(work);
 
-		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		Assert.Null(await TestData.FindAgentAsync(rig.Database, agent.Id));
 		WorkCard? stored = await TestData.FindCardAsync(rig.Database, card.Id);

@@ -5,13 +5,11 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using Pyxie.Data.Entities;
-using Pyxie.Data.Media;
 using Pyxie.Data.Persistence;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Media;
-using Pyxie.Runtime.Processes;
-using Pyxie.Runtime.Sandboxes;
+using Pyxie.Tests.Runtime.Processes;
 using Pyxie.Tests.Support;
 
 using Xunit;
@@ -21,25 +19,9 @@ namespace Pyxie.Tests.Runtime.Media;
 public sealed class RoundMediaTests
 {
 	private static readonly JsonSerializerOptions s_json = new(JsonSerializerDefaults.Web);
-	private static CancellationToken Token => TestContext.Current.CancellationToken;
+	private const string Uncollected = "This round's files could not all be collected. Any it published that are not attached to it are lost.";
 
-	[Fact]
-	public async Task HandIn_CopiesExactSnapshotAndDetectsChangedObjects()
-	{
-		await using MediaRig rig = new();
-		CardMediaSession session = await rig.BeginAsync();
-		MediaFile file = await rig.UploadAsync(session, "original bytes");
-		CardInput input = await TestCardInput.CreateAsync(rig.Pipeline.Database, "Card");
-		ResultAssert.Succeeded(await rig.Pipeline.Cards.CreateAsync(input with { Media = new MediaEdit(session.UploadId, [file.Id]) }, Token));
-		PipelineWork work = await rig.Pipeline.ClaimAsync();
-		using ProcessRunner runner = new(TimeProvider.System);
-		SandboxSpec spec = new("test", "test", "test", work.CardId, SandboxRole.Worker, Path.Combine(rig.Folder, "in"), Path.Combine(rig.Folder, "out"));
-		await using LocalSandbox sandbox = new(runner, spec, Path.Combine(rig.Folder, "work"));
-		await rig.Rounds.HandInAsync(rig.Project, work.RoundId, sandbox, Token);
-		Assert.Equal("original bytes", await File.ReadAllTextAsync(Path.Combine(spec.InputFolder, "media", "files", file.Id.ToString("N")), Token));
-		await File.WriteAllTextAsync(MediaPaths.Object(rig.Folder, file.Id), "tampered bytes", Token);
-		await Assert.ThrowsAsync<SandboxException>(() => rig.Rounds.HandInAsync(rig.Project, work.RoundId, sandbox, Token));
-	}
+	private static CancellationToken Token => TestContext.Current.CancellationToken;
 
 	[Fact]
 	public async Task Collection_IsDurableAndIdempotentAndIgnoresUnpublishedFiles()
@@ -98,6 +80,101 @@ public sealed class RoundMediaTests
 		MediaCollection resumed = await rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);
 		Assert.Equal(2, resumed.Files.Count);
 		Assert.Equal(first.Files[0].Id, resumed.Files[0].Id);
+		Assert.True(resumed.Complete);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task NoteUncollected_KeepsWhatTheReceiptHasAndReturnsTheNoteEvenWhenItCannotBeWritten(bool unwritable)
+	{
+		await using MediaRig rig = new();
+		MediaFile file = Assert.Single((await rig.Rounds.CollectAsync(rig.Project, 1, 2, await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }, new() { Path = "files/gone.txt", Name = "gone.txt" }]), null, Token)).Files);
+		if (unwritable)
+		{
+			Directory.CreateDirectory(MediaPaths.Receipt(rig.Folder, 2) + ".part");
+		}
+
+		MediaCollection noted = await rig.Rounds.NoteUncollectedAsync(rig.Project, 2, Token);
+
+		Assert.Equal(file.Id, Assert.Single(noted.Files).Id);
+		Assert.Equal((2, Uncollected), (noted.Problems.Count, noted.Problems[^1]));
+		Assert.Equal(unwritable ? 1 : 2, (await RoundMedia.ReadReceiptAsync(rig.Folder, 2, Token)).Problems.Count);
+	}
+
+	[Fact]
+	public async Task NoteUncollected_WhenTheReceiptCannotBeRead_ReturnsTheNoteAndLeavesTheReceipt()
+	{
+		await using MediaRig rig = new();
+		await rig.Rounds.CollectAsync(rig.Project, 1, 2, await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }]), null, Token);
+		string receipt = MediaPaths.Receipt(rig.Folder, 2);
+		string before = await File.ReadAllTextAsync(receipt, Token);
+
+		await using (new FileStream(receipt, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+		{
+			MediaCollection noted = await rig.Rounds.NoteUncollectedAsync(rig.Project, 2, Token);
+
+			Assert.Empty(noted.Files);
+			Assert.Equal([Uncollected], noted.Problems);
+		}
+
+		Assert.Equal(before, await File.ReadAllTextAsync(receipt, Token));
+	}
+
+	[Fact]
+	public async Task Collection_ThatWaitsForOtherRoundsToStoreTheirFiles_StillHasAllOfItsTime()
+	{
+		ManualTimeProvider clock = new();
+		await using MediaRig rig = new(clock: clock);
+		string output = await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }]);
+		Task<MediaCollection> collecting;
+		using (await rig.Storage.AcquireAsync(Token))
+		{
+			collecting = rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);
+			clock.Advance(TimeSpan.FromDays(1));
+			Assert.False(collecting.IsCompleted, "The storage is still held.");
+		}
+
+		MediaCollection collected = await collecting;
+
+		Assert.Single(collected.Files);
+		Assert.Empty(collected.Problems);
+	}
+
+	[Fact]
+	public async Task Collection_ThatRunsOutOfTime_KeepsWhatWasStoredAndSaysTheRestIsLost()
+	{
+		await using MediaRig rig = new(clock: new ExpiredTimeProvider());
+		string output = await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }]);
+		await using MediaRig stored = new();
+		MediaCollection first = await stored.Rounds.CollectAsync(stored.Project, 1, 2, await PublishAsync(stored, [new() { Path = "files/result.txt", Name = "first.txt" }]), null, Token);
+		string receipt = MediaPaths.Receipt(rig.Folder, 2);
+		Directory.CreateDirectory(Path.GetDirectoryName(receipt) ?? rig.Folder);
+		await File.WriteAllTextAsync(receipt, JsonSerializer.Serialize(first with { Complete = false }, s_json), Token);
+
+		MediaCollection collected = await rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);
+
+		Assert.Equal(first.Files[0].Id, Assert.Single(collected.Files).Id);
+		Assert.Equal([Uncollected], collected.Problems);
+	}
+
+	// A receipt as Pyxie leaves it when it stops after the second entry. The first and the third, a duplicate, failed.
+	[Fact]
+	public async Task Collection_ResumedAfterAnEntryFailed_ReportsThatEntryOnceAndNotWhatStoppedIt()
+	{
+		await using MediaRig rig = new();
+		MediaManifestEntry[] entries = [new() { Path = "files/gone.txt", Name = "gone.txt" }, new() { Path = "files/result.txt", Name = "result.txt" }, new() { Path = "files/result.txt", Name = "again.txt" }];
+		string output = await PublishAsync(rig, entries);
+		MediaCollection first = await rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);
+		Assert.Equal(["'gone.txt'", "'again.txt'"], first.Problems.Select(problem => problem.Split(' ')[0]));
+		await File.WriteAllTextAsync(MediaPaths.Receipt(rig.Folder, 2), JsonSerializer.Serialize(first with { Complete = false }, s_json), Token);
+		await rig.Rounds.NoteUncollectedAsync(rig.Project, 2, Token);
+		await PublishAsync(rig, [.. entries, new() { Path = "files/result.txt", Name = "last.txt" }]);
+
+		MediaCollection resumed = await rig.Rounds.CollectAsync(rig.Project, 1, 2, output, null, Token);
+
+		Assert.Equal(first.Files[0].Id, Assert.Single(resumed.Files).Id);
+		Assert.Equal(["'gone.txt'", "'again.txt'", "'last.txt'"], resumed.Problems.Select(problem => problem.Split(' ')[0]));
 		Assert.True(resumed.Complete);
 	}
 

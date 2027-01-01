@@ -1,6 +1,6 @@
 namespace Pyxie.Runtime.Media;
 
-/// <summary>A media publication. Only path, name, and caption are accepted from an agent; provenance is assigned by Pyxie.</summary>
+/// <summary>A file in a media manifest. Only path, name, and caption are accepted from an agent; provenance is assigned by Pyxie.</summary>
 public sealed record MediaManifestEntry
 {
 	/// <summary>Gets the relative path beneath files/.</summary>

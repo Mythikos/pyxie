@@ -297,11 +297,11 @@ public sealed class SettingsTransferServiceGuardTests
 
 			case "agent edited":
 				Agent reviewer = (await agents.ListAsync(Token)).Single(agent => agent.Name == "Reviewer");
-				ResultAssert.Succeeded(await agents.UpdateAsync(reviewer.Id, AgentInput.From(reviewer) with { Command = "reviewer-next" }, Token));
+				ResultAssert.Succeeded(await agents.UpdateAsync(reviewer.Id, AgentInput.From(reviewer) with { Command = "reviewer-next" }, ChallengerRemovalConsent.NotConfirmed, Token));
 				break;
 
 			case "agent deleted":
-				ResultAssert.Succeeded(await agents.DeleteAsync((await agents.ListAsync(Token)).Single(agent => agent.Name == "Reviewer").Id, Token));
+				ResultAssert.Succeeded(await agents.DeleteAsync((await agents.ListAsync(Token)).Single(agent => agent.Name == "Reviewer").Id, ChallengerRemovalConsent.NotConfirmed, Token));
 				break;
 
 			case "gate created":

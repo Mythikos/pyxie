@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 
 using Pyxie.Data.Enums;
 using Pyxie.Data.Instructions;
+using Pyxie.Web.Components.Controls;
 using Pyxie.Web.Components.Settings.Models;
 
 namespace Pyxie.Web.Components.Settings;
@@ -13,7 +14,12 @@ public partial class RoleInstructionEditor
 {
 	private static readonly string[] s_counts = ["lines", "words"];
 
+	// The settings a challenged card can have.
+	private static readonly CardChallenge[] s_challenges = [CardChallenge.ChallengersChoice, CardChallenge.Always];
+
+	private Markdown? _markdown;
 	private int _scenario;
+	private CardChallenge _challenge = CardChallenge.ChallengersChoice;
 
 	/// <summary>Gets or sets the round whose briefing is edited: work, review, or challenge.</summary>
 	[Parameter, EditorRequired]
@@ -41,20 +47,33 @@ public partial class RoleInstructionEditor
 
 	private Task OnTemplateEditedAsync(string text) => TemplateChanged.InvokeAsync(InstructionEditorText.ApplyEdit(Template, SavedTemplate, text));
 
-	private void SelectScenario(int scenario)
+	private async Task SelectScenarioAsync(int scenario)
 	{
 		if (scenario is >= 0 and <= 2)
 		{
 			_scenario = scenario;
+			await RefreshMarkdownPreviewAsync();
 		}
 	}
+
+	private async Task SelectChallengeAsync(CardChallenge challenge)
+	{
+		if (s_challenges.Contains(challenge))
+		{
+			_challenge = challenge;
+			await RefreshMarkdownPreviewAsync();
+		}
+	}
+
+	// The preview pane is drawn again with the component; the Markdown editor's own preview only follows its text.
+	private Task RefreshMarkdownPreviewAsync() => _markdown?.RefreshPreviewAsync() ?? Task.CompletedTask;
 
 	// EasyMDE also offers preview via keyboard shortcuts and inserts that callback's result as HTML.
 	// Instructions are source text, including any literal HTML and image URLs the author writes.
 	private Task<string> SafePreviewAsync(string template)
 	{
 		string source = InstructionEditorText.ApplyEdit(Template, SavedTemplate, template);
-		string text = InstructionRenderer.Validate(source, Kind) ?? InstructionRenderer.Preview(source, Kind, _scenario);
+		string text = InstructionRenderer.Validate(source, Kind) ?? InstructionRenderer.Preview(source, Kind, _scenario, _challenge);
 		return Task.FromResult($"<pre>{HtmlEncoder.Default.Encode(text)}</pre>");
 	}
 }

@@ -28,7 +28,7 @@ public sealed class AgentServiceReleaseTests
 		AgentService service = new(database.ContextFactory, database.Clock);
 		database.Clock.Tick();
 
-		ResultAssert.Failed(await service.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		ResultAssert.Failed(await service.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		Assert.NotNull(await TestData.FindAgentAsync(database, agent.Id));
 		await CardAssert.UnchangedAsync(database, working, expectedCardCount: 4);
@@ -48,7 +48,7 @@ public sealed class AgentServiceReleaseTests
 		AgentService service = new(database.ContextFactory, database.Clock);
 		database.Clock.Tick();
 
-		ResultAssert.Failed(await service.UpdateAsync(agent.Id, Input(canWork: false, canReview: true), TestContext.Current.CancellationToken));
+		ResultAssert.Failed(await service.UpdateAsync(agent.Id, Input(canWork: false, canReview: true), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		Agent? stored = await TestData.FindAgentAsync(database, agent.Id);
 		Assert.NotNull(stored);
@@ -68,7 +68,7 @@ public sealed class AgentServiceReleaseTests
 		AgentService service = new(database.ContextFactory, database.Clock);
 		database.Clock.Tick();
 
-		string message = ResultAssert.Failed(await service.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await service.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		// One card holding the agent in both roles is one card, not two.
 		Assert.Equal("Agent 'Agent' is assigned to 1 card that is not complete (1 as worker, 1 as reviewer) and cannot be deleted.", message);
@@ -87,7 +87,7 @@ public sealed class AgentServiceReleaseTests
 		AgentService service = new(database.ContextFactory, database.Clock);
 		database.Clock.Tick();
 
-		ResultAssert.Failed(await service.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), TestContext.Current.CancellationToken));
+		ResultAssert.Failed(await service.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		Agent? stored = await TestData.FindAgentAsync(database, agent.Id);
 		Assert.NotNull(stored);
@@ -109,7 +109,7 @@ public sealed class AgentServiceReleaseTests
 		AgentService service = new(database.ContextFactory, database.Clock);
 		DateTime releasedAt = database.Clock.Tick();
 
-		ResultAssert.Succeeded(await service.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), TestContext.Current.CancellationToken));
+		ResultAssert.Succeeded(await service.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		foreach (WorkCard original in new[] { bothComplete, workerClosed, reviewerComplete })
 		{

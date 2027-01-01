@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Limits;
 using Pyxie.Data.Services.Inputs;
@@ -100,6 +101,44 @@ public sealed class RoundVerdictTests
 		Assert.True(marker.Success, "A shortened report says that the middle was cut.");
 		int keptTail = text.Length - text.LastIndexOf('\n') - 1;
 		Assert.Equal(original.Length, ReportHeadLength + int.Parse(marker.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + keptTail);
+	}
+
+	[Fact]
+	public void ToRoundReport_KeepsTheProofApartAndShortensItOnItsOwn()
+	{
+		RoundVerdict verdict = RoundVerdict.Failed("why", "details") with { Proof = "PROOFSTART" + new string('p', 200_000) + "PROOFEND" };
+
+		RoundReport report = verdict.ToRoundReport(RoundKind.Challenge);
+
+		Assert.Equal("details", report.Report);
+		Assert.NotNull(report.Proof);
+		Assert.InRange(report.Proof.Length, PyxieLimits.MaxRoundProofLength - 100, PyxieLimits.MaxRoundProofLength);
+		Assert.StartsWith("PROOFSTART", report.Proof, StringComparison.Ordinal);
+		Assert.EndsWith("PROOFEND", report.Proof, StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(200_000)]
+	public void ToBlocked_MovesTheProofIntoTheReportWithTheStartAndTheEndOfBoth(int filler)
+	{
+		MediaFile file = new() { Name = "repro.sh" };
+		RoundVerdict verdict = RoundVerdict.Failed("finding", "FINDSTART" + new string('f', filler) + "FINDEND") with { Proof = "PROOFSTART" + new string('p', filler) + "PROOFEND", Media = [file] };
+
+		RoundVerdict blocked = verdict.ToBlocked("could not record");
+		RoundReport report = blocked.ToRoundReport(RoundKind.Challenge);
+
+		Assert.Equal((RoundResult.Blocked, "could not record", null), (blocked.Result, report.Note, report.Proof));
+		Assert.Equal(blocked.Report, report.Report);
+		Assert.All(["FINDSTART", "FINDEND\n\nThe proof of the finding:\n\nPROOFSTART", "PROOFEND"], text => Assert.Contains(text, report.Report, StringComparison.Ordinal));
+		Assert.Same(file, Assert.Single(report.Media));
+	}
+
+	[Fact]
+	public void ToBlocked_WithoutAReportOrAProof_KeepsWhatThereIs()
+	{
+		Assert.Equal(RoundVerdict.Blocked("why", "The proof of the finding:\n\nproof"), (RoundVerdict.Failed("finding") with { Proof = "proof" }).ToBlocked("why"));
+		Assert.Equal(RoundVerdict.Blocked("why", "details"), RoundVerdict.Succeeded("done", "details").ToBlocked("why"));
 	}
 
 	[Theory]

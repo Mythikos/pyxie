@@ -117,6 +117,55 @@ public sealed class CardHistoryRenderTests
 		Assert.Contains("1 work, 2 gate, 1 review, 1 resolve, 1 sent back, running", html, StringComparison.Ordinal);
 	}
 
+	[Fact]
+	public async Task Render_OfAnExpandedFinding_ShowsTheProofBetweenTheReportAndTheLaunchMessage()
+	{
+		CardRound finding = TestRound.Create(1, RoundKind.Challenge, RoundOutcome.Challenged, "Breaker", "Empty names crash.", "REPORTTEXT", proof: "PROOFTEXT");
+		finding.LaunchMessage = "LAUNCHTEXT";
+
+		string html = await RenderExpandedAsync(finding);
+
+		int[] positions = [.. new[] { ">Report</div>", "REPORTTEXT", ">Proof</div>", "PROOFTEXT", ">Launch message</div>" }.Select(text => html.IndexOf(text, StringComparison.Ordinal))];
+		Assert.DoesNotContain(-1, positions);
+		Assert.Equal(positions.Order(), positions);
+	}
+
+	[Theory]
+	[InlineData(null, "PROOFTEXT", true)]
+	[InlineData("REPORTTEXT", null, false)]
+	public async Task Render_ShowsAProofOnlyWhenTheRoundHasOneAndOffersItEvenWithoutAReport(string? report, string? proof, bool shown)
+	{
+		string html = await RenderExpandedAsync(TestRound.Create(1, RoundKind.Challenge, RoundOutcome.Challenged, "Breaker", "Empty names crash.", report, proof: proof));
+
+		Assert.Equal(shown, html.Contains(">Proof</div>", StringComparison.Ordinal));
+	}
+
+	// The report of a work round leaves out a reviewer's file, because the challenger is shown that report.
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task Render_ListsTheFilesARoundRanWithoutAndOnlyThose(bool unavailable)
+	{
+		CardRound review = TestRound.Create(5, RoundKind.Review, RoundOutcome.Rejected, "Reviewer", "No.");
+		CardRound work = TestRound.Create(6, RoundKind.Work, RoundOutcome.Completed, "Worker");
+		work.MediaInputs.Add(new RoundMediaInput { RoundId = work.Id, File = new MediaFile { Name = "screenshot.png", RoundId = review.Id }, IsUnavailable = unavailable });
+		work.LaunchMessage = "LAUNCHTEXT";
+
+		string html = await RenderExpandedAsync(work, review);
+
+		Assert.Equal(unavailable, html.Contains(">Files not supplied</div>", StringComparison.Ordinal));
+		Assert.Equal(unavailable, html.Contains("screenshot.png from round 5", StringComparison.Ordinal));
+	}
+
+	private static async Task<string> RenderExpandedAsync(CardRound round, params CardRound[] others)
+	{
+		await using ComponentHarness harness = new(_ => { });
+		RenderedComponent<CardHistory> history = await harness.RenderAsync<CardHistory>(new Dictionary<string, object> { [nameof(CardHistory.Rounds)] = new List<CardRound>([round, .. others]) });
+		await history.ClickAsync("Toggle", round.Id);
+
+		return await history.HtmlAsync();
+	}
+
 	private static async Task<string> RenderRoundAsync(CardRound round)
 	{
 		await using ComponentHarness harness = new(_ => { });

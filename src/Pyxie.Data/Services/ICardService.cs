@@ -23,7 +23,7 @@ public interface ICardService
 	/// <summary>Gets a card's rounds in order, with their agents, briefings, notes, and reports. Works for cards in every lane, closed ones included.</summary>
 	/// <param name="id">The card identifier.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The rounds, oldest first, or a failure when the card does not exist.</returns>
+	/// <returns>The rounds, oldest first, or a failure when the card does not exist. Of the files chosen for a round, <see cref="CardRound.MediaInputs"/> holds only those it ran without (<see cref="RoundMediaInput.IsUnavailable"/>).</returns>
 	Task<ServiceResult<IReadOnlyList<CardRound>>> GetHistoryAsync(int id, CancellationToken cancellationToken);
 
 	/// <summary>Reads a bounded page of round reports starting at a one-based sequence number.</summary>
@@ -31,7 +31,7 @@ public interface ICardService
 	/// <param name="firstSequence">First sequence number to include.</param>
 	/// <param name="count">Maximum number of rounds to load.</param>
 	/// <param name="cancellationToken">Cancels the read.</param>
-	/// <returns>The matching rounds in sequence order, or a failure for an unknown card.</returns>
+	/// <returns>The matching rounds in sequence order, with the same files as <see cref="GetHistoryAsync"/>, or a failure for an unknown card.</returns>
 	Task<ServiceResult<IReadOnlyList<CardRound>>> GetHistoryPageAsync(int id, int firstSequence, int count, CancellationToken cancellationToken);
 
 	/// <summary>Gets one card with its category and agents, whatever lane it is in. Unlike the board, this includes closed cards.</summary>

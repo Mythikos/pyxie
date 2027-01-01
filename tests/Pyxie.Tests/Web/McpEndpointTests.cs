@@ -102,6 +102,7 @@ public sealed class McpEndpointTests
 		await CallAsync(client, "set_challenger", new { projectId, agentId = challengerId });
 		var edit = new { projectId, cardId = card.GetProperty("id").GetInt32(), expectedVersion = card.GetProperty("version").GetInt32(), name = "Capture", description = "Attach a screenshot.", categoryId, workerAgentId = challengerId, reviewerAgentId = (int?)null, attemptLimit = 5, challenge = "ChallengersChoice" };
 		Assert.Equal("ChallengersChoice", JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "update_card", edit)).GetProperty("challenge").GetString());
+		await VerifyReplacedChallengerAsync(client, projectId, edit.cardId, challengerId);
 		Assert.Equal("0", await CallAsync(client, "close_completed_cards", new { projectId }));
 		Assert.Contains("Capture", await CallAsync(client, "get_board", new { projectId }), StringComparison.Ordinal);
 		Assert.Contains("Complete", await CallAsync(client, "close_card", new { projectId, cardId = 1 }, expectError: true), StringComparison.OrdinalIgnoreCase);
@@ -129,6 +130,29 @@ public sealed class McpEndpointTests
 		using HttpResponseMessage revoked = await http.GetAsync(endpoint, Token);
 		Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
 		await app.StopAsync(Token);
+	}
+
+	// A client that read the settings before the challenger was replaced takes the role from nobody, and no card stops being challenged.
+	private static async Task VerifyReplacedChallengerAsync(McpClient client, int projectId, int cardId, int challengerId)
+	{
+		JsonElement other = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "save_agent", new { projectId, name = "Replacement", harness = "DeepSeek", authentication = "ApiKey", canWork = true, canReview = true }));
+		int otherId = other.GetProperty("id").GetInt32();
+		await CallAsync(client, "set_challenger", new { projectId, agentId = otherId, expectedChallengerId = challengerId });
+
+		foreach (int? agentId in new int?[] { null, challengerId })
+		{
+			foreach (int? expectedChallengerId in new int?[] { null, challengerId })
+			{
+				string refusal = await CallAsync(client, "set_challenger", new { projectId, agentId, expectedChallengerId }, expectError: true);
+				Assert.Contains("Agent 'Replacement' is the challenger now, so nothing was changed.", refusal, StringComparison.Ordinal);
+			}
+		}
+
+		JsonElement settings = JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "get_project_settings", new { projectId }));
+		Assert.Equal(otherId, settings.GetProperty("agents").EnumerateArray().Single(agent => agent.GetProperty("canChallenge").GetBoolean()).GetProperty("id").GetInt32());
+		Assert.Equal("ChallengersChoice", JsonSerializer.Deserialize<JsonElement>(await CallAsync(client, "get_card", new { projectId, cardId })).GetProperty("challenge").GetString());
+		await CallAsync(client, "set_challenger", new { projectId, agentId = challengerId, expectedChallengerId = otherId });
+		await CallAsync(client, "delete_agent", new { projectId, agentId = otherId, expectedRevision = other.GetProperty("revision").GetString() });
 	}
 
 	private static async Task VerifyInstructionsAsync(McpClient client, int projectId)

@@ -50,7 +50,7 @@ public sealed class AgentServiceMergeRaceTests
 		Agent other = await TestData.AddAgentAsync(rig.Database, "Other", canWork: true, canReview: true);
 		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.CreateAsync(Input("Merger"), Token)));
 
-		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(other.Id, Input("Renamed"), Token));
+		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(other.Id, Input("Renamed"), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		interceptor.AssertFired();
 		Assert.Equal(TakenMessage, message);
@@ -68,9 +68,9 @@ public sealed class AgentServiceMergeRaceTests
 		await using PipelineRig rig = new(interceptor);
 		Agent first = await TestData.AddAgentAsync(rig.Database, "Merger", canWork: true, canReview: true);
 		Agent second = await TestData.AddAgentAsync(rig.Database, "Second", canWork: true, canReview: true);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(first.Id, Input("Merger"), Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(first.Id, Input("Merger"), ChallengerRemovalConsent.NotConfirmed, Token)));
 
-		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(second.Id, Input("Second"), Token));
+		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(second.Id, Input("Second"), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		interceptor.AssertFired();
 		Assert.Equal(TakenMessage, message);
@@ -117,7 +117,7 @@ public sealed class AgentServiceMergeRaceTests
 		Agent other = await TestData.AddAgentAsync(rig.Database, "Other", canWork: true, canReview: true);
 		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.CreateAsync(Input("Merger"), Token)));
 
-		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(other.Id, Input("Renamed"), Token));
+		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(other.Id, Input("Renamed"), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		interceptor.AssertFired();
 		Assert.Equal(TakenMessage, message);
@@ -161,7 +161,7 @@ public sealed class AgentServiceMergeRaceTests
 		Agent agent = await TestData.AddAgentAsync(rig.Database, "Agent", canWork: true, canReview: true);
 		interceptor.Arm();
 
-		await Assert.ThrowsAsync<DbUpdateException>(() => rig.Agents.UpdateAsync(agent.Id, Input("Agent"), Token));
+		await Assert.ThrowsAsync<DbUpdateException>(() => rig.Agents.UpdateAsync(agent.Id, Input("Agent"), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		Assert.False((await TestData.FindAgentAsync(rig.Database, agent.Id))?.CanMerge, "The failed write must not be applied.");
 	}

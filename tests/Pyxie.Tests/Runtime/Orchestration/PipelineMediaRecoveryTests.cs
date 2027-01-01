@@ -8,6 +8,7 @@ using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Media;
+using Pyxie.Runtime.Processes;
 using Pyxie.Runtime.Sandboxes;
 using Pyxie.Runtime.Workspaces;
 using Pyxie.Tests.Support;
@@ -37,7 +38,7 @@ public sealed class PipelineMediaRecoveryTests
 		while (work.Kind != kind)
 		{
 			RoundResult result = work.Kind == RoundKind.Challenge ? RoundResult.Failed : RoundResult.Succeeded;
-			work = ResultAssert.Succeeded(await pipeline.RecordResultAsync(work.RoundId, result, new RoundReport("noted", null), token)) ?? throw new InvalidOperationException($"No {kind} round opened.");
+			work = ResultAssert.Succeeded(await pipeline.RecordResultAsync(work.RoundId, result, new RoundReport("noted", null) { Proof = result == RoundResult.Failed ? "the output of a run" : null }, token)) ?? throw new InvalidOperationException($"No {kind} round opened.");
 		}
 
 		string output = harness.OutputFolder(card.Id, SandboxRole.Review);
@@ -52,6 +53,33 @@ public sealed class PipelineMediaRecoveryTests
 		MediaFile file = Assert.Single(ResultAssert.Succeeded(await scope.ServiceProvider.GetRequiredService<ICardMediaService>().ListAsync(harness.OpenProject.Current?.Id ?? 0, card.Id, token)));
 		Assert.Equal(("repro.sh", work.RoundId), (file.Name, file.RoundId));
 		Assert.Equal((kind, RoundOutcome.Interrupted), ((await harness.GetHistoryAsync(card.Id))[^1].Kind, (await harness.GetHistoryAsync(card.Id))[^1].Outcome));
+	}
+
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Restart_KeepsWhatTheInterruptedRoundWasNotGiven()
+	{
+		CancellationToken token = TestContext.Current.CancellationToken;
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		await harness.ConnectRepositoryAsync(source);
+		WorkCard card = await harness.AddCardAsync("Left running", await harness.AddWorkerAsync("Worker"));
+		await using AsyncServiceScope scope = harness.CreateScope();
+		ICardPipelineService pipeline = scope.ServiceProvider.GetRequiredService<ICardPipelineService>();
+		PipelineWork first = await pipeline.ClaimNextAsync(token) ?? throw new InvalidOperationException("No work.");
+		MediaFile lost = new() { Id = Guid.NewGuid(), CardId = card.Id, RoundId = first.RoundId, PublicationKey = "files/shot.png", Name = "shot.png", Length = 1, Sha256 = new string('A', 64), CreatedUtc = DateTime.UtcNow };
+		ResultAssert.Succeeded(await pipeline.InterruptAsync(first.RoundId, new RoundReport("Stopped", null) { Media = [lost] }, token));
+		PipelineWork left = await pipeline.ClaimNextAsync(token) ?? throw new InvalidOperationException("No work.");
+		string folder = WorkspaceLayout.SandboxFolder(harness.ProjectFolder, card.Id, "work");
+		SandboxSpec spec = new("left", "test", "test", card.Id, SandboxRole.Worker, Path.Combine(folder, "in"), Path.Combine(folder, "out"));
+		await using LocalSandbox sandbox = new(scope.ServiceProvider.GetRequiredService<ProcessRunner>(), spec, Path.Combine(folder, "left"));
+		Project project = harness.OpenProject.Current ?? throw new InvalidOperationException("No project is open.");
+		await scope.ServiceProvider.GetRequiredService<RoundMedia>().HandInAsync(project, left.RoundId, left.Kind, sandbox, token);
+
+		await harness.StartOrchestratorAsync();
+		await harness.WaitUntilAsync(async () => !(await harness.GetBoardAsync()).Any(item => item.History.IsRunning), "the round left running to be interrupted", RuntimeTestTimeouts.Wait);
+
+		CardRound round = (await harness.GetHistoryAsync(card.Id))[^1];
+		Assert.Equal((RoundOutcome.Interrupted, "Not supplied to this round, because the stored file is missing or changed: 'shot.png' from round 1."), (round.Outcome, round.Report));
 	}
 
 	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]

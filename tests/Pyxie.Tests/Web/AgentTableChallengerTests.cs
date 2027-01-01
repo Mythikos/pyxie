@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Entities;
@@ -144,7 +145,123 @@ public sealed class AgentTableChallengerTests
 		Assert.Equal(0, announced);
 	}
 
+	[Fact]
+	public async Task ConfirmingNone_AfterMoreCardsWereAdded_ChangesNothingAndAsksAboutAllOfThem()
+	{
+		await using TestDatabase database = new();
+		Agent breaker = await AgentTestData.AddAsync(database, "Breaker", canWork: true, canReview: true, canMerge: false, canChallenge: true);
+		List<WorkCard> cards = [await TestData.AddCardAsync(database, "Shown", workerAgentId: breaker.Id, challenge: CardChallenge.ChallengersChoice)];
+		GateStubJsRuntime browser = new();
+		await using ServiceProvider services = GateRenderHost.CreateServices(database, jsRuntime: browser);
+		int announced = 0;
+		services.GetRequiredService<PipelineActivity>().CardsChanged += () => announced++;
+		await using GateInteractiveHost host = new(services);
+		await host.StartAsync<AgentTable>();
+		await host.SetCheckedAsync(await host.FindRadioAsync(None), true);
+		Assert.Equal([Notice], await host.AlertsAsync());
+		Assert.DoesNotContain(browser.Calls, call => call.Identifier == GateStubJsRuntime.FocusIdentifier);
+		for (int index = 0; index < 10; index++)
+		{
+			cards.Add(await TestData.AddCardAsync(database, $"Late {index}", workerAgentId: breaker.Id, challenge: CardChallenge.ChallengersChoice));
+		}
+
+		await host.ClickAsync(await host.FindButtonAsync("Confirm removing the challenger"));
+
+		Assert.Equal(["11 cards that are not complete will no longer be challenged."], await host.AlertsAsync());
+		Assert.Equal((true, false), await RolesAsync(database, "Breaker"));
+		Assert.All(await ChallengesAsync(database, cards), challenge => Assert.Equal(CardChallenge.ChallengersChoice, challenge));
+		Assert.Equal(0, announced);
+		GateRenderedElement cancel = await host.FindButtonAsync("Cancel removing the challenger");
+		Assert.Equal(cancel.ReferenceId, Assert.IsType<ElementReference>(browser.Calls.Last(call => call.Identifier == GateStubJsRuntime.FocusIdentifier).Arguments[0]).Id);
+
+		await host.ClickAsync(await host.FindButtonAsync("Confirm removing the challenger"));
+
+		Assert.Empty(await host.AlertsAsync());
+		Assert.Equal((false, false), await RolesAsync(database, "Breaker"));
+		Assert.All(await ChallengesAsync(database, cards), challenge => Assert.Equal(CardChallenge.Never, challenge));
+		Assert.Equal(1, announced);
+	}
+
+	// The browser sends the second click of a double click to whatever stands there by then: the button as it was, or the question that took its place.
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task ConfirmingNoneWithADoubleClick_NeverConfirmsTheQuestionThatFollows(bool secondClickReachesTheOldButton)
+	{
+		await using TestDatabase database = new();
+		Agent breaker = await AgentTestData.AddAsync(database, "Breaker", canWork: true, canReview: true, canMerge: false, canChallenge: true);
+		await TestData.AddCardAsync(database, "Shown", workerAgentId: breaker.Id, challenge: CardChallenge.ChallengersChoice);
+		await using ServiceProvider services = GateRenderHost.CreateServices(database);
+		await using GateInteractiveHost host = new(services);
+		await host.StartAsync<AgentTable>();
+		await host.SetCheckedAsync(await host.FindRadioAsync(None), true);
+		WorkCard late = await TestData.AddCardAsync(database, "Late", workerAgentId: breaker.Id, challenge: CardChallenge.ChallengersChoice);
+		GateRenderedElement confirm = await host.FindButtonAsync("Confirm removing the challenger");
+		if (secondClickReachesTheOldButton)
+		{
+			await host.HoldAcknowledgementsAsync();
+		}
+
+		await host.ClickAsync(confirm);
+		await host.ClickAsync(secondClickReachesTheOldButton ? confirm : await host.FindButtonAsync("Confirm removing the challenger"), clicks: 2);
+		if (secondClickReachesTheOldButton)
+		{
+			await host.AcknowledgeAsync();
+		}
+
+		Assert.Equal(["2 cards that are not complete will no longer be challenged."], await host.AlertsAsync());
+		Assert.Equal((true, false), await RolesAsync(database, "Breaker"));
+		Assert.Equal(CardChallenge.ChallengersChoice, (await TestData.FindCardAsync(database, late.Id))!.Challenge);
+	}
+
+	[Fact]
+	public async Task ChoosingNone_WhenTheFirstCardArrivesAfterThePreview_AsksInsteadOfSaving()
+	{
+		ConcurrentWriteInterceptor interceptor = ConcurrentWriteInterceptor.BeforeTransaction();
+		await using TestDatabase database = new(interceptor);
+		Agent breaker = await AgentTestData.AddAsync(database, "Breaker", canWork: true, canReview: true, canMerge: false, canChallenge: true);
+		await using ServiceProvider services = GateRenderHost.CreateServices(database);
+		await using GateInteractiveHost host = new(services);
+		await host.StartAsync<AgentTable>();
+		interceptor.Arm(async () => await TestData.AddCardAsync(database, "Late", workerAgentId: breaker.Id, challenge: CardChallenge.ChallengersChoice));
+
+		await host.SetCheckedAsync(await host.FindRadioAsync(None), true);
+
+		interceptor.AssertFired();
+		Assert.Equal([Notice], await host.AlertsAsync());
+		Assert.Equal((true, false), await RolesAsync(database, "Breaker"));
+	}
+
+	[Fact]
+	public async Task ConfirmingNone_AfterACardWasSetToAlways_ShowsTheRefusal()
+	{
+		await using TestDatabase database = new();
+		Agent breaker = await AgentTestData.AddAsync(database, "Breaker", canWork: true, canReview: true, canMerge: false, canChallenge: true);
+		await TestData.AddCardAsync(database, "Shown", workerAgentId: breaker.Id, challenge: CardChallenge.ChallengersChoice);
+		await using ServiceProvider services = GateRenderHost.CreateServices(database);
+		await using GateInteractiveHost host = new(services);
+		await host.StartAsync<AgentTable>();
+		await host.SetCheckedAsync(await host.FindRadioAsync(None), true);
+		await TestData.AddCardAsync(database, "Late", workerAgentId: breaker.Id, challenge: CardChallenge.Always);
+
+		await host.ClickAsync(await host.FindButtonAsync("Confirm removing the challenger"));
+
+		Assert.Contains("must always be challenged", Assert.Single(await host.AlertsAsync()), StringComparison.Ordinal);
+		Assert.Equal((true, false), await RolesAsync(database, "Breaker"));
+	}
+
 	private static string Label(string agent) => $"{agent} challenges work before merge";
+
+	private static async Task<List<CardChallenge?>> ChallengesAsync(TestDatabase database, IEnumerable<WorkCard> cards)
+	{
+		List<CardChallenge?> challenges = [];
+		foreach (WorkCard card in cards)
+		{
+			challenges.Add((await TestData.FindCardAsync(database, card.Id))?.Challenge);
+		}
+
+		return challenges;
+	}
 
 	private static async Task<(bool CanChallenge, bool CanMerge)> RolesAsync(TestDatabase database, string name)
 	{

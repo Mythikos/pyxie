@@ -36,11 +36,11 @@ public sealed class CardPipelineServiceResolveStopTests
 		Agent merger = Assert.Single(await rig.Agents.ListAsync(Token), agent => agent.CanMerge);
 		if (delete)
 		{
-			ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, Token));
+			ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 		}
 		else
 		{
-			ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput(merger.Name, merger.Harness, merger.Command, merger.Arguments, merger.CanWork, merger.CanReview, CanMerge: false), Token));
+			ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput(merger.Name, merger.Harness, merger.Command, merger.Arguments, merger.CanWork, merger.CanReview, CanMerge: false), ChallengerRemovalConsent.NotConfirmed, Token));
 		}
 	}
 

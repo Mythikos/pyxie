@@ -268,7 +268,7 @@ public sealed class SettingsTransferServiceChallengerTests
 		SettingsTransferService service = SettingsTransferServiceTestData.Create(database);
 		ProjectSettings file = Agents(AgentInput.From(first) with { Command = "next" }, AgentInput.From(second) with { Command = "next" });
 		SettingsImportPreview preview = await SettingsTransferServiceTestData.PreviewAsync(service, file);
-		ResultAssert.Succeeded(await new AgentService(database.ContextFactory, database.Clock).SetChallengerAsync(change switch { "given" => first.Id, "moved" => second.Id, _ => null }, Token));
+		await new AgentService(database.ContextFactory, database.Clock).ReplaceChallengerAsync(change switch { "given" => first.Id, "moved" => second.Id, _ => null });
 		SettingsTransferServiceState before = await SettingsTransferServiceState.ReadAsync(database);
 
 		Assert.Contains("changed after the preview", ResultAssert.Failed(await service.ImportAsync(file, preview, SettingsTransferServiceTestData.Only(TransferSection.Agents), Token)), StringComparison.Ordinal);
@@ -319,6 +319,33 @@ public sealed class SettingsTransferServiceChallengerTests
 
 		Assert.Contains("Agent 'Chuck' is the challenger", ResultAssert.Failed(await service.ImportAsync(file, preview, SettingsTransferServiceTestData.Only(TransferSection.Agents), Token)), StringComparison.Ordinal);
 		before.AssertUnchanged(await SettingsTransferServiceState.ReadAsync(database));
+	}
+
+	// The notice counts cards, so only the revision tells these cards from as many others, and a card that arrived from none at all.
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task ImportAsync_ThatWouldStopChallengingOtherCardsThanThePreviewShowed_IsRefusedAsStale(bool anyShown)
+	{
+		await using TestDatabase database = new();
+		Agent challenger = await AddChallengerAsync(database);
+		SettingsTransferService service = SettingsTransferServiceTestData.Create(database);
+		ProjectSettings file = Agents(AgentInput.From(challenger) with { CanChallenge = false });
+		WorkCard? shown = anyShown ? await TestData.AddCardAsync(database, "Shown", workerAgentId: challenger.Id, challenge: CardChallenge.ChallengersChoice) : null;
+		SettingsImportPreview preview = await SettingsTransferServiceTestData.PreviewAsync(service, file);
+		if (shown is not null)
+		{
+			ResultAssert.Succeeded(await new CardService(database.ContextFactory, database.Clock).DeleteAsync(shown.Id, Token));
+		}
+
+		await TestData.AddCardAsync(database, "Other", workerAgentId: challenger.Id, challenge: CardChallenge.ChallengersChoice);
+		SettingsTransferServiceState before = await SettingsTransferServiceState.ReadAsync(database);
+		SettingsImportPreview now = await SettingsTransferServiceTestData.PreviewAsync(service, file);
+		Assert.Equal(anyShown, preview.Find(TransferSection.Agents)?.Notice == now.Find(TransferSection.Agents)?.Notice);
+
+		Assert.Contains("changed after the preview", ResultAssert.Failed(await service.ImportAsync(file, preview, SettingsTransferServiceTestData.Only(TransferSection.Agents), Token)), StringComparison.Ordinal);
+		before.AssertUnchanged(await SettingsTransferServiceState.ReadAsync(database));
+		ResultAssert.Succeeded(await service.ImportAsync(file, now, SettingsTransferServiceTestData.Only(TransferSection.Agents), Token));
 	}
 
 	// A real file of an older version, holding an agent and, from version 4, the two briefings it knew.

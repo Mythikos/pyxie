@@ -57,6 +57,18 @@ public sealed class MarkdownTests
 		Assert.Single(_browser.CallsTo("dispose"));
 	}
 
+	[Fact]
+	public async Task RefreshingThePreview_AsksTheBrowserForItOnceTheEditorIsThere()
+	{
+		await using GateInteractiveHost host = await ControlHost.StartAsync<Markdown>(Parameters("a"), _browser);
+		Markdown editor = Editor();
+
+		await host.Dispatcher.InvokeAsync(editor.RefreshPreviewAsync);
+
+		Assert.Single(_browser.CallsTo("refreshPreview"));
+		Assert.Empty(_browser.CallsTo("setValue"));
+	}
+
 	// The component, as the browser was given it to report to.
 	private Markdown Editor()
 	{

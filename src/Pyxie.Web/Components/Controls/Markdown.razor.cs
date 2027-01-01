@@ -42,6 +42,16 @@ public partial class Markdown : ControlBase, IAsyncDisposable
 	[Inject]
 	public required IJSRuntime JavaScript { get; set; }
 
+	/// <summary>Renders the preview again when the person has it open, for when <see cref="PreviewRender"/> gives something else for the same text.</summary>
+	/// <returns>A task that completes when the browser has been told.</returns>
+	public async Task RefreshPreviewAsync()
+	{
+		if (_editor is not null)
+		{
+			await _editor.InvokeVoidAsync("refreshPreview");
+		}
+	}
+
 	/// <summary>Takes the text after an edit, reported by the browser.</summary>
 	/// <param name="value">The text.</param>
 	/// <returns>A task that completes when the callback has run.</returns>

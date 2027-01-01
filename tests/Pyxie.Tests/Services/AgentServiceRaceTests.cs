@@ -25,7 +25,7 @@ public sealed class AgentServiceRaceTests
 		CardInput assign = TestCardInput.Create("Card", workerAgentId: agent.Id);
 		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Cards.UpdateAsync(card.Id, assign, TestContext.Current.CancellationToken)));
 
-		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is assigned to 1 card that is not complete (1 as worker) and cannot be deleted.", message);
@@ -46,7 +46,7 @@ public sealed class AgentServiceRaceTests
 		CardInput assign = await TestCardInput.CreateAsync(rig.Database, "Card", reviewerAgentId: agent.Id);
 		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Cards.UpdateAsync(card.Id, assign, TestContext.Current.CancellationToken)));
 
-		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is assigned to 1 card that is not complete (1 as reviewer) and cannot be deleted.", message);
@@ -64,7 +64,7 @@ public sealed class AgentServiceRaceTests
 		CardInput assign = TestCardInput.Create("Card", workerAgentId: agent.Id);
 		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Cards.UpdateAsync(card.Id, assign, TestContext.Current.CancellationToken)));
 
-		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is the worker of 1 card that is not complete and must keep the worker role.", message);
@@ -82,7 +82,7 @@ public sealed class AgentServiceRaceTests
 		CardInput assign = await TestCardInput.CreateAsync(rig.Database, "Card", reviewerAgentId: agent.Id);
 		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Cards.UpdateAsync(card.Id, assign, TestContext.Current.CancellationToken)));
 
-		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is the reviewer of 1 card that is not complete and must keep the reviewer role.", message);
@@ -99,7 +99,7 @@ public sealed class AgentServiceRaceTests
 		WorkCard card = await TestData.AddCardAsync(rig.Database, "Card");
 		interceptor.Arm($"UPDATE \"Cards\" SET \"WorkerAgentId\" = {agent.Id}, \"Version\" = \"Version\" + 1 WHERE \"Id\" = {card.Id}");
 
-		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is assigned to 1 card that is not complete (1 as worker) and cannot be deleted.", message);
@@ -115,7 +115,7 @@ public sealed class AgentServiceRaceTests
 		WorkCard card = await TestData.AddCardAsync(rig.Database, "Card", CardLane.Gates);
 		interceptor.Arm($"UPDATE \"Cards\" SET \"ReviewerAgentId\" = {agent.Id}, \"Version\" = \"Version\" + 1 WHERE \"Id\" = {card.Id}");
 
-		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is assigned to 1 card that is not complete (1 as reviewer) and cannot be deleted.", message);
@@ -131,7 +131,7 @@ public sealed class AgentServiceRaceTests
 		WorkCard card = await TestData.AddCardAsync(rig.Database, "Card");
 		interceptor.Arm($"UPDATE \"Cards\" SET \"WorkerAgentId\" = {agent.Id}, \"Version\" = \"Version\" + 1 WHERE \"Id\" = {card.Id}");
 
-		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is the worker of 1 card that is not complete and must keep the worker role.", message);
@@ -147,7 +147,7 @@ public sealed class AgentServiceRaceTests
 		WorkCard card = await TestData.AddCardAsync(rig.Database, "Card", CardLane.Review);
 		interceptor.Arm($"UPDATE \"Cards\" SET \"ReviewerAgentId\" = {agent.Id}, \"Version\" = \"Version\" + 1 WHERE \"Id\" = {card.Id}");
 
-		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await rig.Agents.UpdateAsync(agent.Id, Input(canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Agent' is the reviewer of 1 card that is not complete and must keep the reviewer role.", message);
@@ -164,7 +164,7 @@ public sealed class AgentServiceRaceTests
 		WorkCard queued = await TestData.AddCardAsync(rig.Database, "Queued");
 		interceptor.Arm(async () => await rig.Pipeline.ClaimNextAsync(TestContext.Current.CancellationToken));
 
-		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(agent.Id, TestContext.Current.CancellationToken));
+		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		interceptor.AssertFired();
 		Assert.Null(await TestData.FindAgentAsync(rig.Database, agent.Id));

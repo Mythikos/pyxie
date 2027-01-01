@@ -111,6 +111,17 @@ public sealed class CardService : ICardService
 			.Take(count)
 			.ToListAsync(cancellationToken);
 
+		// Loaded apart, so a round's briefing and report are not read again for each of its files.
+		int[] roundIds = [.. rounds.Select(round => round.Id)];
+		ILookup<int, RoundMediaInput> unavailable = (await context.RoundMediaInputs.AsNoTracking().Include(input => input.File).Where(input => input.IsUnavailable && roundIds.Contains(input.RoundId)).OrderBy(input => input.File.CreatedUtc).ThenBy(input => input.MediaFileId).ToListAsync(cancellationToken)).ToLookup(input => input.RoundId);
+		foreach (CardRound round in rounds)
+		{
+			foreach (RoundMediaInput input in unavailable[round.Id])
+			{
+				round.MediaInputs.Add(input);
+			}
+		}
+
 		return ServiceResult<IReadOnlyList<CardRound>>.Success(rounds);
 	}
 

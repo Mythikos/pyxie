@@ -2,7 +2,7 @@
 
 <div class="instruction-editor">
 	<pyx-instruction-input data-limit="@PyxieLimits.MaxInstructionTemplateLength">
-		<Markdown Value="@InstructionEditorText.ForBrowser(Template)" ValueChanged="@OnTemplateEditedAsync" aria-label="@RoleLabel" Status="@s_counts" MaxHeight="320px" PreviewRender="@SafePreviewAsync" />
+		<Markdown @ref="_markdown" Value="@InstructionEditorText.ForBrowser(Template)" ValueChanged="@OnTemplateEditedAsync" aria-label="@RoleLabel" Status="@s_counts" MaxHeight="320px" PreviewRender="@SafePreviewAsync" />
 		<div class="field-error" role="alert" data-length-error hidden>That edit exceeds the @PyxieLimits.MaxInstructionTemplateLength-character limit.</div>
 	</pyx-instruction-input>
 	<div class="instruction-options">
@@ -28,18 +28,30 @@
 		<details>
 			<summary>Preview briefing</summary>
 			<label id="instruction-scenario-label">Sample round</label>
-			<Select TValue="int" AriaLabelledBy="instruction-scenario-label" Value="@_scenario" ValueChanged="@SelectScenario">
-				<SelectItem TValue="int" Value="0">First attempt</SelectItem>
-				<SelectItem TValue="int" Value="1">After a setback</SelectItem>
-				<SelectItem TValue="int" Value="2">After a merge conflict</SelectItem>
-			</Select>
+			<div class="instruction-sample">
+				<Select TValue="int" AriaLabelledBy="instruction-scenario-label" Value="@_scenario" ValueChanged="@SelectScenarioAsync">
+					<SelectItem TValue="int" Value="0">First attempt</SelectItem>
+					<SelectItem TValue="int" Value="1">After a setback</SelectItem>
+					<SelectItem TValue="int" Value="2">After a merge conflict</SelectItem>
+				</Select>
+				@if (Kind == RoundKind.Challenge)
+				{
+					<label id="instruction-challenge-label" class="pyx-visually-hidden">Challenge</label>
+					<Select TValue="CardChallenge" AriaLabelledBy="instruction-challenge-label" Value="@_challenge" ValueChanged="@SelectChallengeAsync">
+						@foreach (CardChallenge challenge in s_challenges)
+						{
+							<SelectItem TValue="CardChallenge" Value="@challenge">@challenge.DisplayName()</SelectItem>
+						}
+					</Select>
+				}
+			</div>
 			@if (InstructionRenderer.Validate(Template, Kind) is string problem)
 			{
 				<div class="field-error">@problem</div>
 			}
 			else
 			{
-				<pre class="instruction-preview">@InstructionRenderer.Preview(Template, Kind, _scenario)</pre>
+				<pre class="instruction-preview">@InstructionRenderer.Preview(Template, Kind, _scenario, _challenge)</pre>
 			}
 		</details>
 	</div>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
@@ -26,6 +27,9 @@ public sealed class RoundExecutor
 	private const int MaxAgentReportLength = 40_000;
 	private const int AgentReportHeadLength = 10_000;
 	private const int MaxDiffLength = 40_000;
+
+	// How long ending a round's processes and finding its commit may take once it is over.
+	private static readonly TimeSpan s_cleanupLimit = TimeSpan.FromSeconds(30);
 
 	private readonly OpenProject _openProject;
 	private readonly IRepositoryService _repositories;
@@ -96,11 +100,11 @@ public sealed class RoundExecutor
 		}
 		catch (GitException exception)
 		{
-			return (RoundVerdict.Blocked($"git failed: {FirstLine(exception.Message)}", exception.Message), repository);
+			return (await BlockedAsync(project, work, $"git failed: {FirstLine(exception.Message)}", exception.Message), repository);
 		}
 		catch (SandboxException exception)
 		{
-			return (RoundVerdict.Blocked(FirstLine(exception.Message), exception.Message), repository);
+			return (await BlockedAsync(project, work, FirstLine(exception.Message), exception.Message), repository);
 		}
 	}
 
@@ -109,6 +113,12 @@ public sealed class RoundExecutor
 		int end = text.IndexOf('\n', StringComparison.Ordinal);
 
 		return end < 0 ? text : text[..end];
+	}
+
+	// The round may have been handed files and published some before it failed; its receipt has what came of them.
+	private static async Task<RoundVerdict> BlockedAsync(Project project, PipelineWork work, string note, string report)
+	{
+		return RoundVerdict.Blocked(note, report).WithMedia(await RoundMedia.ReadReceiptToRecordAsync(project.Folder, work.RoundId));
 	}
 
 	private static string CommitMessage(PipelineWork work)
@@ -166,7 +176,7 @@ public sealed class RoundExecutor
 			return await RunGatesAsync(card, logPath, cancellationToken);
 		}
 
-		await _media.HandInAsync(project, work.RoundId, card.Sandbox, cancellationToken);
+		await _media.HandInAsync(project, work.RoundId, work.Kind, card.Sandbox, cancellationToken);
 		RoundVerdict? verdict = null;
 		MediaCollection collected = MediaCollection.Empty;
 		try
@@ -180,26 +190,21 @@ public sealed class RoundExecutor
 		}
 		finally
 		{
-			// Finalized files from failed or interrupted rounds matter too. Quiesce before inspecting untrusted paths, and bound cleanup independently of the cancelled round.
-			using CancellationTokenSource cleanup = new(TimeSpan.FromSeconds(30));
+			// Finalized files from failed or interrupted rounds matter too. Quiesce before inspecting untrusted paths, bounded independently of the cancelled round. The collection has a limit of its own, so neither a slow end nor the rounds it waits for take time from it.
 			try
 			{
+				using CancellationTokenSource cleanup = new(s_cleanupLimit);
 				await card.Sandbox.EndProcessesAsync(cleanup.Token);
 				string? commit = work.Kind.JudgesWork() ? card.BaseCommit : verdict?.Result == RoundResult.Succeeded ? await _git.ResolveCommitAsync(repository.Path, $"refs/heads/{card.Branch}", cleanup.Token) : null;
-				collected = await _media.CollectAsync(project, work.CardId, work.RoundId, card.Sandbox.OutputFolder, commit, cleanup.Token);
+				collected = await _media.CollectAsync(project, work.CardId, work.RoundId, card.Sandbox.OutputFolder, commit, CancellationToken.None);
 			}
-			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SandboxException or SandboxUnavailableException or GitException or OperationCanceledException)
+			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SandboxException or SandboxUnavailableException or GitException or JsonException or OperationCanceledException)
 			{
-				collected = new MediaCollection([], ["Media collection was interrupted or unavailable. Finalized files are recovered when possible."]);
+				collected = await _media.NoteUncollectedAsync(project, work.RoundId, CancellationToken.None);
 			}
 		}
 
-		string? report = verdict.Report;
-		if (collected.Problems.Count > 0)
-		{
-			report = $"{report}\n\nMedia:\n{string.Join('\n', collected.Problems)}";
-		}
-		return verdict with { Media = collected.Files, Report = report };
+		return verdict.WithMedia(collected);
 	}
 
 	// The worker's changes are committed on the card's branch and taken back into the hub; a commit git refuses (a hook, say) is worth another attempt with the reason in the next briefing. Whatever the worker left running is ended first, so nothing changes the sandbox while Pyxie reads it.

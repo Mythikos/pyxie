@@ -1,0 +1,8 @@
+<div class="confirmation">
+	@if (Notice is not null)
+	{
+		<span class="confirmation-text" id="@_noticeId" role="alert">@Notice</span>
+	}
+	<Button @ref="_cancel" Color="Color.Default" Size="@Size" Disabled="@Busy" Clicked="@Cancelled" aria-label="@($"Cancel {Action}")">Cancel</Button>
+	<Button Color="Color.Danger" Size="@Size" Disabled="@Busy" Clicked="@ConfirmAsync" aria-label="@($"Confirm {Action}")" aria-describedby="@(Notice is null ? null : _noticeId)">Confirm</Button>
+</div>

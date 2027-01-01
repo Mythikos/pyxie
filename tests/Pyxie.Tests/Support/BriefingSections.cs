@@ -26,4 +26,17 @@ public static class BriefingSections
 
 		return next < 0 ? briefing[start..] : briefing[start..next];
 	}
+
+	/// <summary>Gets the text from a heading to a later one, for a section that quotes findings, whose proofs have a heading of their own.</summary>
+	/// <param name="briefing">The briefing.</param>
+	/// <param name="heading">The heading text without the leading hashes.</param>
+	/// <param name="nextHeading">The text of the heading that follows the section.</param>
+	/// <returns>The section, including its heading line.</returns>
+	public static string GetUntil(string briefing, string heading, string nextHeading)
+	{
+		int start = briefing.IndexOf($"## {heading}", StringComparison.Ordinal);
+		int next = start < 0 ? -1 : briefing.IndexOf($"\n## {nextHeading}", start, StringComparison.Ordinal);
+
+		return next < 0 ? throw new InvalidOperationException($"The briefing has no '{heading}' section before '{nextHeading}'.") : briefing[start..next];
+	}
 }

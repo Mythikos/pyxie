@@ -32,7 +32,7 @@ public sealed class SettingsConcurrentEditTests
 		}
 
 		IAgentService agents = services.GetRequiredService<IAgentService>();
-		ResultAssert.Succeeded(await agents.UpdateAsync(agent.Id, AgentInput.From(agent) with { Command = "updated-worker" }, Token));
+		ResultAssert.Succeeded(await agents.UpdateAsync(agent.Id, AgentInput.From(agent) with { Command = "updated-worker" }, ChallengerRemovalConsent.NotConfirmed, Token));
 		if (roleSwitch)
 		{
 			await host.SetCheckedAsync(await host.FindNamedCheckboxAsync("Worker can work"), false);

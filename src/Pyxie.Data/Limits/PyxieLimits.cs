@@ -21,6 +21,9 @@ public static class PyxieLimits
 	/// <summary>The maximum length of a round's report: a worker handoff, gate output, or review findings. The pipeline trims longer output before recording it.</summary>
 	public const int MaxRoundReportLength = 100_000;
 
+	/// <summary>The maximum length of the proof of a challenger's finding. The pipeline trims a longer one before recording it.</summary>
+	public const int MaxRoundProofLength = 100_000;
+
 	/// <summary>The maximum length of the briefing an agent is given when a round starts.</summary>
 	public const int MaxBriefingLength = 60_000;
 

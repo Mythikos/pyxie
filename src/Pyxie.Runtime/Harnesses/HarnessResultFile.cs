@@ -35,7 +35,7 @@ public static class HarnessResultFile
 	/// <summary>Checks the text of a result file.</summary>
 	/// <param name="text">The file's text.</param>
 	/// <param name="kind">The kind of round the agent ran.</param>
-	/// <returns>The verdict, or <see langword="null"/> with a reason when the text is not a valid result. A challenger's finding without proof is unproven, and one with proof has the proof at the end of its report (see <see cref="PipelineContract.WithProof"/>).</returns>
+	/// <returns>The verdict, or <see langword="null"/> with a reason when the text is not a valid result. A file that has one of <see cref="PipelineContract.ResultFields"/> more than once, whatever the case of the names, is not valid: which of them the agent meant is a guess. A challenger's finding without proof is unproven (see <see cref="PipelineContract.WithProof"/>).</returns>
 	public static (RoundVerdict? Verdict, string? Problem) Parse(string text, RoundKind kind)
 	{
 		string words = string.Join(", ", PipelineContract.OutcomeWords(kind));
@@ -49,15 +49,25 @@ public static class HarnessResultFile
 				return (null, $"{PipelineContract.ResultFile} is not a JSON object.");
 			}
 
-			string? outcome = ReadString(root, "outcome");
+			Dictionary<string, JsonElement> fields = new(StringComparer.OrdinalIgnoreCase);
+			foreach (JsonProperty property in root.EnumerateObject())
+			{
+				string? field = PipelineContract.ResultFields.FirstOrDefault(name => string.Equals(name, property.Name, StringComparison.OrdinalIgnoreCase));
+				if (field is not null && !fields.TryAdd(field, property.Value))
+				{
+					return (null, $"{PipelineContract.ResultFile} has \"{field}\" more than once.");
+				}
+			}
+
+			string? outcome = ReadString(fields, PipelineContract.OutcomeField);
 			if (PipelineContract.ResultOf(kind, outcome) is not RoundResult result)
 			{
 				return (null, $"{PipelineContract.ResultFile} has outcome \"{outcome}\"; a {kind.DisplayName()} round reports one of: {words}.");
 			}
 
-			(RoundResult recorded, string? report) = PipelineContract.WithProof(kind, result, ReadString(root, "report"), ReadProof(root));
+			(RoundResult recorded, string? proof) = PipelineContract.WithProof(kind, result, ReadProof(fields));
 
-			return (new RoundVerdict(recorded, ReadString(root, "note"), report), null);
+			return (new RoundVerdict(recorded, ReadString(fields, PipelineContract.NoteField), ReadString(fields, PipelineContract.ReportField)) { Proof = proof }, null);
 		}
 		catch (JsonException exception)
 		{
@@ -65,15 +75,15 @@ public static class HarnessResultFile
 		}
 	}
 
-	private static string? ReadString(JsonElement root, string name)
+	private static string? ReadString(Dictionary<string, JsonElement> fields, string name)
 	{
-		return Find(root, name) is JsonElement value ? Text(value) : null;
+		return fields.TryGetValue(name, out JsonElement value) ? Text(value) : null;
 	}
 
 	// A list or an object is a natural way to give the proof of several findings, so its JSON text is the proof, unless there is nothing in it.
-	private static string? ReadProof(JsonElement root)
+	private static string? ReadProof(Dictionary<string, JsonElement> fields)
 	{
-		return Find(root, PipelineContract.ProofField) is JsonElement value && HasContent(value) ? Text(value) : null;
+		return fields.TryGetValue(PipelineContract.ProofField, out JsonElement value) && HasContent(value) ? Text(value) : null;
 	}
 
 	// A yes or no says whether there is proof, not what it is, so it counts as nothing, as blank text does.
@@ -97,18 +107,5 @@ public static class HarnessResultFile
 			JsonValueKind.Null or JsonValueKind.Undefined => null,
 			_ => value.GetRawText(),
 		};
-	}
-
-	private static JsonElement? Find(JsonElement root, string name)
-	{
-		foreach (JsonProperty property in root.EnumerateObject())
-		{
-			if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-			{
-				return property.Value;
-			}
-		}
-
-		return null;
 	}
 }

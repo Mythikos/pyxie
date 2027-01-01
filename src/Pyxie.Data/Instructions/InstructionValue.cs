@@ -5,7 +5,7 @@ internal sealed class InstructionValue
 {
 	/// <summary>Initializes a new instance of the <see cref="InstructionValue"/> class.</summary>
 	/// <param name="parts">The texts in the order they are shown; empty ones are left out.</param>
-	public InstructionValue(params IEnumerable<string> parts)
+	public InstructionValue(params IEnumerable<InstructionPart> parts)
 	{
 		Parts = [.. parts.Where(part => part.Length > 0)];
 	}
@@ -14,7 +14,7 @@ internal sealed class InstructionValue
 	public static string Separator { get; } = Environment.NewLine + Environment.NewLine;
 
 	/// <summary>Gets the texts, none of them empty.</summary>
-	public IReadOnlyList<string> Parts { get; }
+	public IReadOnlyList<InstructionPart> Parts { get; }
 
 	/// <summary>Gets a value indicating whether there is nothing to show, which also hides the sections that depend on the token.</summary>
 	public bool IsEmpty => Parts.Count == 0;
@@ -24,5 +24,9 @@ internal sealed class InstructionValue
 
 	/// <summary>Makes a value of one text.</summary>
 	/// <param name="text">The text.</param>
-	public static implicit operator InstructionValue(string text) => new(text);
+	public static implicit operator InstructionValue(string text) => new(new InstructionPart(text));
+
+	/// <summary>Makes a value of one part.</summary>
+	/// <param name="part">The part.</param>
+	public static implicit operator InstructionValue(InstructionPart part) => new(part);
 }

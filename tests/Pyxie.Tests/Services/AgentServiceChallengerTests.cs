@@ -25,9 +25,9 @@ public sealed class AgentServiceChallengerTests
 	{
 		return how switch
 		{
-			"clear" => (await service.SetChallengerAsync(null, Token)).Error,
-			"edit" => (await service.UpdateAsync(challenger.Id, AgentInput.From(challenger) with { CanChallenge = false }, Token)).Error,
-			_ => (await service.DeleteAsync(challenger.Id, Token)).Error,
+			"clear" => (await service.SetChallengerAsync(null, challenger.Id, ChallengerRemovalConsent.Unconditional, Token)).Error,
+			"edit" => (await service.UpdateAsync(challenger.Id, AgentInput.From(challenger) with { CanChallenge = false }, ChallengerRemovalConsent.Unconditional, Token)).Error,
+			_ => (await service.DeleteAsync(challenger.Id, ChallengerRemovalConsent.Unconditional, Token)).Error,
 		};
 	}
 
@@ -44,7 +44,7 @@ public sealed class AgentServiceChallengerTests
 
 		foreach (Agent chosen in new[] { second, first, first })
 		{
-			ResultAssert.Succeeded(await service.SetChallengerAsync(chosen.Id, Token));
+			await service.ReplaceChallengerAsync(chosen.Id);
 			Assert.Equal(chosen.Id, Assert.Single(await service.ListAsync(Token), agent => agent.CanChallenge).Id);
 		}
 
@@ -59,7 +59,7 @@ public sealed class AgentServiceChallengerTests
 		Agent agent = await TestData.AddAgentAsync(database, "Agent", canWork: true, canReview: true);
 		WorkCard card = await TestData.AddCardAsync(database, "Card");
 
-		ResultAssert.Succeeded(await new AgentService(database.ContextFactory, database.Clock).SetChallengerAsync(agent.Id, Token));
+		await new AgentService(database.ContextFactory, database.Clock).ReplaceChallengerAsync(agent.Id);
 
 		await CardAssert.UnchangedAsync(database, card, expectedCardCount: 1);
 	}
@@ -71,7 +71,7 @@ public sealed class AgentServiceChallengerTests
 		Agent challenger = await AddChallengerAsync(database);
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		ResultAssert.Failed(await service.SetChallengerAsync(challenger.Id + 100, Token));
+		ResultAssert.Failed(await service.SetChallengerAsync(challenger.Id + 100, challenger.Id, ChallengerRemovalConsent.Unconditional, Token));
 
 		Assert.True((await TestData.FindAgentAsync(database, challenger.Id))?.CanChallenge, "A refused change keeps the role where it was.");
 	}
@@ -86,7 +86,7 @@ public sealed class AgentServiceChallengerTests
 		const string taken = "Agent 'Chuck' already challenges cards. Only one agent can.";
 
 		Assert.Equal(taken, ResultAssert.Failed(await service.CreateAsync(AgentInput.From(other) with { Name = "New", CanChallenge = true }, Token)));
-		Assert.Equal(taken, ResultAssert.Failed(await service.UpdateAsync(other.Id, AgentInput.From(other) with { CanChallenge = true }, Token)));
+		Assert.Equal(taken, ResultAssert.Failed(await service.UpdateAsync(other.Id, AgentInput.From(other) with { CanChallenge = true }, ChallengerRemovalConsent.Unconditional, Token)));
 	}
 
 	[Theory]
@@ -148,7 +148,7 @@ public sealed class AgentServiceChallengerTests
 		AgentInput wanted = AgentInput.From(other) with { CanChallenge = true };
 		interceptor.Arm(async () => ResultAssert.Succeeded(await service.CreateAsync(wanted with { Name = "Chuck" }, Token)));
 
-		string? error = create ? (await service.CreateAsync(wanted with { Name = "Late" }, Token)).Error : (await service.UpdateAsync(other.Id, wanted, Token)).Error;
+		string? error = create ? (await service.CreateAsync(wanted with { Name = "Late" }, Token)).Error : (await service.UpdateAsync(other.Id, wanted, ChallengerRemovalConsent.Unconditional, Token)).Error;
 
 		interceptor.AssertFired();
 		Assert.Equal("Agent 'Chuck' already challenges cards. Only one agent can.", error);
@@ -166,7 +166,7 @@ public sealed class AgentServiceChallengerTests
 		Agent second = await TestData.AddAgentAsync(database, "Second", canWork: true, canReview: true);
 		WorkCard choice = await TestData.AddCardAsync(database, "Choice", challenge: CardChallenge.ChallengersChoice);
 		AgentService service = new(database.ContextFactory, database.Clock);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await service.SetChallengerAsync(second.Id, Token)));
+		interceptor.Arm(() => service.ReplaceChallengerAsync(second.Id));
 
 		Assert.Null(await RemoveAsync(service, challenger, how));
 

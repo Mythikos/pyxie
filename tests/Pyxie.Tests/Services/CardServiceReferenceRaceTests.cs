@@ -25,7 +25,7 @@ public sealed class CardServiceReferenceRaceTests
 		ConcurrentWriteInterceptor interceptor = ConcurrentWriteInterceptor.BeforeTransaction();
 		await using PipelineRig rig = new(interceptor);
 		Agent worker = await TestData.AddAgentAsync(rig.Database, "Worker", canWork: true, canReview: true);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(worker.Id, Roles("Worker", canWork: false, canReview: true), Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(worker.Id, Roles("Worker", canWork: false, canReview: true), ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.CreateAsync(TestCardInput.Create("Card", workerAgentId: worker.Id), Token));
 
@@ -42,7 +42,7 @@ public sealed class CardServiceReferenceRaceTests
 		await using PipelineRig rig = new(interceptor);
 		Agent reviewer = await TestData.AddAgentAsync(rig.Database, "Reviewer", canWork: true, canReview: true);
 		CardInput input = await TestCardInput.CreateAsync(rig.Database, "Card", reviewerAgentId: reviewer.Id);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(reviewer.Id, Roles("Reviewer", canWork: true, canReview: false), Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(reviewer.Id, Roles("Reviewer", canWork: true, canReview: false), ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.CreateAsync(input, Token));
 
@@ -57,7 +57,7 @@ public sealed class CardServiceReferenceRaceTests
 		ConcurrentWriteInterceptor interceptor = ConcurrentWriteInterceptor.BeforeTransaction();
 		await using PipelineRig rig = new(interceptor);
 		Agent worker = await TestData.AddAgentAsync(rig.Database, "Worker", canWork: true, canReview: false);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(worker.Id, Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(worker.Id, ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.CreateAsync(TestCardInput.Create("Card", workerAgentId: worker.Id), Token));
 
@@ -73,7 +73,7 @@ public sealed class CardServiceReferenceRaceTests
 		await using PipelineRig rig = new(interceptor);
 		Agent reviewer = await TestData.AddAgentAsync(rig.Database, "Reviewer", canWork: false, canReview: true);
 		CardInput input = await TestCardInput.CreateAsync(rig.Database, "Card", reviewerAgentId: reviewer.Id);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(reviewer.Id, Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(reviewer.Id, ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.CreateAsync(input, Token));
 
@@ -106,7 +106,7 @@ public sealed class CardServiceReferenceRaceTests
 		Agent current = await TestData.AddAgentAsync(rig.Database, "Current", canWork: true, canReview: false);
 		Agent next = await TestData.AddAgentAsync(rig.Database, "Next", canWork: true, canReview: true);
 		WorkCard card = await rig.CreateCardAsync("Card", current.Id);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(next.Id, Roles("Next", canWork: false, canReview: true), Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(next.Id, Roles("Next", canWork: false, canReview: true), ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.UpdateAsync(card.Id, TestCardInput.Create("Renamed", workerAgentId: next.Id), Token));
 
@@ -125,7 +125,7 @@ public sealed class CardServiceReferenceRaceTests
 		Agent reviewer = await TestData.AddAgentAsync(rig.Database, "Reviewer", canWork: false, canReview: true);
 		WorkCard card = await rig.CreateCardAsync("Card");
 		CardInput input = await TestCardInput.CreateAsync(rig.Database, "Card", reviewerAgentId: reviewer.Id);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(reviewer.Id, Roles("Reviewer", canWork: false, canReview: false), Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.UpdateAsync(reviewer.Id, Roles("Reviewer", canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.UpdateAsync(card.Id, input, Token));
 
@@ -145,7 +145,7 @@ public sealed class CardServiceReferenceRaceTests
 		Agent current = await TestData.AddAgentAsync(rig.Database, "Current", canWork: true, canReview: false);
 		Agent next = await TestData.AddAgentAsync(rig.Database, "Next", canWork: true, canReview: false);
 		WorkCard card = await rig.CreateCardAsync("Card", current.Id);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(next.Id, Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(next.Id, ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.UpdateAsync(card.Id, TestCardInput.Create("Renamed", workerAgentId: next.Id), Token));
 
@@ -164,7 +164,7 @@ public sealed class CardServiceReferenceRaceTests
 		Agent reviewer = await TestData.AddAgentAsync(rig.Database, "Reviewer", canWork: false, canReview: true);
 		WorkCard card = await rig.CreateCardAsync("Card");
 		CardInput input = await TestCardInput.CreateAsync(rig.Database, "Renamed", reviewerAgentId: reviewer.Id);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(reviewer.Id, Token)));
+		interceptor.Arm(async () => ResultAssert.Succeeded(await rig.Agents.DeleteAsync(reviewer.Id, ChallengerRemovalConsent.NotConfirmed, Token)));
 
 		string message = ResultAssert.Failed(await rig.Cards.UpdateAsync(card.Id, input, Token));
 

@@ -42,6 +42,14 @@ public static class RoundKindExtensions
 	/// <returns><see langword="true"/> for review, challenge, and proof check rounds.</returns>
 	public static bool JudgesWork(this RoundKind kind)
 	{
-		return kind is RoundKind.Review or RoundKind.Challenge or RoundKind.ProofCheck;
+		return kind.BelongsToReviewer() || kind == RoundKind.Challenge;
+	}
+
+	/// <summary>Determines whether rounds of a kind are run by the card's reviewer. What they say and produce is kept from the challenger, which judges the work for itself.</summary>
+	/// <param name="kind">The round kind.</param>
+	/// <returns><see langword="true"/> for review and proof check rounds.</returns>
+	public static bool BelongsToReviewer(this RoundKind kind)
+	{
+		return kind is RoundKind.Review or RoundKind.ProofCheck;
 	}
 }

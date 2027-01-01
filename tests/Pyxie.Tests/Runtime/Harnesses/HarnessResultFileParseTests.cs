@@ -139,12 +139,12 @@ public sealed class HarnessResultFileParseTests
 	}
 
 	[Fact]
-	public void Parse_AFindingWithProof_IsChallengedAndItsReportEndsWithTheProof()
+	public void Parse_AFindingWithProof_IsChallengedAndKeepsTheReportAndTheProofApart()
 	{
 		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse("""{"outcome": "challenged", "note": "Empty names crash", "report": "Saving fails.", "Proof": "Run repro.sh: exit code 1."}""", RoundKind.Challenge);
 
 		Assert.Null(problem);
-		Assert.Equal(new RoundVerdict(RoundResult.Failed, "Empty names crash", "Saving fails.\n\n## Proof\n\nRun repro.sh: exit code 1."), verdict);
+		Assert.Equal(new RoundVerdict(RoundResult.Failed, "Empty names crash", "Saving fails.") { Proof = "Run repro.sh: exit code 1." }, verdict);
 	}
 
 	[Theory]
@@ -171,7 +171,7 @@ public sealed class HarnessResultFileParseTests
 	{
 		(RoundVerdict? verdict, _) = HarnessResultFile.Parse($$"""{"outcome": "challenged", "note": "n", "proof": {{proof}} }""", RoundKind.Challenge);
 
-		Assert.Equal(new RoundVerdict(RoundResult.Failed, "n", "## Proof\n\n" + proof), verdict);
+		Assert.Equal(new RoundVerdict(RoundResult.Failed, "n", null) { Proof = proof }, verdict);
 	}
 
 	[Theory]
@@ -183,6 +183,25 @@ public sealed class HarnessResultFileParseTests
 		(RoundVerdict? verdict, _) = HarnessResultFile.Parse($$"""{"outcome": "{{word}}", "note": "n", "report": "r", "proof": "p"}""", kind);
 
 		Assert.Equal(new RoundVerdict(expected, "n", "r"), verdict);
+	}
+
+	// Which of the two the agent meant is a guess, and guessing wrong merges work somebody proved to be broken.
+	[Theory]
+	[InlineData(RoundKind.Challenge, "proof", """{"outcome": "challenged", "note": "n", "proof": null, "Proof": "reproduction steps"}""")]
+	[InlineData(RoundKind.Challenge, "proof", """{"outcome": "challenged", "note": "n", "proof": "reproduction steps", "Proof": null}""")]
+	[InlineData(RoundKind.Challenge, "proof", """{"outcome": "challenged", "note": "n", "proof": "the same", "proof": "the same"}""")]
+	[InlineData(RoundKind.Challenge, "outcome", """{"outcome": "held", "OUTCOME": "challenged", "proof": "p"}""")]
+	[InlineData(RoundKind.Challenge, "outcome", """{"outcome": "nonsense", "Outcome": "held"}""")]
+	[InlineData(RoundKind.ProofCheck, "outcome", """{"outcome": "dismissed", "outcome": "upheld"}""")]
+	[InlineData(RoundKind.Review, "note", """{"Note": "a", "outcome": "approved", "note": "b"}""")]
+	[InlineData(RoundKind.Work, "report", """{"outcome": "completed", "report": "a", "rep\u006frt": "b"}""")]
+	[InlineData(RoundKind.Work, "proof", """{"outcome": "completed", "proof": null, "PROOF": null}""")]
+	public void Parse_RefusesAFieldGivenMoreThanOnceWhateverItsCaseAndValues_AndNamesIt(RoundKind kind, string field, string json)
+	{
+		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse(json, kind);
+
+		Assert.Null(verdict);
+		Assert.Equal($"{PipelineContract.ResultFile} has \"{field}\" more than once.", problem);
 	}
 
 	[Fact]
@@ -215,7 +234,7 @@ public sealed class HarnessResultFileParseTests
 	[Fact]
 	public void Parse_IgnoresPropertiesItDoesNotKnow()
 	{
-		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse("""{"outcome": "approved", "tokens": 12, "extra": {"a": [1, 2]}}""", RoundKind.Review);
+		(RoundVerdict? verdict, string? problem) = HarnessResultFile.Parse("""{"outcome": "approved", "tokens": 12, "tokens": 13, "extra": {"note": 1, "note": [1, 2]}, "Extra": 1}""", RoundKind.Review);
 
 		Assert.Null(problem);
 		Assert.Equal(new RoundVerdict(RoundResult.Succeeded, null, null), verdict);

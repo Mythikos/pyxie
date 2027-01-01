@@ -58,14 +58,14 @@ public sealed class HarnessRunnerOutcomeTests
 	}
 
 	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
-	public async Task RunAsync_AFindingWithProof_IsChallengedWithTheProofInTheReport()
+	public async Task RunAsync_AFindingWithProof_IsChallengedWithTheReportAndTheProofApart()
 	{
 		await using HarnessRig rig = await HarnessRig.CreateAsync();
 		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Challenger", HarnessKind.Other, "--outcome", "challenged", "--note", Note, "--report", Report, "--proof", "the proof");
 
 		RoundVerdict verdict = await rig.RunAsync(agent, RoundKind.Challenge);
 
-		Assert.Equal(new RoundVerdict(RoundResult.Failed, Note, $"{Report}\n\n## Proof\n\nthe proof"), verdict);
+		Assert.Equal(new RoundVerdict(RoundResult.Failed, Note, Report) { Proof = "the proof" }, verdict);
 	}
 
 	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]

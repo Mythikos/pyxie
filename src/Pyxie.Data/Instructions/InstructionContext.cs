@@ -37,20 +37,20 @@ internal static class InstructionContext
 
 		if (kind == RoundKind.Review)
 		{
-			values["RESOLUTION"] = resolved ? Quote(latestChange) : string.Empty;
-			values["WORK_TO_REVIEW"] = resolved ? string.Empty : Quote(work);
-			values["CARD_WORK"] = resolved ? Quote(work, followingResolution: true) : string.Empty;
+			values["RESOLUTION"] = resolved ? Quote(latestChange) : InstructionPart.Empty;
+			values["WORK_TO_REVIEW"] = resolved ? InstructionPart.Empty : Quote(work);
+			values["CARD_WORK"] = resolved ? Quote(work, followingResolution: true) : InstructionPart.Empty;
 			values["GATE_RESULTS"] = Quote(gates, resolved);
 			values["PREVIOUS_FINDINGS"] = PreviousFindings(history, resolved);
 			return values;
 		}
 
 		CardRound? last = history.LastOrDefault();
-		values["UNFINISHED_ATTEMPT"] = last?.Kind == kind && last.Outcome is RoundOutcome.Errored or RoundOutcome.Blocked or RoundOutcome.Interrupted ? Quote(last) : string.Empty;
+		values["UNFINISHED_ATTEMPT"] = last?.Kind == kind && last.Outcome is RoundOutcome.Errored or RoundOutcome.Blocked or RoundOutcome.Interrupted ? Quote(last) : InstructionPart.Empty;
 		if (kind == RoundKind.Challenge)
 		{
 			// The challenger judges the work for itself: nothing here comes from a review or a proof check but whether each earlier finding was upheld or dismissed.
-			values["RESOLUTION"] = resolved ? Quote(latestChange) : string.Empty;
+			values["RESOLUTION"] = resolved ? Quote(latestChange) : InstructionPart.Empty;
 			values["CARD_WORK"] = Quote(work, resolved);
 			values["GATE_RESULTS"] = Quote(gates, resolved);
 			values["PREVIOUS_CHALLENGES"] = PreviousChallenges(history);
@@ -107,7 +107,12 @@ internal static class InstructionContext
 		const int maxFindings = 5;
 		CardRound[] findings = [.. history.Where(round => round.Outcome is RoundOutcome.Challenged or RoundOutcome.Unproven)];
 
-		return new InstructionValue([.. findings.TakeLast(maxFindings).Select(finding => $"{RulingText(finding, history)} {Quote(finding, maxLength: 6_000, headLength: 2_000)}")]);
+		return new InstructionValue(findings.TakeLast(maxFindings).Select(finding =>
+		{
+			InstructionPart quote = Quote(finding, maxLength: 6_000, headLength: 2_000);
+
+			return quote with { Text = $"{RulingText(finding, history)} {quote.Text}" };
+		}));
 	}
 
 	private static string RulingText(CardRound finding, List<CardRound> history)
@@ -127,20 +132,21 @@ internal static class InstructionContext
 
 	private static List<CardRound> WithoutReviews(List<CardRound> history)
 	{
-		return [.. history.Where(round => round.Kind is not (RoundKind.Review or RoundKind.ProofCheck))];
+		return [.. history.Where(round => !round.Kind.BelongsToReviewer())];
 	}
 
 	// Four reports compete for space after a resolution. Keep the resolution itself at the larger cap.
-	private static string Quote(CardRound? round, bool followingResolution)
+	private static InstructionPart Quote(CardRound? round, bool followingResolution)
 	{
 		return followingResolution ? Quote(round, maxLength: 10_000, headLength: 4_000) : Quote(round);
 	}
 
-	private static string Quote(CardRound? round, int maxLength = 15_000, int headLength = 5_000)
+	// A proven finding shares one quote's length with its proof. One recorded before proofs were stored on their own has the proof in its report and is quoted like any other round.
+	private static InstructionPart Quote(CardRound? round, int maxLength = 15_000, int headLength = 5_000)
 	{
 		if (round is null)
 		{
-			return string.Empty;
+			return InstructionPart.Empty;
 		}
 
 		StringBuilder text = new(Describe(round));
@@ -152,10 +158,10 @@ internal static class InstructionContext
 
 		if (!string.IsNullOrWhiteSpace(round.Report))
 		{
-			text.AppendLine().AppendLine().Append(round.Outcome == RoundOutcome.Challenged ? PipelineContract.ExcerptFinding(round.Report, maxLength) : ReportText.Excerpt(round.Report, maxLength, headLength));
+			text.AppendLine().AppendLine().Append(round.Proof is null ? ReportText.Excerpt(round.Report, maxLength, headLength) : round.Report);
 		}
 
-		return text.ToString();
+		return round.Proof is null ? new InstructionPart(text.ToString()) : new InstructionPart(text.ToString(), round.Proof).Shorten(maxLength);
 	}
 
 	private static string History(List<CardRound> history)

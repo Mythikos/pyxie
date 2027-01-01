@@ -1,3 +1,6 @@
+using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
+
 using Microsoft.Extensions.DependencyInjection;
 
 using Pyxie.Data.Entities;
@@ -9,6 +12,7 @@ using Pyxie.Tests.Support;
 using Pyxie.Tests.Web.Rendering;
 using Pyxie.Web.Components.Controls;
 using Pyxie.Web.Components.Pages;
+using Pyxie.Web.Components.Settings;
 
 using Xunit;
 
@@ -168,6 +172,97 @@ public sealed class InstructionSettingsEditorTests
 
 		Assert.Equal(0, (await services.GetRequiredService<IInstructionSettingsService>().GetAsync(Token)).Version);
 		Assert.Contains(await page.AlertsAsync(), message => message.Contains("project", StringComparison.OrdinalIgnoreCase));
+	}
+
+	[Fact]
+	public async Task ChoosingTheChallengeSettingChangesBothPreviewsAndLeavesTheDraftAlone()
+	{
+		await using TestDatabase database = new();
+		await using ServiceProvider services = SettingsTransferHost.CreateServices(database);
+		await using GateInteractiveHost page = new(services);
+		await page.StartAsync<Settings>();
+		await SwitchRoleAsync(page, RoundKind.Challenge);
+		Select<CardChallenge> select = Assert.Single(await page.FindComponentsAsync<Select<CardChallenge>>());
+		Assert.Equal(CardChallenge.ChallengersChoice, select.Value);
+		await page.FindOptionAsync("Challenger's choice");
+		Assert.Empty(await page.FindElementsAsync("div", option => option.Text == "Never" && option.Attribute("role") == "option"));
+		Assert.Equal((true, false), await PreviewedSectionsAsync(page, InstructionTemplates.Default.Challenger));
+
+		await page.ClickAsync(await page.FindOptionAsync("Always"));
+
+		Assert.Equal((false, true), await PreviewedSectionsAsync(page, InstructionTemplates.Default.Challenger));
+		Assert.False((await page.FindButtonAsync("Save instructions")).IsClickable, "What the preview shows is no change to the draft.");
+
+		const string draft = "{#CAN_DECLINE}- `declined`: unsaved{/CAN_DECLINE}{#MUST_CHALLENGE}This card is always challenged, unsaved{/MUST_CHALLENGE}";
+		await page.RaiseComponentEventAsync<Markdown, string>(editor => editor.ValueChanged, draft);
+		await page.ClickAsync(await page.FindOptionAsync("Challenger's choice"));
+		Assert.Equal((true, false), await PreviewedSectionsAsync(page, draft));
+		await page.ClickAsync(await page.FindOptionAsync("Always"));
+		Assert.Equal((false, true), await PreviewedSectionsAsync(page, draft));
+		Assert.Equal(draft, Assert.Single(await page.FindComponentsAsync<Markdown>()).Value);
+
+		await page.RaiseComponentEventAsync<Select<CardChallenge>, CardChallenge>(choice => choice.ValueChanged, CardChallenge.Never);
+		Assert.Equal((false, true), await PreviewedSectionsAsync(page, draft));
+	}
+
+	// The Markdown editor renders its own preview only when the text changes, so an open one is asked to follow what the selects say.
+	[Fact]
+	public async Task ChoosingTheSampleRoundOrTheChallengeSettingRefreshesTheMarkdownEditorsOwnPreview()
+	{
+		await using TestDatabase database = new();
+		ModuleJsRuntime browser = new();
+		await using ServiceProvider services = GateRenderHost.CreateServices(database, jsRuntime: browser);
+		await using GateInteractiveHost page = new(services);
+		await page.StartAsync<RoleInstructionEditor>(new Dictionary<string, object?> { ["Kind"] = RoundKind.Challenge, ["Template"] = "Break it", ["SavedTemplate"] = "Break it" });
+		Assert.Empty(browser.CallsTo("refreshPreview"));
+
+		await page.ClickAsync(await page.FindOptionAsync("Always"));
+		Assert.Single(browser.CallsTo("refreshPreview"));
+
+		await page.ClickAsync(await page.FindOptionAsync("After a setback"));
+		Assert.Equal(2, browser.CallsTo("refreshPreview").Count);
+	}
+
+	[Theory]
+	[InlineData(RoundKind.Work)]
+	[InlineData(RoundKind.Review)]
+	public async Task OnlyTheChallengerHasAChallengeSettingToPreview(RoundKind kind)
+	{
+		await using TestDatabase database = new();
+		await using ServiceProvider services = SettingsTransferHost.CreateServices(database);
+		await using GateInteractiveHost page = new(services);
+		await page.StartAsync<Settings>();
+		await SwitchRoleAsync(page, kind);
+
+		Assert.Empty(await page.FindComponentsAsync<Select<CardChallenge>>());
+		await page.FindOptionAsync("First attempt");
+	}
+
+	[Theory]
+	[InlineData(RoundKind.Work, false)]
+	[InlineData(RoundKind.Review, false)]
+	[InlineData(RoundKind.Challenge, true)]
+	public async Task TheChallengeSettingIsNamedForAScreenReaderWhereItIsShown(RoundKind kind, bool shown)
+	{
+		await using TestDatabase database = new();
+		string html = await GateRenderHost.RenderAsync<RoleInstructionEditor>(database, new Dictionary<string, object?> { ["Kind"] = kind, ["Template"] = "Do it", ["SavedTemplate"] = "Do it" });
+
+		Assert.Equal(shown ? 1 : 0, Regex.Count(html, "<label id=\"instruction-challenge-label\"[^>]*>Challenge</label>"));
+		Assert.Equal(shown ? 1 : 0, Regex.Count(html, "<input\\b[^>]*role=\"combobox\"[^>]*aria-labelledby=\"instruction-challenge-label\""));
+		Assert.Equal(shown ? 2 : 1, Regex.Count(html, "role=\"combobox\""));
+	}
+
+	// Whether the preview pane shows the section of a card whose challenger may decline, and that of one that is always challenged. The Markdown editor's own preview must show the same.
+	private static async Task<(bool CanDecline, bool MustChallenge)> PreviewedSectionsAsync(GateInteractiveHost page, string draft)
+	{
+		const string declined = "- `declined`:";
+		const string always = "This card is always challenged";
+		string pane = Assert.Single(await page.FindElementsAsync("pre", pre => pre.Attribute("class") == "instruction-preview" && (pre.Text.Contains(declined, StringComparison.Ordinal) || pre.Text.Contains(always, StringComparison.Ordinal)))).Text;
+		string editor = await Assert.Single(await page.FindComponentsAsync<Markdown>()).PreviewRender(draft);
+		(bool, bool) shown = (pane.Contains(declined, StringComparison.Ordinal), pane.Contains(always, StringComparison.Ordinal));
+		Assert.Equal(shown, (editor.Contains(HtmlEncoder.Default.Encode(declined), StringComparison.Ordinal), editor.Contains(always, StringComparison.Ordinal)));
+
+		return shown;
 	}
 
 	private static async Task SwitchRoleAsync(GateInteractiveHost page, RoundKind kind)

@@ -4,8 +4,10 @@ using Microsoft.JSInterop;
 using Pyxie.Data.Entities;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
+using Pyxie.Data.Services.ReadModels;
 using Pyxie.Data.Services.Results;
 using Pyxie.Runtime.Orchestration;
+using Pyxie.Web.Components.Settings.Models;
 
 namespace Pyxie.Web.Components.Settings;
 
@@ -26,7 +28,10 @@ public partial class AgentTable : IDisposable
 	private string? _error;
 
 	// What None for the challenger would do to cards, while the person has not said whether to do it. The None radio shows as chosen meanwhile.
-	private string? _challengerNotice;
+	private readonly ChallengerRemovalQuestion _removal = new() { OnlyTakesTheRole = true };
+
+	// The first question leaves the focus on the radio, so the arrow keys can move on. One that follows Confirm takes it, because Confirm had it.
+	private bool _focusQuestion;
 	private bool _focusChallenger;
 
 	// The rows are keyed with this number, which grows whenever a write was refused. A checkbox or a radio a person pressed shows the new state in the browser, and when the stored state stays as it was nothing tells the browser to take it back, so the rows are created again and show what is stored.
@@ -34,8 +39,7 @@ public partial class AgentTable : IDisposable
 
 	internal bool IsEditing => _editorVisible || _busy;
 
-	// Another way to lose the challenger, such as the editor or another tab, answers the question.
-	private bool IsConfirmingNoChallenger => _challengerNotice is not null && _agents.Any(agent => agent.CanChallenge);
+	private int? ShownChallengerId => _agents.FirstOrDefault(agent => agent.CanChallenge)?.Id;
 
 	/// <summary>Gets or sets the agent service, supplied by the framework.</summary>
 	[Inject]
@@ -67,7 +71,7 @@ public partial class AgentTable : IDisposable
 		}
 
 		_focusChallenger = false;
-		if (!_challengerRadios.TryGetValue(_agents.FirstOrDefault(agent => agent.CanChallenge)?.Id ?? NoAgent, out ElementReference radio))
+		if (!_challengerRadios.TryGetValue(ShownChallengerId ?? NoAgent, out ElementReference radio))
 		{
 			return;
 		}
@@ -91,6 +95,12 @@ public partial class AgentTable : IDisposable
 		try
 		{
 			_agents = await AgentService.ListAsync(_cts.Token);
+
+			// The question is about the challenger the table showed. Once it shows another or none, as after the editor or another tab changed it, there is nothing left to answer.
+			if (_removal.Asked is ChallengerRemoval asked && asked.AgentId != ShownChallengerId)
+			{
+				_removal.Clear();
+			}
 		}
 		catch (OperationCanceledException) when (_cts.IsCancellationRequested)
 		{
@@ -136,82 +146,81 @@ public partial class AgentTable : IDisposable
 	// Only one agent resolves merge conflicts, so choosing one takes the role from the agent that had it, and None takes it from whoever has it.
 	private async Task SetMergeAgentAsync(int? agentId)
 	{
-		await RunAsync(() => AgentService.SetMergeAgentAsync(agentId, _cts.Token));
+		await RunAsync(async () => await AgentService.SetMergeAgentAsync(agentId, _cts.Token));
 	}
 
-	// The challenger is chosen the same way, and choosing one is also an answer to the question None asked.
-	private async Task SetChallengerAsync(int agentId)
+	// The challenger is chosen the same way, except that the role is taken only from the challenger the table showed when the radio was pressed. Choosing one is also an answer to the question None asked.
+	private async Task SetChallengerAsync(int agentId, int? shownChallengerId)
 	{
-		_challengerNotice = null;
-		await RunAsync(() => AgentService.SetChallengerAsync(agentId, _cts.Token));
+		_removal.Clear();
+		await RunChallengerAsync(async () => await AgentService.SetChallengerAsync(agentId, shownChallengerId, ChallengerRemovalConsent.NotConfirmed, _cts.Token));
 	}
 
-	// None is refused while a card must always be challenged, and waits for the person to confirm it when it would change cards.
-	private async Task ClearChallengerAsync()
+	// None takes the role from the challenger the table showed when it was pressed, and from no other agent. It is refused while a card must always be challenged, and waits for the person to confirm it when it would change cards. A table that showed no challenger only reads the agents again.
+	private async Task ClearChallengerAsync(int? shownChallengerId)
 	{
-		_challengerNotice = null;
-		await ExecuteAsync(async () =>
-		{
-			ServiceResult<string?> preview = await AgentService.PreviewClearingChallengerAsync(_cts.Token);
-			if (!preview.Succeeded)
-			{
-				Report(ServiceResult.Failure(preview.Error ?? "The challenger could not be removed."));
-			}
-			else if (preview.Value is string notice)
-			{
-				_challengerNotice = notice;
-			}
-			else
-			{
-				Report(await AgentService.SetChallengerAsync(null, _cts.Token));
-			}
-		});
+		_removal.Clear();
+		_focusQuestion = false;
+		await RunChallengerAsync(async () => shownChallengerId is int agentId ? await _removal.AskOrWriteAsync(AgentService, agentId, consent => WriteNoChallengerAsync(agentId, consent), _cts.Token) : null);
+	}
+
+	// A refusal creates the rows again, and with them the radio that was pressed and had the focus, so the focus goes to the radio of the challenger the project still has.
+	private async Task RunChallengerAsync(Func<Task<ServiceResult?>> write)
+	{
+		int revision = _revision;
+		await RunAsync(write);
+		_focusChallenger = _revision != revision;
 	}
 
 	// The rows are created again, so the radios go back from None to the challenger the project still has.
 	private void CancelNoChallenger()
 	{
-		if (_busy || !IsConfirmingNoChallenger)
+		if (_busy || _removal.Asked is null)
 		{
 			return;
 		}
 
-		_challengerNotice = null;
+		_removal.Clear();
 		_revision++;
 		_focusChallenger = true;
 	}
 
 	private async Task ConfirmNoChallengerAsync()
 	{
-		if (_busy || !IsConfirmingNoChallenger)
+		if (_busy || _removal.Asked is not ChallengerRemoval asked)
 		{
 			return;
 		}
 
-		_challengerNotice = null;
-		await RunAsync(() => AgentService.SetChallengerAsync(null, _cts.Token));
-		_focusChallenger = true;
+		_focusQuestion = true;
+		await RunAsync(() => _removal.WriteAsync(AgentService, asked.AgentId, consent => WriteNoChallengerAsync(asked.AgentId, consent), _cts.Token));
+		_focusChallenger = _removal.Asked is null;
 	}
 
-	private async Task<ServiceResult> UpdateAsync(Agent agent, AgentInput input)
+	private Task<ServiceResult> WriteNoChallengerAsync(int agentId, ChallengerRemovalConsent consent)
 	{
-		ServiceResult<Agent> result = await AgentService.UpdateIfCurrentAsync(agent.Id, input, SettingsRevision.Of(agent), _cts.Token);
+		return AgentService.SetChallengerAsync(null, agentId, consent, _cts.Token);
+	}
+
+	private async Task<ServiceResult?> UpdateAsync(Agent agent, AgentInput input)
+	{
+		ServiceResult<Agent> result = await AgentService.UpdateIfCurrentAsync(agent.Id, input, SettingsRevision.Of(agent), ChallengerRemovalConsent.NotConfirmed, _cts.Token);
 
 		return result.Succeeded ? ServiceResult.Success() : ServiceResult.Failure(result.Error ?? "The agent could not be saved.");
 	}
 
-	private async Task RunAsync(Func<Task<ServiceResult>> write)
+	// Nothing is reported when nothing was written because the person is asked first. A refusal shows its message, and the rows are created again to show what is stored, which also ends a question whose None radio they reset.
+	private void Report(ServiceResult? result)
 	{
-		await ExecuteAsync(async () => Report(await write()));
-	}
+		if (result is null)
+		{
+			return;
+		}
 
-	// A refusal shows its message, and the rows are created again to show what is stored, which also ends a question whose None radio they reset.
-	private void Report(ServiceResult result)
-	{
 		if (!result.Succeeded)
 		{
 			_error = result.Error;
-			_challengerNotice = null;
+			_removal.Clear();
 			_revision++;
 		}
 		else
@@ -222,7 +231,7 @@ public partial class AgentTable : IDisposable
 	}
 
 	// Whatever the outcome, the list is read again so the table shows what the database holds.
-	private async Task ExecuteAsync(Func<Task> action)
+	private async Task RunAsync(Func<Task<ServiceResult?>> write)
 	{
 		using var lease = AcquireProject(out _error);
 		if (lease is null)
@@ -235,7 +244,7 @@ public partial class AgentTable : IDisposable
 
 		try
 		{
-			await action();
+			Report(await write());
 			await LoadAsync();
 		}
 		catch (OperationCanceledException) when (_cts.IsCancellationRequested)

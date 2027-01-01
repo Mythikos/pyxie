@@ -103,7 +103,7 @@ public sealed class CardServiceChallengeTests
 		await AddChallengerAsync(database);
 		CardInput input = await InputAsync(database, challenge);
 		AgentService agents = new(database.ContextFactory, database.Clock);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await agents.SetChallengerAsync(null, Token)));
+		interceptor.Arm(() => agents.ReplaceChallengerAsync(null));
 
 		var result = await new CardService(database.ContextFactory, database.Clock).CreateAsync(input, Token);
 
@@ -128,7 +128,7 @@ public sealed class CardServiceChallengeTests
 		WorkCard card = await TestData.AddCardAsync(database, "Card");
 		CardInput input = await InputAsync(database, CardChallenge.Always);
 		AgentService agents = new(database.ContextFactory, database.Clock);
-		interceptor.Arm(async () => ResultAssert.Succeeded(await agents.SetChallengerAsync(null, Token)));
+		interceptor.Arm(() => agents.ReplaceChallengerAsync(null));
 
 		Assert.Equal(NoChallengerMessage, ResultAssert.Failed(await new CardService(database.ContextFactory, database.Clock).UpdateAsync(card.Id, input, Token)));
 

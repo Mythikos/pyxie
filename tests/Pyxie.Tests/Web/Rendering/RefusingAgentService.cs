@@ -1,6 +1,7 @@
 using Pyxie.Data.Entities;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
+using Pyxie.Data.Services.ReadModels;
 using Pyxie.Data.Services.Results;
 
 namespace Pyxie.Tests.Web.Rendering;
@@ -35,10 +36,10 @@ internal sealed class RefusingAgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
-	public Task<ServiceResult<Agent>> UpdateAsync(int id, AgentInput input, CancellationToken cancellationToken) => UpdateIfCurrentAsync(id, input, null, cancellationToken);
+	public Task<ServiceResult<Agent>> UpdateAsync(int id, AgentInput input, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken) => UpdateIfCurrentAsync(id, input, null, challengerRemoval, cancellationToken);
 
 	/// <inheritdoc/>
-	public Task<ServiceResult<Agent>> UpdateIfCurrentAsync(int id, AgentInput input, string? expectedRevision, CancellationToken cancellationToken)
+	public Task<ServiceResult<Agent>> UpdateIfCurrentAsync(int id, AgentInput input, string? expectedRevision, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken)
 	{
 		Requests.Add(input);
 
@@ -52,22 +53,22 @@ internal sealed class RefusingAgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
-	public Task<ServiceResult> SetChallengerAsync(int? agentId, CancellationToken cancellationToken)
+	public Task<ServiceResult> SetChallengerAsync(int? agentId, int? expectedChallengerId, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken)
 	{
 		return Task.FromResult(ServiceResult.Failure(_message));
 	}
 
 	/// <inheritdoc/>
-	public Task<ServiceResult<string?>> PreviewClearingChallengerAsync(CancellationToken cancellationToken)
+	public Task<ServiceResult<ChallengerRemoval>> PreviewClearingChallengerAsync(int agentId, CancellationToken cancellationToken)
 	{
-		return Task.FromResult(ServiceResult<string?>.Failure(_message));
+		return Task.FromResult(ServiceResult<ChallengerRemoval>.Failure(_message));
 	}
 
 	/// <inheritdoc/>
-	public Task<ServiceResult> DeleteAsync(int id, CancellationToken cancellationToken) => DeleteIfCurrentAsync(id, null, cancellationToken);
+	public Task<ServiceResult> DeleteAsync(int id, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken) => DeleteIfCurrentAsync(id, null, challengerRemoval, cancellationToken);
 
 	/// <inheritdoc/>
-	public Task<ServiceResult> DeleteIfCurrentAsync(int id, string? expectedRevision, CancellationToken cancellationToken)
+	public Task<ServiceResult> DeleteIfCurrentAsync(int id, string? expectedRevision, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken)
 	{
 		return Task.FromResult(ServiceResult.Failure(_message));
 	}

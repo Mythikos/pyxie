@@ -115,10 +115,11 @@ public sealed class PipelineRig : IAsyncDisposable
 	/// <param name="result">What happened.</param>
 	/// <param name="note">The note, if any.</param>
 	/// <param name="report">The report, if any.</param>
+	/// <param name="proof">The proof of a challenger's finding, if any.</param>
 	/// <returns>The next round, or <see langword="null"/> when the card's run ended.</returns>
-	public async Task<PipelineWork?> RecordAsync(PipelineWork work, RoundResult result, string? note = null, string? report = null)
+	public async Task<PipelineWork?> RecordAsync(PipelineWork work, RoundResult result, string? note = null, string? report = null, string? proof = null)
 	{
-		return ResultAssert.SucceededWithOptionalValue(await Pipeline.RecordResultAsync(work.RoundId, result, new RoundReport(note, report), Token));
+		return ResultAssert.SucceededWithOptionalValue(await Pipeline.RecordResultAsync(work.RoundId, result, new RoundReport(note, report) { Proof = proof }, Token));
 	}
 
 	/// <summary>Records a successful result and asserts that another round followed.</summary>

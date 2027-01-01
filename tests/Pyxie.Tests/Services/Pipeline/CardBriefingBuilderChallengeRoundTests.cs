@@ -29,7 +29,7 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 			TestRound.Create(3, RoundKind.Review, RoundOutcome.Rejected, "Rita", "SECRETREJECTION", "SECRETREJECTIONREPORT"),
 			TestRound.Create(4, RoundKind.Work, RoundOutcome.Completed, "Wanda", "SECONDWORKNOTE", "SECONDWORKREPORT"),
 			TestRound.Create(5, RoundKind.Review, RoundOutcome.Approved, "Rita", "SECRETAPPROVAL", "SECRETAPPROVALREPORT"),
-			TestRound.Create(6, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "UPHELDFINDING", "UPHELDPROOF"),
+			TestRound.Create(6, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "UPHELDFINDING", proof: "UPHELDPROOF"),
 			TestRound.Create(7, RoundKind.ProofCheck, RoundOutcome.Upheld, "Rita", "SECRETRULING", "SECRETRULINGREPORT"),
 			TestRound.Create(8, RoundKind.Work, RoundOutcome.Completed, "Wanda", "THIRDWORKNOTE", "THIRDWORKREPORT"),
 			TestRound.Create(9, RoundKind.Gate, RoundOutcome.Passed, report: "LASTGATEREPORT"),
@@ -68,7 +68,7 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 
 		string briefing = Build(Card(), RoundKind.Challenge, history);
 
-		string earlier = BriefingSections.Get(briefing, "Earlier challenges");
+		string earlier = BriefingSections.GetUntil(briefing, "Earlier challenges", "History");
 		Assert.Contains("Upheld: Round 6", earlier, StringComparison.Ordinal);
 		Assert.Contains("Dismissed: Round 12", earlier, StringComparison.Ordinal);
 		Assert.Contains("Not proven: Round 16", earlier, StringComparison.Ordinal);
@@ -93,34 +93,81 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 	public void Build_OfAProofCheck_QuotesTheLatestFindingWithItsProof()
 	{
 		string proof = "HEAD" + new string('x', 20_000) + "TAIL";
-		CardRound[] history = [.. History(), TestRound.Create(12, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "LATESTFINDING", proof)];
+		CardRound[] history = [.. History(), TestRound.Create(12, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "LATESTFINDING", proof: proof)];
 
 		string finding = BriefingSections.Get(Build(Card(), RoundKind.ProofCheck, history), "The finding");
+		string quoted = BriefingSections.Get(Build(Card(), RoundKind.ProofCheck, history), "Proof");
 
 		Assert.Contains("LATESTFINDING", finding, StringComparison.Ordinal);
-		Assert.Contains(proof, finding, StringComparison.Ordinal);
+		Assert.Contains(proof, quoted, StringComparison.Ordinal);
 		Assert.DoesNotContain("UPHELDFINDING", finding, StringComparison.Ordinal);
 	}
 
 	[Fact]
-	public void Build_AfterALongFindingWithALongProof_KeepsTheStartAndTheEndOfBothForTheProofCheckAndTheWorker()
+	public void Build_OfAProofCheckOrAChallenge_SaysWhatToDoAboutFilesThatAreNotSupplied()
 	{
-		(RoundResult _, string? report) = PipelineContract.WithProof(RoundKind.Challenge, RoundResult.Failed, "FINDSTART" + new string('f', 25_000) + "FINDEND", "PROOFSTART" + new string('p', 50_000) + "PROOFEND");
-		CardRound[] history = [.. History(), TestRound.Create(12, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "Note", report)];
+		string check = Build(Card(), RoundKind.ProofCheck, [.. History(), TestRound.Create(12, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "Finding", proof: "see repro.sh")]);
+
+		Assert.Contains("`notSupplied`", check, StringComparison.Ordinal);
+		Assert.Contains("`omittedEvidence`", check, StringComparison.Ordinal);
+		Assert.Contains("or does not mention it at all", check, StringComparison.Ordinal);
+		Assert.Contains("is not a reason to dismiss it", check, StringComparison.Ordinal);
+		Assert.Contains("report `blocked` and name the file", check, StringComparison.Ordinal);
+		Assert.Contains("Attach again any file from an earlier round that the proof relies on", Build(Card(), RoundKind.Challenge, History()), StringComparison.Ordinal);
+	}
+
+	// The finding has a proof heading of its own, in every line ending, which must not be mistaken for where the proof starts.
+	[Theory]
+	[InlineData("FINDSTART", 25_000, 50_000)]
+	[InlineData("FINDSTART\n\n## Proof\n\nin the finding", 25_000, 50_000)]
+	[InlineData("## Proof\n\nFINDSTART", 25_000, 50_000)]
+	[InlineData("FINDSTART\r\n\r\n## Proof\r\n\r\nin the finding", 100_000, 100_000)]
+	[InlineData("FINDSTART\n\n## Proof\n\nin the finding", 100, 100_000)]
+	[InlineData("FINDSTART\n\n## Proof\n\nin the finding", 100_000, 100)]
+	public void Build_AfterALongFindingWithALongProof_KeepsTheStartAndTheEndOfBothForEveryRoundThatQuotesIt(string findingStart, int findingLength, int proofLength)
+	{
+		CardRound[] history = [.. History(), TestRound.Create(12, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "Note", findingStart + new string('f', findingLength) + "FINDEND", proof: "PROOFSTART" + new string('p', proofLength) + "PROOFEND")];
+		CardRound[] upheld = [.. history, TestRound.Create(13, RoundKind.ProofCheck, RoundOutcome.Upheld, "Rita", "Valid")];
+		CardRound[] reworked = [.. upheld, TestRound.Create(14, RoundKind.Work, RoundOutcome.Completed, "Wanda")];
+
+		string[] briefings = [Build(Card(), RoundKind.ProofCheck, history), Build(Card(), RoundKind.Work, history), Build(Card(), RoundKind.Work, upheld), Build(Card(), RoundKind.Review, reworked), Build(Card(), RoundKind.Challenge, reworked)];
+
+		foreach (string briefing in briefings)
+		{
+			Assert.All(["FINDSTART", "FINDEND\n\n## Proof\n\nPROOFSTART", "PROOFEND"], text => Assert.Contains(text, briefing.ReplaceLineEndings("\n"), StringComparison.Ordinal));
+		}
+	}
+
+	[Theory]
+	[InlineData(25_000, 50_000, 10_000, 20_000)]
+	[InlineData(5_000, 50_000, 5_000, 25_000)]
+	[InlineData(50_000, 5_000, 25_000, 5_000)]
+	public void Build_OfAProofCheck_GivesAThirdToTheFindingAndTheRestToTheProofAndEitherWhatTheOtherLeaves(int findingLength, int proofLength, int expectedFinding, int expectedProof)
+	{
+		CardRound[] history = [TestRound.Create(1, RoundKind.Challenge, RoundOutcome.Challenged, report: new string('~', findingLength), proof: new string('^', proofLength))];
+
+		string briefing = Build(Card(), RoundKind.ProofCheck, history);
+
+		// What is not of either text is the headings, the line that names the round, and the markers of what was cut.
+		Assert.InRange(briefing.Count(character => character == '~'), expectedFinding - 200, expectedFinding);
+		Assert.InRange(briefing.Count(character => character == '^'), expectedProof - 200, expectedProof);
+	}
+
+	[Fact]
+	public void Build_OfAFindingRecordedWithTheProofInItsReport_QuotesItAsAnOrdinaryReport()
+	{
+		string report = "FINDSTART" + new string('f', 20_000) + "\n\n## Proof\n\nPROOFSTART" + new string('p', 20_000) + "PROOFEND";
+		CardRound[] history = [TestRound.Create(1, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "Note", report)];
 
 		string check = Build(Card(), RoundKind.ProofCheck, history);
-		string work = Build(Card(), RoundKind.Work, [.. history, TestRound.Create(13, RoundKind.ProofCheck, RoundOutcome.Upheld, "Rita", "Valid")]);
 
-		foreach (string briefing in new[] { check, work })
-		{
-			Assert.All(["FINDSTART", "FINDEND", "## Proof\n\nPROOFSTART", "PROOFEND"], text => Assert.Contains(text, briefing.ReplaceLineEndings("\n"), StringComparison.Ordinal));
-		}
+		Assert.Contains(ReportText.Excerpt(report, 30_000, 10_000), check, StringComparison.Ordinal);
 	}
 
 	[Fact]
 	public void Build_OfAReviewAfterAnUpheldFinding_QuotesTheFindingAndTheRulingBesideTheEarlierRejection()
 	{
-		string previous = BriefingSections.Get(Build(Card(), RoundKind.Review, History()[..9]), "Previous review findings");
+		string previous = BriefingSections.GetUntil(Build(Card(), RoundKind.Review, History()[..9]), "Previous review findings", "History");
 
 		Assert.True(previous.IndexOf("SECRETREJECTIONREPORT", StringComparison.Ordinal) is >= 0 and int rejection && rejection < previous.IndexOf("UPHELDPROOF", StringComparison.Ordinal) && previous.Contains("SECRETRULINGREPORT", StringComparison.Ordinal), previous);
 	}
@@ -128,7 +175,6 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 	[Fact]
 	public void Build_OfAReviewWhoseReportsDoNotAllFit_ShortensEachAndKeepsTheUpheldFindingAndTheStartOfItsProof()
 	{
-		(RoundResult _, string? finding) = PipelineContract.WithProof(RoundKind.Challenge, RoundResult.Failed, Report("FINDING", 4_000), Report("PROOF", 11_000));
 		WorkCard card = Card();
 		card.Description = new string('d', PyxieLimits.MaxDescriptionLength);
 		CardRound[] history =
@@ -137,7 +183,7 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 			TestRound.Create(2, RoundKind.Review, RoundOutcome.Rejected, "Rita", "Rejected", Report("REJECTION", 12_000)),
 			TestRound.Create(3, RoundKind.Work, RoundOutcome.Completed),
 			TestRound.Create(4, RoundKind.Review, RoundOutcome.Approved, "Rita"),
-			TestRound.Create(5, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "FINDINGNOTE", finding),
+			TestRound.Create(5, RoundKind.Challenge, RoundOutcome.Challenged, "Chuck", "FINDINGNOTE", Report("FINDING", 6_000), proof: Report("PROOF", 11_000)),
 			TestRound.Create(6, RoundKind.ProofCheck, RoundOutcome.Upheld, "Rita", "Valid", Report("RULING", 10_000)),
 			TestRound.Create(7, RoundKind.Work, RoundOutcome.Completed, "Wanda", "Fixed", Report("WORK", 15_000)),
 			TestRound.Create(8, RoundKind.Gate, RoundOutcome.Passed, note: "Passed", report: Report("GATES", 15_000)),
@@ -158,7 +204,7 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 	[Fact]
 	public void Build_OfWorkAfterAnUpheldFinding_QuotesTheFindingItsProofAndTheRuling()
 	{
-		string reason = BriefingSections.Get(Build(Card(), RoundKind.Work, History()[..7]), "Why this card came back");
+		string reason = BriefingSections.GetUntil(Build(Card(), RoundKind.Work, History()[..7]), "Why this card came back", "History");
 
 		Assert.All(["UPHELDFINDING", "UPHELDPROOF", "SECRETRULING", "SECRETRULINGREPORT"], text => Assert.Contains(text, reason, StringComparison.Ordinal));
 	}
@@ -180,7 +226,7 @@ public sealed class CardBriefingBuilderChallengeRoundTests
 	public void Example_OfTheBuiltInChallenger_RendersEveryScenarioWithinTheLimit(int scenario)
 	{
 		Assert.True(InstructionTemplates.Default.Challenger.Length <= PyxieLimits.MaxInstructionTemplateLength, "The built-in text must fit the editor.");
-		string briefing = InstructionRenderer.Preview(InstructionTemplates.Default.Challenger, RoundKind.Challenge, scenario);
+		string briefing = InstructionRenderer.Preview(InstructionTemplates.Default.Challenger, RoundKind.Challenge, scenario, CardChallenge.ChallengersChoice);
 
 		Assert.DoesNotContain("{#", briefing, StringComparison.Ordinal);
 		Assert.Contains("## Proof", briefing, StringComparison.Ordinal);

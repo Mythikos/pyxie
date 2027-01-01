@@ -15,7 +15,45 @@ Agent rounds (Work, Review, Challenge, Proof check, Resolve) receive an immutabl
 /pyxie/in/media/files/<object-id>
 ```
 
-The input mount is read-only. The manifest lists the original filename, caption, source (the person's context, or the round that produced the file, numbered as in the card's history), byte length, SHA-256 digest, and path relative to `/pyxie/in/media`. The snapshot contains active user context and the latest output-producing round from each agent stage. A review therefore receives the worker's output; another work attempt also receives the latest review evidence. Challenges and proof checks are the exception: the files of all of them are handed on, because a finding, its proof, or a ruling can name a file that an earlier round attached before it was interrupted, or that proved an earlier finding. So the files a challenger attaches as proof reach the proof check that judges them and later work and review rounds. A challenge round gets no file that a review or proof check produced, because the challenger is not told what the reviewer thought. Older files remain on the card. Pyxie verifies stored bytes before hand-in. Missing or altered context stops the round with an actionable error.
+The input mount is read-only. Under `files`, the manifest lists each supplied file's original filename, caption, source (the person's context, or the round that produced the file, numbered as in the card's history), byte length, SHA-256 digest, and path relative to `/pyxie/in/media`. Every file listed there is in the folder, complete and verified.
+
+The selection is made and recorded when the round opens (`MediaStore.InputsFor`):
+
+- The card's active user context, always.
+- The files of the latest output-producing round of Work, of Review, and of Resolve. A review therefore receives the worker's output; another work attempt also receives the latest review evidence. Files of earlier rounds of these stages are superseded: they stay on the card and are not handed on.
+- The evidence: files of challenges and proof checks. A finding, its proof, or a ruling can name a file that an earlier round attached, so files of all those rounds are candidates, but together they are held to 50 files and 1 GiB. Every file of the latest proven finding comes first, whatever followed it. Then come the other rounds' files, newest round first, while they fit; when one does not fit, a smaller older one still may. What a round receives is therefore bounded, however often the card was challenged.
+
+The round records each chosen file (`RoundMediaInput`), at most 250, and whether it ran without it. Of the evidence that did not fit it records only how many files and bytes there were (`CardRound.OmittedEvidenceFiles` and `OmittedEvidenceBytes`), so the record does not grow with the card's history either. Every file stays on the card and is listed there.
+
+A challenge round gets no file that a review or proof check produced, and its numbers leave them out, because the challenger is not told what the reviewer thought.
+
+### Files that are not supplied
+
+`notSupplied` in the same manifest lists the chosen files that are not in the folder, each with its `name`, `caption`, `source`, and `reason`:
+
+```json
+{ "name": "repro.sh", "caption": null, "source": "Agent output from round 4", "reason": "unavailable" }
+```
+
+`unavailable` is agent output whose stored bytes are missing or no longer match their digest. Pyxie finds this when it verifies the files at hand-in. The round runs without the file, and its report names it, up to ten files, however the round ends. A work or resolve round's report leaves out files the reviewer produced, because the challenger is shown that report. A challenge round's list never mentions them. The round's record marks every such file (`RoundMediaInput.IsUnavailable`), a reviewer's too, and the card's history shows people all of them under **Files not supplied**; no briefing is made from that.
+
+`omittedEvidence` says how much older evidence did not fit, as the round recorded it when it opened. It is `null` when nothing was left out:
+
+```json
+{ "fileCount": 12, "totalBytes": 48300, "reason": "over the limit" }
+```
+
+Missing or altered user context stops the round instead, with an error that names the file, because a person can restore it or remove it from the card. Anything that cannot be written into the sandbox, for example because the disk is full, also stops the round, and no partial copy is left. That error names no file and no path, whoever produced the file: it becomes the round's note, which the challenger is shown, and a file name there could tell it what the reviewer produced.
+
+### When a proof file is unavailable
+
+A proof check does not dismiss a finding because its file is gone. It judges from what is left, and blocks the card, naming the file, when it cannot. The same holds for a file the finding names that the manifest does not mention at all, because it was refused or could not be collected from the challenger's round; that round's report says what went wrong. When a stored file is gone, a person has three ways on; a file that was never stored leaves the last two:
+
+- Restore the file and retry the card. The bytes belong at `<project>/media/objects/<object-id>` and must be the original ones; the object id is the file's id, as in its download link and in `list_card_media`, without the hyphens. The retry opens the proof check again, with the file.
+- Edit the card's name, task, category, context, or agents. That starts the card again at work, and the worker's briefing carries the finding and its proof.
+- Remove the reviewer. That also starts the card at work with the finding, and no proof check follows a later finding.
+
+Setting the card's challenge to Never does not skip a proof check that is waiting.
 
 To attach an existing file, an agent runs:
 
@@ -40,7 +78,9 @@ This helper only copies a file and publishes its metadata. An agent may instead 
 
 Only listed files are imported. Finish writing the bytes before publishing the manifest. Paths are relative, begin with `files/`, and cannot contain traversal, links, device files, or ambiguous path syntax. Entries have unique paths; `name` is a printable filename of at most 240 characters and `caption` is optional, at most 1,000 characters. The manifest is at most 128 KiB and uses version 1. Pyxie derives the card, round, time, content type, size, hash, and accepted commit itself; agent-supplied provenance is not authoritative.
 
-Pyxie ends agent processes before collecting output and imports finalized publications on successful, rejected, errored, blocked, and interrupted agent rounds. An attachment problem is included in the round report and does not overturn an accepted code result. Files from unfinished work carry no claim that they depict a committed revision. Interrupted host imports have durable receipts and resume without duplicate objects. On startup, leftover containers are stopped before recovery reads their output; workspace volumes are retained. A host-owned round marker prevents old output from being attributed to a newer round.
+Pyxie ends agent processes before collecting output and imports finalized publications on successful, rejected, errored, blocked, and interrupted agent rounds. An attachment problem is included in the round report with the file's name, also when the round fails or is interrupted, and does not overturn an accepted code result. Files from unfinished work carry no claim that they depict a committed revision. Rounds store their files one after another. A round waits for its turn as long as it takes, and only then starts the five minutes its own import has. When that time runs out, or the sandbox's processes cannot be ended within 30 seconds (Docker does not answer, for example), the round is recorded with what was stored, and its report says that files which are not attached to it are lost: the round is over, and the next sandbox of that role empties the folder.
+
+A round's receipt holds what was not supplied to it, which entries were examined, what was imported, and what went wrong, until its result is recorded, so an import that Pyxie's own end interrupted resumes without duplicate objects or repeated problems, and a round Pyxie did not live to record keeps its lines. A receipt that cannot be read when a round ends, for example because another program holds it, is left as it is and never replaces the agent's result; the report then says that files may be lost. On startup, leftover containers are stopped before recovery reads their output; workspace volumes are retained. A host-owned round marker prevents old output from being attributed to a newer round.
 
 ## Storage and limits
 

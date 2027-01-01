@@ -16,8 +16,9 @@ public static class TestRound
 	/// <param name="attempt">The attempt of the card's run the round belongs to; 1 unless given.</param>
 	/// <param name="startedUtc">When the round started; the default <see cref="DateTime"/> unless given.</param>
 	/// <param name="endedUtc">When the round ended; <see langword="null"/> unless given.</param>
+	/// <param name="proof">The proof of a challenger's finding.</param>
 	/// <returns>The round.</returns>
-	public static CardRound Create(int sequence, RoundKind kind, RoundOutcome? outcome, string? agentName = null, string? note = null, string? report = null, int attempt = 1, DateTime startedUtc = default, DateTime? endedUtc = null)
+	public static CardRound Create(int sequence, RoundKind kind, RoundOutcome? outcome, string? agentName = null, string? note = null, string? report = null, int attempt = 1, DateTime startedUtc = default, DateTime? endedUtc = null, string? proof = null)
 	{
 		return new CardRound
 		{
@@ -31,6 +32,7 @@ public static class TestRound
 			Outcome = outcome,
 			Note = note,
 			Report = report,
+			Proof = proof,
 		};
 	}
 }

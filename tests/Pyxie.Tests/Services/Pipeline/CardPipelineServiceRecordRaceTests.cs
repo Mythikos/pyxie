@@ -93,7 +93,7 @@ public sealed class CardPipelineServiceRecordRaceTests
 		Agent reviewer = await TestData.AddAgentAsync(rig.Database, "Rita", canWork: false, canReview: true);
 		WorkCard card = await rig.CreateCardAsync("Card", worker.Id, reviewer.Id);
 		PipelineWork gate = await rig.ClaimAtAsync(RoundKind.Gate);
-		interceptor.Arm(async () => ResultAssert.Failed(await rig.Agents.DeleteAsync(reviewer.Id, TestContext.Current.CancellationToken)));
+		interceptor.Arm(async () => ResultAssert.Failed(await rig.Agents.DeleteAsync(reviewer.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken)));
 
 		PipelineWork? review = ResultAssert.SucceededWithOptionalValue(await rig.Pipeline.RecordResultAsync(gate.RoundId, RoundResult.Succeeded, new RoundReport(null, "42 tests passed"), TestContext.Current.CancellationToken));
 
@@ -122,7 +122,7 @@ public sealed class CardPipelineServiceRecordRaceTests
 		Agent worker = await TestData.AddAgentAsync(rig.Database, "Wanda", canWork: true, canReview: true);
 		WorkCard card = await rig.CreateCardAsync("Card", worker.Id, worker.Id);
 		PipelineWork gate = await rig.ClaimAtAsync(RoundKind.Gate);
-		interceptor.Arm(async () => ResultAssert.Failed(await rig.Agents.UpdateAsync(worker.Id, new AgentInput("Wanda", HarnessKind.ClaudeCode, "claude", string.Empty, false, true), TestContext.Current.CancellationToken)));
+		interceptor.Arm(async () => ResultAssert.Failed(await rig.Agents.UpdateAsync(worker.Id, new AgentInput("Wanda", HarnessKind.ClaudeCode, "claude", string.Empty, false, true), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken)));
 
 		PipelineWork? work = ResultAssert.SucceededWithOptionalValue(await rig.Pipeline.RecordResultAsync(gate.RoundId, RoundResult.Failed, new RoundReport("Build failed", null), TestContext.Current.CancellationToken));
 

@@ -118,11 +118,11 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		Agent merger = await MergeAgentAsync(rig);
 		if (delete)
 		{
-			ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, Token));
+			ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 		}
 		else
 		{
-			ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput(merger.Name, merger.Harness, merger.Command, merger.Arguments, CanWork: false, CanReview: false, CanMerge: false), Token));
+			ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput(merger.Name, merger.Harness, merger.Command, merger.Arguments, CanWork: false, CanReview: false, CanMerge: false), ChallengerRemovalConsent.NotConfirmed, Token));
 		}
 
 		PipelineWork resumed = await rig.ClaimAsync();
@@ -151,7 +151,7 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		PipelineWork resolve = await ClaimResolveAsync(rig);
 		ResultAssert.Succeeded(await rig.Pipeline.InterruptAsync(resolve.RoundId, Stopped, Token));
 		Agent merger = await MergeAgentAsync(rig);
-		ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput("Resolver", HarnessKind.ClaudeCode, "claude", "--print", CanWork: false, CanReview: false, CanMerge: true), Token));
+		ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput("Resolver", HarnessKind.ClaudeCode, "claude", "--print", CanWork: false, CanReview: false, CanMerge: true), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		PipelineWork resumed = await rig.ClaimAsync();
 
@@ -172,7 +172,7 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		PipelineWork resolve = await ClaimResolveAsync(rig);
 		ResultAssert.Succeeded(await rig.Pipeline.InterruptAsync(resolve.RoundId, Stopped, Token));
 		Agent merger = await MergeAgentAsync(rig);
-		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, Token));
+		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 		await TestData.AddAgentAsync(rig.Database, "Newcomer", canWork: false, canReview: false, HarnessKind.DeepSeek, "dsh", canMerge: true);
 
 		PipelineWork resumed = await rig.ClaimAsync();
@@ -193,11 +193,11 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		Agent merger = await MergeAgentAsync(rig);
 		if (delete)
 		{
-			ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, Token));
+			ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 		}
 		else
 		{
-			ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput("Renamed", HarnessKind.Other, "other", string.Empty, CanWork: false, CanReview: false, CanMerge: false), Token));
+			ResultAssert.Succeeded(await rig.Agents.UpdateAsync(merger.Id, new AgentInput("Renamed", HarnessKind.Other, "other", string.Empty, CanWork: false, CanReview: false, CanMerge: false), ChallengerRemovalConsent.NotConfirmed, Token));
 		}
 
 		PipelineWork? gate = await rig.RecordAsync(resolve, RoundResult.Succeeded, "Combined both", "RESOLUTIONREPORT");
@@ -218,7 +218,7 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork resolve = await ClaimResolveAsync(rig);
 		Agent merger = await MergeAgentAsync(rig);
-		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, Token));
+		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 
 		PipelineWork? next = await rig.RecordAsync(resolve, RoundResult.Errored, "The merge agent crashed");
 
@@ -238,7 +238,7 @@ public sealed class CardPipelineServiceResolveRecoveryTests
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork resolve = await ClaimResolveAsync(rig);
 		Agent merger = await MergeAgentAsync(rig);
-		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, Token));
+		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 
 		Assert.Null(await rig.RecordAsync(resolve, RoundResult.Blocked, "Needs a person"));
 

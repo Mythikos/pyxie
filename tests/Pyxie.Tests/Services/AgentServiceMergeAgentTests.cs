@@ -93,7 +93,7 @@ public sealed class AgentServiceMergeAgentTests
 		Agent other = await TestData.AddAgentAsync(database, "Other", canWork: true, canReview: true);
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		string message = ResultAssert.Failed(await service.UpdateAsync(other.Id, Input("Renamed", canMerge: true), Token));
+		string message = ResultAssert.Failed(await service.UpdateAsync(other.Id, Input("Renamed", canMerge: true), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		Assert.Equal(TakenMessage, message);
 		Agent? stored = await TestData.FindAgentAsync(database, other.Id);
@@ -111,7 +111,7 @@ public sealed class AgentServiceMergeAgentTests
 		await TestData.AddAgentAsync(database, "Other", canWork: true, canReview: true);
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		Agent updated = ResultAssert.Succeeded(await service.UpdateAsync(merger.Id, new AgentInput("Resolver", HarnessKind.Codex, "codex", "--full-auto", CanWork: false, CanReview: false, CanMerge: true), Token));
+		Agent updated = ResultAssert.Succeeded(await service.UpdateAsync(merger.Id, new AgentInput("Resolver", HarnessKind.Codex, "codex", "--full-auto", CanWork: false, CanReview: false, CanMerge: true), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		Assert.True(updated.CanMerge, "The agent keeps the role it already had.");
 		Agent? stored = await TestData.FindAgentAsync(database, merger.Id);
@@ -129,8 +129,8 @@ public sealed class AgentServiceMergeAgentTests
 		Agent other = await TestData.AddAgentAsync(database, "Other", canWork: true, canReview: true);
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		ResultAssert.Succeeded(await service.UpdateAsync(merger.Id, Input("Merger", canMerge: false, canWork: false, canReview: false), Token));
-		Agent taken = ResultAssert.Succeeded(await service.UpdateAsync(other.Id, Input("Other", canMerge: true), Token));
+		ResultAssert.Succeeded(await service.UpdateAsync(merger.Id, Input("Merger", canMerge: false, canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, Token));
+		Agent taken = ResultAssert.Succeeded(await service.UpdateAsync(other.Id, Input("Other", canMerge: true), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		Assert.True(taken.CanMerge, "Another agent can take the role once it is free.");
 		Assert.False((await TestData.FindAgentAsync(database, merger.Id))?.CanMerge, "The first agent gave the role up.");
@@ -146,7 +146,7 @@ public sealed class AgentServiceMergeAgentTests
 		await TestData.AddCardAsync(database, "Waiting", CardLane.Review);
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		ResultAssert.Succeeded(await service.UpdateAsync(merger.Id, Input("Merger", canMerge: false, canWork: false, canReview: false), Token));
+		ResultAssert.Succeeded(await service.UpdateAsync(merger.Id, Input("Merger", canMerge: false, canWork: false, canReview: false), ChallengerRemovalConsent.NotConfirmed, Token));
 
 		Assert.False((await TestData.FindAgentAsync(database, merger.Id))?.CanMerge, "No card holds the merge role, so nothing keeps it.");
 	}
@@ -159,7 +159,7 @@ public sealed class AgentServiceMergeAgentTests
 		await TestData.AddCardAsync(database, "Busy", CardLane.InProgress);
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		ResultAssert.Succeeded(await service.DeleteAsync(merger.Id, Token));
+		ResultAssert.Succeeded(await service.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 		ResultAssert.Succeeded(await service.CreateAsync(Input("Next", canMerge: true), Token));
 
 		Assert.Null(await TestData.FindAgentAsync(database, merger.Id));
@@ -174,7 +174,7 @@ public sealed class AgentServiceMergeAgentTests
 		await TestData.AddCardAsync(database, "Busy", CardLane.InProgress, workerAgentId: both.Id);
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		string message = ResultAssert.Failed(await service.DeleteAsync(both.Id, Token));
+		string message = ResultAssert.Failed(await service.DeleteAsync(both.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 
 		Assert.Equal("Agent 'Both' is assigned to 1 card that is not complete (1 as worker) and cannot be deleted.", message);
 		Assert.NotNull(await TestData.FindAgentAsync(database, both.Id));

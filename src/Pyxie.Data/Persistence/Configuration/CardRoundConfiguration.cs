@@ -17,6 +17,7 @@ public sealed class CardRoundConfiguration : IEntityTypeConfiguration<CardRound>
 		builder.Property(round => round.Briefing).HasMaxLength(PyxieLimits.MaxBriefingLength);
 		builder.Property(round => round.Note).HasMaxLength(PyxieLimits.MaxRoundNoteLength);
 		builder.Property(round => round.Report).HasMaxLength(PyxieLimits.MaxRoundReportLength);
+		builder.Property(round => round.Proof).HasMaxLength(PyxieLimits.MaxRoundProofLength);
 
 		// An optional dependent sharing the round's row: a required Name tells EF whether a snapshot exists, so a round without an agent reads back as null.
 		builder.OwnsOne(

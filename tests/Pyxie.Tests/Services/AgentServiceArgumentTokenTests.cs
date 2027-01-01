@@ -66,7 +66,7 @@ public sealed class AgentServiceArgumentTokenTests
 		Agent agent = await TestData.AddAgentAsync(database, "Claude", canWork: true, canReview: true, arguments: "-p");
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		ResultAssert.Succeeded(await service.UpdateAsync(agent.Id, Input("Claude", KnownTokens), TestContext.Current.CancellationToken));
+		ResultAssert.Succeeded(await service.UpdateAsync(agent.Id, Input("Claude", KnownTokens), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		Agent? stored = await TestData.FindAgentAsync(database, agent.Id);
 		Assert.NotNull(stored);
@@ -80,7 +80,7 @@ public sealed class AgentServiceArgumentTokenTests
 		Agent agent = await TestData.AddAgentAsync(database, "Claude", canWork: true, canReview: true, HarnessKind.ClaudeCode, "claude", "-p --name \"{CARD_NAME}\"");
 		AgentService service = new(database.ContextFactory, database.Clock);
 
-		string message = ResultAssert.Failed(await service.UpdateAsync(agent.Id, Input("Renamed", "-p --name \"{CARDNAME}\"", HarnessKind.Codex, "codex"), TestContext.Current.CancellationToken));
+		string message = ResultAssert.Failed(await service.UpdateAsync(agent.Id, Input("Renamed", "-p --name \"{CARDNAME}\"", HarnessKind.Codex, "codex"), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		Assert.Equal(UnknownTokenMessage, message);
 		Agent? stored = await TestData.FindAgentAsync(database, agent.Id);

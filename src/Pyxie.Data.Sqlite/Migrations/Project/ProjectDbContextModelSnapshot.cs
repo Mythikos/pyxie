@@ -101,8 +101,18 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("OmittedEvidenceBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("OmittedEvidenceFiles")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("Outcome")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Proof")
+                        .HasMaxLength(100000)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Report")
                         .HasMaxLength(100000)
@@ -361,6 +371,9 @@ namespace Pyxie.Data.Sqlite.Migrations.Project
 
                     b.Property<Guid>("MediaFileId")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsUnavailable")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("RoundId", "MediaFileId");
 

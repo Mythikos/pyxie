@@ -1,5 +1,6 @@
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Tests.Support;
 
@@ -290,7 +291,7 @@ public sealed class CardPipelineServiceResolveTests
 		WorkCard card = await rig.CreateCardAsync("Card", reviewerAgentId: TestData.DefaultAgent);
 		PipelineWork merge = await rig.ClaimAtAsync(RoundKind.Merge);
 		Agent merger = Assert.Single(await rig.Agents.ListAsync(TestContext.Current.CancellationToken), agent => agent.CanMerge);
-		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, TestContext.Current.CancellationToken));
+		ResultAssert.Succeeded(await rig.Agents.DeleteAsync(merger.Id, ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		PipelineWork next = await rig.ConflictAsync(merge, ConflictNote, ConflictReport);
 

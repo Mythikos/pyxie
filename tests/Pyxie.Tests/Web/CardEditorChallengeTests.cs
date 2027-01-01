@@ -83,7 +83,7 @@ public sealed class CardEditorChallengeTests
 		await FillAsync(database, dialog);
 		dialog.Form().Challenge = CardChallenge.Always;
 		AgentService agents = new(database.ContextFactory, database.Clock);
-		ResultAssert.Succeeded(await agents.SetChallengerAsync(null, TestContext.Current.CancellationToken));
+		await agents.ReplaceChallengerAsync(null);
 
 		await dialog.Editor.ClickAsync("SaveAsync");
 

@@ -38,7 +38,7 @@ public sealed class EditorFooterTests
 		await using ComponentHarness harness = new(_ => { });
 		RenderedComponent<EditorFooter> footer = await harness.RenderAsync<EditorFooter>(Parameters(visible: true, deletable: true));
 
-		await footer.ClickAsync("BeginDelete");
+		await footer.ClickAsync("BeginDeleteAsync");
 
 		Assert.Equal(["Cancel", "Confirm"], Buttons(await footer.HtmlAsync()));
 		Assert.Matches(@"aria-label=""Cancel deleting Claude""", await footer.HtmlAsync());
@@ -54,7 +54,7 @@ public sealed class EditorFooterTests
 	{
 		await using ComponentHarness harness = new(_ => { });
 		RenderedComponent<EditorFooter> footer = await harness.RenderAsync<EditorFooter>(Parameters(visible: true, deletable: true));
-		await footer.ClickAsync("BeginDelete");
+		await footer.ClickAsync("BeginDeleteAsync");
 		Assert.Equal(["Cancel", "Confirm"], Buttons(await footer.HtmlAsync()));
 
 		await footer.RunAsync(instance => instance.SetParametersAsync(ViewOf(visible: false, deletable: true)));

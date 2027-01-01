@@ -32,6 +32,16 @@
 						<div class="round-detail-label">Report</div>
 						<pre class="round-detail">@round.Report</pre>
 					}
+					@if (round.Proof is not null)
+					{
+						<div class="round-detail-label">Proof</div>
+						<pre class="round-detail">@round.Proof</pre>
+					}
+					@if (round.MediaInputs.Any(input => input.IsUnavailable))
+					{
+						<div class="round-detail-label">Files not supplied</div>
+						<pre class="round-detail">@UnavailableFiles(round)</pre>
+					}
 					@if (round.LaunchMessage is not null)
 					{
 						<div class="round-detail-label">Launch message</div>

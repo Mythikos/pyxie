@@ -67,6 +67,12 @@
 	width: 200px;
 }
 
+.instruction-sample {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 .instruction-fields {
 	display: flex;
 	flex-wrap: wrap;

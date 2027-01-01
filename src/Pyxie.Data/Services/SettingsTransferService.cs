@@ -6,6 +6,7 @@ using Pyxie.Data.Persistence;
 using Pyxie.Data.Projects;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Internal;
+using Pyxie.Data.Services.ReadModels;
 using Pyxie.Data.Services.Results;
 using Pyxie.Data.Transfer;
 using Pyxie.Data.Transfer.Planning;
@@ -74,7 +75,7 @@ public sealed class SettingsTransferService : ISettingsTransferService
 
 			// Read-only: the counts of unfinished cards do not depend on releasing finished ones, so the preview names every blocker in the words the import would, without writing.
 			SettingsImportPlan plan = SettingsImportPlanner.Plan(snapshot, normalized, new HashSet<TransferSection> { section });
-			sections.Add(new SectionPreview(plan.ChangesOf(section), await BlockersAsync(context, plan, releasedAt: null, cancellationToken), await NoticeAsync(context, plan, cancellationToken), revision));
+			sections.Add(new SectionPreview(plan.ChangesOf(section), await BlockersAsync(context, plan, releasedAt: null, cancellationToken), await ReadChallengerRemovalAsync(context, plan, cancellationToken), revision));
 		}
 
 		return ServiceResult<SettingsImportPreview>.Success(new SettingsImportPreview(projectId, sections));
@@ -124,7 +125,7 @@ public sealed class SettingsTransferService : ISettingsTransferService
 		}
 
 		// Read before the cards are released, and compared after the blockers, whose reasons say more than that something changed.
-		string? notice = await NoticeAsync(context, plan, cancellationToken);
+		ChallengerRemoval? removal = await ReadChallengerRemovalAsync(context, plan, cancellationToken);
 		DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
 		IReadOnlyList<string> blockers = await BlockersAsync(context, plan, now, cancellationToken);
 		if (blockers.Count > 0)
@@ -132,7 +133,7 @@ public sealed class SettingsTransferService : ISettingsTransferService
 			return Refused(blockers);
 		}
 
-		if (notice is not null && preview.Find(TransferSection.Agents)?.Notice != notice)
+		if (removal is not null && preview.Find(TransferSection.Agents)?.ChallengerRemoval?.Revision != removal.Revision)
 		{
 			return ServiceResult.Failure(StaleMessage);
 		}
@@ -245,9 +246,9 @@ public sealed class SettingsTransferService : ISettingsTransferService
 	}
 
 	// Only losing the challenger changes cards a person still works with: an agent that is removed or loses another role is only taken off finished ones.
-	private static async Task<string?> NoticeAsync(ProjectDbContext context, SettingsImportPlan plan, CancellationToken cancellationToken)
+	private static async Task<ChallengerRemoval?> ReadChallengerRemovalAsync(ProjectDbContext context, SettingsImportPlan plan, CancellationToken cancellationToken)
 	{
-		return plan.LostChallenger is null ? null : await AgentStore.EndedChallengesNoticeAsync(context, cancellationToken);
+		return plan.LostChallenger is Agent challenger ? await AgentStore.ReadChallengerRemovalAsync(context, challenger.Id, challenger, cancellationToken) : null;
 	}
 
 	private static Task<(int Working, int Reviewing, int Cards)> HeldAsync(ProjectDbContext context, int agentId, bool worker, bool reviewer, DateTime? releasedAt, CancellationToken cancellationToken)

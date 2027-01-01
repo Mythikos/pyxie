@@ -1,0 +1,13 @@
+.confirmation {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: 8px;
+}
+
+/* Buttons that replace the ones just pressed keep their place, so there the text follows them. */
+.confirmation-text {
+	order: var(--confirmation-text-order, 0);
+	font-size: 13px;
+	font-weight: 600;
+}

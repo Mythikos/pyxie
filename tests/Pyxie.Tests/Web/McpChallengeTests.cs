@@ -4,10 +4,14 @@ using ModelContextProtocol;
 
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
+using Pyxie.Data.Persistence;
 using Pyxie.Data.Projects;
 using Pyxie.Data.Services;
 using Pyxie.Data.Services.Inputs;
+using Pyxie.Data.Services.Pipeline;
+using Pyxie.Data.Transfer;
 using Pyxie.Runtime.Orchestration;
+using Pyxie.Tests.Services;
 using Pyxie.Tests.Support;
 using Pyxie.Web.Mcp;
 
@@ -97,14 +101,95 @@ public sealed class McpChallengeTests
 		await tools.SetChallengerAsync(ProjectId, agent.Id, Token);
 		WorkCard always = await TestData.AddCardAsync(rig.Database, "Always", challenge: CardChallenge.Always);
 
-		McpException refusal = await Assert.ThrowsAsync<McpException>(() => tools.SetChallengerAsync(ProjectId, null, Token));
+		McpException refusal = await Assert.ThrowsAsync<McpException>(() => tools.SetChallengerAsync(ProjectId, null, Token, agent.Id));
 		Assert.Contains("must always be challenged", refusal.Message, StringComparison.Ordinal);
 		Assert.True((await FindAsync(rig, agent.Id)).CanChallenge, "A refused change keeps the challenger.");
 
 		await UpdateAsync(CardToolsOf(rig), always, "Always", CardChallenge.ChallengersChoice);
-		await tools.SetChallengerAsync(ProjectId, null, Token);
+		await tools.SetChallengerAsync(ProjectId, null, Token, agent.Id);
 		Assert.False((await FindAsync(rig, agent.Id)).CanChallenge, "Null clears the role.");
 		Assert.Equal(CardChallenge.Never, await ChallengeOfAsync(rig, always.Id));
+	}
+
+	// The caller named the operation, and its description says what it does, so it is not asked.
+	[Fact]
+	public async Task DeleteAgent_OfTheChallenger_EndsTheChallengeOfUnfinishedCards()
+	{
+		await using PipelineRig rig = new();
+		Agent agent = await TestData.AddAgentAsync(rig.Database, "Chuck", canWork: false, canReview: false, canChallenge: true);
+		WorkCard choice = await TestData.AddCardAsync(rig.Database, "Choice", challenge: CardChallenge.ChallengersChoice);
+
+		await SettingsToolsOf(rig).DeleteAgentAsync(ProjectId, agent.Id, SettingsRevision.Of(agent), Token);
+
+		Assert.Equal(CardChallenge.Never, await ChallengeOfAsync(rig, choice.Id));
+	}
+
+	[Fact]
+	public async Task ImportSettings_ThatWouldStopChallengingOtherCardsThanThePreviewShowed_IsRefused()
+	{
+		await using PipelineRig rig = new();
+		await TestData.AddAgentAsync(rig.Database, "Chuck", canWork: false, canReview: false, canChallenge: true);
+		WorkCard shown = await TestData.AddCardAsync(rig.Database, "Shown", workerAgentId: null, challenge: CardChallenge.ChallengersChoice);
+		SettingsFileTools tools = new(Open(), new PipelineActivity(), SettingsTransferServiceTestData.Create(rig.Database));
+		string file = (await tools.ExportSettingsAsync(ProjectId, Token)).Replace("\"canChallenge\": true", "\"canChallenge\": false", StringComparison.Ordinal);
+
+		async Task<(string? Notice, string PreviewId)> PreviewAsync()
+		{
+			JsonElement preview = JsonSerializer.SerializeToElement(await tools.PreviewSettingsImportAsync(ProjectId, file, Token));
+			JsonElement agents = preview.GetProperty("Sections").EnumerateArray().Single(section => section.GetProperty("Section").GetInt32() == (int)TransferSection.Agents);
+			return (agents.GetProperty("Notice").GetString(), Assert.IsType<string>(agents.GetProperty("PreviewId").GetString()));
+		}
+
+		(string? notice, string previewId) = await PreviewAsync();
+		ResultAssert.Succeeded(await rig.Cards.DeleteAsync(shown.Id, Token));
+		WorkCard other = await TestData.AddCardAsync(rig.Database, "Other", workerAgentId: null, challenge: CardChallenge.ChallengersChoice);
+		(string? noticeNow, string previewIdNow) = await PreviewAsync();
+		Assert.NotNull(notice);
+		Assert.Equal(notice, noticeNow);
+
+		await Assert.ThrowsAsync<McpException>(() => tools.ImportSettingsAsync(ProjectId, file, new() { [TransferSection.Agents] = previewId }, Token));
+		Assert.Equal(CardChallenge.ChallengersChoice, await ChallengeOfAsync(rig, other.Id));
+
+		await tools.ImportSettingsAsync(ProjectId, file, new() { [TransferSection.Agents] = previewIdNow }, Token);
+		Assert.Equal(CardChallenge.Never, await ChallengeOfAsync(rig, other.Id));
+	}
+
+	[Fact]
+	public async Task GetCardHistory_ReturnsTheProofOfAFindingAsItsOwnField()
+	{
+		await using PipelineRig rig = new();
+		await rig.AddChallengerAsync();
+		WorkCard card = await rig.CreateCardAsync("Card");
+		await rig.RecordAsync(await rig.ClaimAtAsync(RoundKind.Challenge), RoundResult.Failed, "FINDING", "REPORT", "PROOF");
+
+		JsonElement history = JsonSerializer.SerializeToElement(await CardToolsOf(rig).GetCardHistoryAsync(ProjectId, card.Id, Token));
+
+		JsonElement finding = history.EnumerateArray().Single(round => round.GetProperty("Kind").GetInt32() == (int)RoundKind.Challenge);
+		Assert.Equal(("REPORT", "PROOF"), (finding.GetProperty("Report").GetString(), finding.GetProperty("Proof").GetString()));
+		Assert.All(history.EnumerateArray().Where(round => round.GetProperty("Kind").GetInt32() != (int)RoundKind.Challenge), round => Assert.Equal(JsonValueKind.Null, round.GetProperty("Proof").ValueKind));
+	}
+
+	[Fact]
+	public async Task GetCardHistory_ListsOfARoundsFilesOnlyThoseItRanWithout()
+	{
+		await using PipelineRig rig = new();
+		WorkCard card = await rig.CreateCardAsync("Card");
+		PipelineWork work = await rig.ClaimAsync();
+		await using (ProjectDbContext context = rig.Database.CreateContext())
+		{
+			foreach (string name in new[] { "gone.png", "supplied.png" })
+			{
+				MediaFile file = new() { Id = Guid.NewGuid(), CardId = card.Id, Name = name, CreatedUtc = DateTime.UtcNow };
+				context.RoundMediaInputs.Add(new RoundMediaInput { RoundId = work.RoundId, MediaFileId = file.Id, File = file, IsUnavailable = name == "gone.png" });
+			}
+
+			await context.SaveChangesAsync(Token);
+		}
+
+		JsonElement history = JsonSerializer.SerializeToElement(await CardToolsOf(rig).GetCardHistoryAsync(ProjectId, card.Id, Token));
+
+		JsonElement input = Assert.Single(Assert.Single(history.EnumerateArray()).GetProperty("MediaInputs").EnumerateArray());
+		Assert.Equal("gone.png", input.GetProperty("File").GetProperty("Name").GetString());
 	}
 
 	[Fact]

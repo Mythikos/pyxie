@@ -142,6 +142,12 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 	[LoggerMessage(Level = LogLevel.Error, Message = "Could not record round {RoundId} of card {CardId} as interrupted: {Error}")]
 	private static partial void LogInterruptFailed(ILogger logger, int roundId, int cardId, string error);
 
+	// An interrupted round has no result of its own, so its report is only what there is to say about its media.
+	private static RoundReport InterruptedReport(string note, MediaCollection media)
+	{
+		return new RoundReport(note, media.Problems.Count == 0 ? null : string.Join('\n', media.Problems)) { Media = media.Files };
+	}
+
 	// Runs while the pipeline is started and holds the open project. Rounds left open by a previous run must be marked interrupted before anything is claimed; when that fails, it is tried again at the next poll.
 	private async Task RunStartedAsync(Task stateChanged, CancellationToken stoppingToken)
 	{
@@ -215,7 +221,7 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 				}
 				if (media.Files.Count > 0 || media.Problems.Count > 0)
 				{
-					ServiceResult result = await pipeline.InterruptAsync(roundId, new RoundReport("Pyxie stopped while this round was running.", string.Join('\n', media.Problems)) { Media = media.Files }, stoppingToken);
+					ServiceResult result = await pipeline.InterruptAsync(roundId, InterruptedReport("Pyxie stopped while this round was running.", media), stoppingToken);
 					if (!result.Succeeded)
 					{
 						throw new InvalidOperationException(result.Error);
@@ -381,7 +387,7 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 			catch (Exception exception) when (exception is not OperationCanceledException)
 			{
 				LogRoundFailed(_logger, work.RoundId, work.CardId, exception);
-				verdict = RoundVerdict.Errored($"Pyxie failed while running the round: {exception.Message}", exception.ToString());
+				verdict = RoundVerdict.Errored($"Pyxie failed while running the round: {exception.Message}", exception.ToString()).WithMedia(await ReadReceiptAsync(work));
 			}
 
 			PipelineWork? next = await RecordAsync(work, verdict);
@@ -401,14 +407,12 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 	// The result lands even while stopping: the round has run, and its outcome should not be lost.
 	private async Task<PipelineWork?> RecordAsync(PipelineWork work, RoundVerdict verdict)
 	{
-		if (_openProject.Current is Project project)
+		MediaCollection media = await ReadReceiptAsync(work);
+		if (media.Files.Count > 0)
 		{
-			MediaCollection media = await RoundMedia.ReadReceiptAsync(project.Folder, work.RoundId, CancellationToken.None);
-			if (media.Files.Count > 0)
-			{
-				verdict = verdict with { Media = media.Files };
-			}
+			verdict = verdict with { Media = media.Files };
 		}
+
 		await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
 		ICardPipelineService pipeline = scope.ServiceProvider.GetRequiredService<ICardPipelineService>();
 
@@ -420,7 +424,7 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 
 		// A result the pipeline refuses would leave the round open forever, so the card stops for a person instead.
 		LogRecordFailed(_logger, work.RoundId, work.CardId, recorded.Error ?? string.Empty);
-		RoundVerdict fallback = RoundVerdict.Blocked($"Pyxie could not record the round's result: {recorded.Error}", verdict.Report) with { Media = verdict.Media };
+		RoundVerdict fallback = verdict.ToBlocked($"Pyxie could not record the round's result: {recorded.Error}");
 		ServiceResult<PipelineWork?> blocked = await pipeline.RecordResultAsync(work.RoundId, fallback.Result, fallback.ToRoundReport(work.Kind), CancellationToken.None);
 		if (!blocked.Succeeded)
 		{
@@ -430,11 +434,16 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 		return null;
 	}
 
+	// What a round was not given and what it published, however it ended. A receipt that cannot be read never keeps the round's end from being recorded.
+	private async Task<MediaCollection> ReadReceiptAsync(PipelineWork work)
+	{
+		return _openProject.Current is Project project ? await RoundMedia.ReadReceiptToRecordAsync(project.Folder, work.RoundId) : MediaCollection.Empty;
+	}
+
 	private async Task InterruptAsync(PipelineWork work, string note)
 	{
 		await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
-		MediaCollection media = _openProject.Current is Project project ? await RoundMedia.ReadReceiptAsync(project.Folder, work.RoundId, CancellationToken.None) : MediaCollection.Empty;
-		ServiceResult interrupted = await scope.ServiceProvider.GetRequiredService<ICardPipelineService>().InterruptAsync(work.RoundId, new RoundReport(note, string.Join('\n', media.Problems)) { Media = media.Files }, CancellationToken.None);
+		ServiceResult interrupted = await scope.ServiceProvider.GetRequiredService<ICardPipelineService>().InterruptAsync(work.RoundId, InterruptedReport(note, await ReadReceiptAsync(work)), CancellationToken.None);
 		if (!interrupted.Succeeded)
 		{
 			LogInterruptFailed(_logger, work.RoundId, work.CardId, interrupted.Error ?? string.Empty);

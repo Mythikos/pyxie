@@ -73,6 +73,27 @@ public sealed class PipelineOrchestratorChallengeTests
 		Assert.Null(await harness.Clone.ReadFileAtAsync("main", "feature.txt"));
 	}
 
+	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData("\"proof\": null, \"Proof\": \"reproduction steps\"")]
+	[InlineData("\"proof\": \"reproduction steps\", \"Proof\": null")]
+	[InlineData("\"proof\": \"reproduction steps\", \"proof\": \"reproduction steps\"")]
+	public async Task AResultThatGivesTheProofTwiceOnACardThatIsAlwaysChallenged_IsAnErrorThatUsesTheAttemptAndNothingIsMerged(string proofs)
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = await ConnectAsync(source);
+		await harness.AddChallengerAsync("Challenger", "--raw-result", $"{{\"outcome\": \"challenged\", \"note\": \"broken\", {proofs}}}");
+		WorkCard card = await harness.AddCardAsync("Card", await AddWorkerAsync(harness), await AddReviewerAsync(harness, ["--outcome", "approved"]), attemptLimit: 2, challenge: CardChallenge.Always);
+
+		await harness.StartPipelineAsync();
+		await harness.WaitForStoppedAsync(card.Id, RuntimeTestTimeouts.Wait);
+
+		IReadOnlyList<CardRound> rounds = await harness.GetHistoryAsync(card.Id);
+		Assert.Equal("Work:Completed,Gate:Skipped,Review:Approved,Challenge:Errored,Challenge:Errored", RoundHistory.Describe(rounds));
+		Assert.Equal([1, 1, 1, 1, 2], rounds.Select(round => round.Attempt));
+		Assert.All(rounds.Skip(3), round => Assert.Equal($"{PipelineContract.ResultFile} has \"proof\" more than once.", round.Note));
+		Assert.Null(await harness.Clone.ReadFileAtAsync("main", "feature.txt"));
+	}
+
 	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
 	public async Task AProofTheReviewerDismisses_IsRecordedAndTheCardMergesInTheSameAttempt()
 	{
@@ -85,7 +106,7 @@ public sealed class PipelineOrchestratorChallengeTests
 
 		Assert.Equal("Work:Completed,Gate:Skipped,Review:Approved,Challenge:Challenged,ProofCheck:Dismissed,Merge:Merged", RoundHistory.Describe(rounds));
 		Assert.All(rounds, round => Assert.Equal(1, round.Attempt));
-		Assert.Equal((Finding, $"{FindingReport}\n\n## Proof\n\n{Proof}"), (rounds[3].Note, rounds[3].Report));
+		Assert.Equal((Finding, FindingReport, Proof), (rounds[3].Note, rounds[3].Report, rounds[3].Proof));
 		Assert.Equal(("Reviewer", "the form never sends an empty name"), (rounds[4].Agent?.Name, rounds[4].Note));
 		Assert.Contains(FindingReport, rounds[4].Briefing, StringComparison.Ordinal);
 		Assert.Contains(Proof, rounds[4].Briefing, StringComparison.Ordinal);

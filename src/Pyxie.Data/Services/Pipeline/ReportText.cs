@@ -32,6 +32,19 @@ public static class ReportText
 		return string.Concat(value.AsSpan(0, headLength), marker, value.AsSpan(value.Length - tailLength));
 	}
 
+	/// <summary>Shortens a finding and its proof to share a length, each on its own so each keeps its beginning and end. The finding gets a third of the length and the proof the rest, and either may use what the other leaves.</summary>
+	/// <param name="finding">What the challenger says is wrong.</param>
+	/// <param name="proof">The proof of it.</param>
+	/// <param name="maxLength">The longest the two may be together, markers included. Must be at least 300.</param>
+	/// <returns>The two texts, each as it was when it fits.</returns>
+	public static (string Finding, string Proof) ExcerptProven(string finding, string proof, int maxLength)
+	{
+		int findingLimit = Math.Max(maxLength / 3, maxLength - proof.Length);
+		int proofLimit = maxLength - Math.Min(finding.Length, findingLimit);
+
+		return (Excerpt(finding, findingLimit, findingLimit / 3), Excerpt(proof, proofLimit, proofLimit / 3));
+	}
+
 	/// <summary>Keeps the beginning, with a marker at the end saying how much was cut.</summary>
 	/// <param name="value">The text.</param>
 	/// <param name="maxLength">The longest the result may be, marker included. Must be larger than 64.</param>

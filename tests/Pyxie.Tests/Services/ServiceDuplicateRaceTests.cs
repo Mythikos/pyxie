@@ -70,7 +70,7 @@ public sealed class ServiceDuplicateRaceTests
 		AgentService service = new(database.ContextFactory, database.Clock);
 		interceptor.Arm();
 
-		string error = ResultAssert.Failed(await service.UpdateAsync(target.Id, Input("Alpha"), TestContext.Current.CancellationToken));
+		string error = ResultAssert.Failed(await service.UpdateAsync(target.Id, Input("Alpha"), ChallengerRemovalConsent.NotConfirmed, TestContext.Current.CancellationToken));
 
 		Assert.Contains("already exists", error);
 		Assert.Equal("Beta", (await TestData.FindAgentAsync(database, target.Id))?.Name);

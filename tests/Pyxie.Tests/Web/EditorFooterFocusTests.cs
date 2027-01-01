@@ -8,6 +8,7 @@ using Microsoft.JSInterop;
 using Pyxie.Data.Entities;
 using Pyxie.Data.Persistence;
 using Pyxie.Tests.Support;
+using Pyxie.Web.Components.Controls;
 using Pyxie.Web.Components.Settings;
 
 using Xunit;
@@ -79,8 +80,10 @@ public sealed class EditorFooterFocusTests
 		await host.ClickAsync(await host.FindButtonAsync("Confirm deleting Claude"));
 
 		Assert.Single(await host.AlertsAsync());
-		GateRenderedElement delete = await host.FindButtonAsync("Delete");
-		Assert.Equal(delete.ReferenceId, FocusedId(browser));
+
+		// Read from the button itself: the editor renders once more after the button came back, and a render after the one that created an element no longer carries its reference.
+		Button delete = Assert.Single(await host.FindComponentsAsync<Button>(), button => button is { Color: Color.Danger, Outline: true });
+		Assert.Equal(delete.ElementRef.Id, FocusedId(browser));
 		Assert.Equal(2, FocusCalls(browser).Count);
 	}
 

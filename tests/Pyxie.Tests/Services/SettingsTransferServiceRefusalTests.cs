@@ -442,7 +442,7 @@ public sealed class SettingsTransferServiceRefusalTests
 		Agent agent = await TestData.AddAgentAsync(scratch, name, canWork: true, canReview: true);
 		await TestData.AddCardAsync(scratch, "Card", lane, PyxieSeedData.FeatureCategoryId, asWorker ? agent.Id : null, asReviewer ? agent.Id : null);
 
-		return ResultAssert.Failed(await new AgentService(scratch.ContextFactory, scratch.Clock).DeleteAsync(agent.Id, Token));
+		return ResultAssert.Failed(await new AgentService(scratch.ContextFactory, scratch.Clock).DeleteAsync(agent.Id, ChallengerRemovalConsent.NotConfirmed, Token));
 	}
 
 	private static async Task<string> AgentServiceRoleRefusalAsync(string name, CardLane lane, bool dropWorker)
@@ -451,7 +451,7 @@ public sealed class SettingsTransferServiceRefusalTests
 		Agent agent = await TestData.AddAgentAsync(scratch, name, canWork: true, canReview: true);
 		await TestData.AddCardAsync(scratch, "Card", lane, PyxieSeedData.FeatureCategoryId, dropWorker ? agent.Id : null, dropWorker ? null : agent.Id);
 
-		return ResultAssert.Failed(await new AgentService(scratch.ContextFactory, scratch.Clock).UpdateAsync(agent.Id, AgentInput.From(agent) with { CanWork = !dropWorker, CanReview = dropWorker }, Token));
+		return ResultAssert.Failed(await new AgentService(scratch.ContextFactory, scratch.Clock).UpdateAsync(agent.Id, AgentInput.From(agent) with { CanWork = !dropWorker, CanReview = dropWorker }, ChallengerRemovalConsent.NotConfirmed, Token));
 	}
 
 	private static async Task<string> CategoryServiceDeleteRefusalAsync(int categoryId, CardLane lane)

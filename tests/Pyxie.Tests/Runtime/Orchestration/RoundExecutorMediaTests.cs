@@ -58,4 +58,36 @@ public sealed class RoundExecutorMediaTests
 		MediaFile file = Assert.Single(verdict.Media);
 		Assert.Equal(("evidence.txt", 2, judged), (file.Name, file.RoundId, file.Commit));
 	}
+
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task AnAttachmentProblemInAProvenFinding_IsAddedToItsReportAndLeavesTheProofAsItWas()
+	{
+		await using RoundExecutorRig rig = await RoundExecutorRig.CreateAsync();
+		await rig.WorkAsync();
+		string manifest = Path.Combine(WorkspaceLayout.SandboxFolder(rig.Runtime.ProjectFolder, RoundExecutorRig.CardId, SandboxNames.RoleName(SandboxRole.Review)), "out", "media", "manifest.json");
+		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Challenger", HarnessKind.Other, "--write", $"{manifest}=not json", "--outcome", "challenged", "--note", "broken", "--report", "the finding", "--proof", "the proof");
+
+		(RoundVerdict verdict, _) = await rig.RunAsync(RoundKind.Challenge, agent);
+
+		Assert.Equal((RoundResult.Failed, "the proof"), (verdict.Result, verdict.Proof));
+		Assert.StartsWith("the finding\n\nMedia:\n", verdict.Report, StringComparison.Ordinal);
+	}
+
+	// Another program, such as a virus scanner, can hold the receipt while the round ends.
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task AReceiptThatCannotBeRead_LeavesTheAgentsFindingAndItsProof()
+	{
+		await using RoundExecutorRig rig = await RoundExecutorRig.CreateAsync();
+		await rig.WorkAsync();
+		string receipt = MediaPaths.Receipt(rig.Runtime.ProjectFolder, 2);
+		Directory.CreateDirectory(Path.GetDirectoryName(receipt) ?? rig.Runtime.ProjectFolder);
+		await using FileStream held = new(receipt, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+		string output = Path.Combine(WorkspaceLayout.SandboxFolder(rig.Runtime.ProjectFolder, RoundExecutorRig.CardId, SandboxNames.RoleName(SandboxRole.Review)), "out");
+		AgentSnapshot agent = FakeHarnessAgent.Snapshot("Challenger", HarnessKind.Other, "--attach", output, "repro.sh", "exit 1", "--outcome", "challenged", "--note", "broken", "--report", "the finding", "--proof", "the proof");
+
+		(RoundVerdict verdict, _) = await rig.RunAsync(RoundKind.Challenge, agent);
+
+		Assert.Equal((RoundResult.Failed, "the proof"), (verdict.Result, verdict.Proof));
+		Assert.Equal("the finding\n\nMedia:\nThis round's files could not all be collected. Any it published that are not attached to it are lost.", verdict.Report);
+	}
 }

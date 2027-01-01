@@ -9,9 +9,9 @@ namespace Pyxie.Data.Instructions;
 /// <summary>Expands project Markdown using one pass over the template. Values inserted from the card or another round are always literal data.</summary>
 public static class InstructionRenderer
 {
-	private static readonly Dictionary<string, InstructionValue> s_workerExample = InstructionExample.Values(RoundKind.Work, 0);
-	private static readonly Dictionary<string, InstructionValue> s_reviewerExample = InstructionExample.Values(RoundKind.Review, 0);
-	private static readonly Dictionary<string, InstructionValue> s_challengerExample = InstructionExample.Values(RoundKind.Challenge, 0);
+	private static readonly Dictionary<string, InstructionValue> s_workerExample = InstructionExample.Values(RoundKind.Work, 0, CardChallenge.ChallengersChoice);
+	private static readonly Dictionary<string, InstructionValue> s_reviewerExample = InstructionExample.Values(RoundKind.Review, 0, CardChallenge.ChallengersChoice);
+	private static readonly Dictionary<string, InstructionValue> s_challengerExample = InstructionExample.Values(RoundKind.Challenge, 0, CardChallenge.ChallengersChoice);
 
 	/// <summary>Lists the substitution tokens available to this role. A token's name is also its presence condition.</summary>
 	/// <param name="kind">The work, review, or challenge stage.</param>
@@ -31,13 +31,19 @@ public static class InstructionRenderer
 	/// <param name="template">A validated draft.</param>
 	/// <param name="kind">The work, review, or challenge stage.</param>
 	/// <param name="scenario">Zero for the first attempt, one for a setback, two for a conflict.</param>
+	/// <param name="challenge">The sample card's challenge setting, which only a challenge round depends on. A card that is never challenged has no such round.</param>
 	/// <returns>The exact Markdown for that sample.</returns>
-	public static string Preview(string template, RoundKind kind, int scenario)
+	public static string Preview(string template, RoundKind kind, int scenario, CardChallenge challenge)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegative(scenario);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(scenario, 2);
+		if (kind == RoundKind.Challenge && challenge is not (CardChallenge.ChallengersChoice or CardChallenge.Always))
+		{
+			throw new ArgumentOutOfRangeException(nameof(challenge), challenge, "A card with this setting has no challenge round.");
+		}
+
 		Dictionary<string, InstructionValue> example = Example(kind);
-		return Render(template, scenario == 0 ? example : InstructionExample.Values(kind, scenario));
+		return Render(template, scenario == 0 && challenge == CardChallenge.ChallengersChoice ? example : InstructionExample.Values(kind, scenario, challenge));
 	}
 
 	internal static string Render(string template, Dictionary<string, InstructionValue> values)
@@ -61,7 +67,7 @@ public static class InstructionRenderer
 		StringBuilder output = new();
 		foreach ((string? name, InstructionValue value) in fragments)
 		{
-			output.AppendJoin(InstructionValue.Separator, name is null ? value.Parts : value.Parts.Select(part => Fit(part, caps[Priority(name)], name)));
+			output.AppendJoin(InstructionValue.Separator, name is null ? value.Parts.Select(part => part.Text) : value.Parts.Select(part => Fit(part, caps[Priority(name)], name)));
 		}
 
 		return output.ToString();
@@ -119,19 +125,18 @@ public static class InstructionRenderer
 		return low;
 	}
 
-	private static string Fit(string value, int limit, string name)
+	private static string Fit(InstructionPart part, int limit, string name)
 	{
-		if (value.Length <= limit)
+		if (part.Length <= limit)
 		{
-			return value;
+			return part.ToString();
 		}
 
 		if (limit < 100)
 		{
-			return limit == 0 ? string.Empty : ReportText.Clip(value, limit);
+			return limit == 0 ? string.Empty : ReportText.Clip(part.ToString(), limit);
 		}
 
-		// A proven finding is cut in its two halves, the finding and the proof, as it is when it is quoted.
-		return name is "HISTORY" or "CARD_DESCRIPTION" ? ReportText.Truncate(value, limit) : PipelineContract.ExcerptFinding(value, limit);
+		return name is "HISTORY" or "CARD_DESCRIPTION" ? ReportText.Truncate(part.ToString(), limit) : part.Shorten(limit).ToString();
 	}
 }

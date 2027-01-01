@@ -5,6 +5,7 @@ using Pyxie.Data.Entities;
 using Pyxie.Data.Persistence;
 using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Internal;
+using Pyxie.Data.Services.ReadModels;
 using Pyxie.Data.Services.Results;
 
 namespace Pyxie.Data.Services;
@@ -84,10 +85,10 @@ public sealed class AgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
-	public Task<ServiceResult<Agent>> UpdateAsync(int id, AgentInput input, CancellationToken cancellationToken) => UpdateIfCurrentAsync(id, input, null, cancellationToken);
+	public Task<ServiceResult<Agent>> UpdateAsync(int id, AgentInput input, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken) => UpdateIfCurrentAsync(id, input, null, challengerRemoval, cancellationToken);
 
 	/// <inheritdoc/>
-	public async Task<ServiceResult<Agent>> UpdateIfCurrentAsync(int id, AgentInput input, string? expectedRevision, CancellationToken cancellationToken)
+	public async Task<ServiceResult<Agent>> UpdateIfCurrentAsync(int id, AgentInput input, string? expectedRevision, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken)
 	{
 		AgentInput normalized = AgentInputRules.Normalize(input);
 		if (AgentInputRules.Validate(normalized) is string inputError)
@@ -121,6 +122,12 @@ public sealed class AgentService : IAgentService
 			return ServiceResult<Agent>.Failure(refusal);
 		}
 
+		// Only one agent has the role, so an agent that drops it leaves the project without a challenger. Before the other roles, so no card has changed when what was confirmed is compared.
+		if (agent.CanChallenge && !input.CanChallenge && await AgentStore.LoseChallengerAsync(context, agent, challengerRemoval, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken) is { Succeeded: false, Error: string kept } refused)
+		{
+			return ServiceResult<Agent>.Failure(kept, refused.Refusal);
+		}
+
 		if (!input.CanWork || !input.CanReview)
 		{
 			(int working, int reviewing, _) = await AgentStore.ReleaseAsync(context, id, releaseWorker: !input.CanWork, releaseReviewer: !input.CanReview, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
@@ -133,12 +140,6 @@ public sealed class AgentService : IAgentService
 			{
 				return ServiceResult<Agent>.Failure(AgentStore.KeepReviewerRefusal(agent.Name, reviewing));
 			}
-		}
-
-		// Only one agent has the role, so an agent that drops it leaves the project without a challenger.
-		if (agent.CanChallenge && !input.CanChallenge && await AgentStore.ReleaseChallengesAsync(context, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken) is int challenged and > 0)
-		{
-			return ServiceResult<Agent>.Failure(AgentStore.KeepChallengerRefusal(agent.Name, challenged));
 		}
 
 		AgentStore.Apply(agent, normalized);
@@ -180,32 +181,31 @@ public sealed class AgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
-	public async Task<ServiceResult> SetChallengerAsync(int? agentId, CancellationToken cancellationToken)
+	public async Task<ServiceResult> SetChallengerAsync(int? agentId, int? expectedChallengerId, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken)
 	{
 		await using ProjectDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
 		// Every return before the commit rolls back, so a missing agent or a card that must be challenged leaves the current challenger and every card in place.
 		await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
+		// The agent the caller expects is the only one that gives the role up. Cleared first, as in SetMergeAgentAsync, so whoever still has the role after this write would lose it without the caller knowing.
+		bool taken = expectedChallengerId is int expectedId && expectedId != agentId && await AgentStore.ClearChallengerRoleAsync(context, expectedId, cancellationToken);
+		if (await FindChallengerAsync(context, cancellationToken) is Agent other && other.Id != agentId)
+		{
+			return ServiceResult.Failure(AgentStore.OtherChallengerRefusal(other.Name), ServiceRefusal.ChallengerRemovalNotConfirmed);
+		}
+
 		if (agentId is int id)
 		{
-			// Cleared first for the unique index on the role, as in SetMergeAgentAsync. The project has a challenger before and after, so no card changes.
-			await AgentStore.ClearChallengerRoleExceptAsync(context, id, cancellationToken);
+			// The project has a challenger again at once, so no card changes.
 			if (await context.Agents.Where(agent => agent.Id == id).ExecuteUpdateAsync(changes => changes.SetProperty(agent => agent.CanChallenge, true), cancellationToken) == 0)
 			{
 				return ServiceResult.Failure(NotFoundMessage);
 			}
 		}
-		else
+		else if (taken && await AgentStore.LoseChallengerAsync(context, await context.Agents.AsNoTracking().FirstAsync(agent => agent.Id == expectedChallengerId, cancellationToken), challengerRemoval, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken) is { Succeeded: false } refused)
 		{
-			// The cards are written first, which takes the write lock, so the challenger's name is read as it is when the role is cleared.
-			int challenged = await AgentStore.ReleaseChallengesAsync(context, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
-			if (challenged > 0 && await ChallengerNameAsync(context, cancellationToken) is string challenger)
-			{
-				return ServiceResult.Failure(AgentStore.KeepChallengerRefusal(challenger, challenged));
-			}
-
-			await AgentStore.ClearChallengerRoleExceptAsync(context, null, cancellationToken);
+			return refused;
 		}
 
 		await transaction.CommitAsync(cancellationToken);
@@ -214,27 +214,25 @@ public sealed class AgentService : IAgentService
 	}
 
 	/// <inheritdoc/>
-	public async Task<ServiceResult<string?>> PreviewClearingChallengerAsync(CancellationToken cancellationToken)
+	public async Task<ServiceResult<ChallengerRemoval>> PreviewClearingChallengerAsync(int agentId, CancellationToken cancellationToken)
 	{
 		await using ProjectDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
-		if (await ChallengerNameAsync(context, cancellationToken) is not string challenger)
+		// Cards that must always be challenged hold on to the challenger, so they say nothing about an agent that is not it.
+		Agent? challenger = await FindChallengerAsync(context, cancellationToken);
+		if (challenger?.Id == agentId && await AgentStore.CountAlwaysChallengedAsync(context, cancellationToken) is int challenged and > 0)
 		{
-			return ServiceResult<string?>.Success(null);
+			return ServiceResult<ChallengerRemoval>.Failure(AgentStore.KeepChallengerRefusal(challenger.Name, challenged));
 		}
 
-		int challenged = await AgentStore.CountAlwaysChallengedAsync(context, cancellationToken);
-
-		return challenged > 0
-			? ServiceResult<string?>.Failure(AgentStore.KeepChallengerRefusal(challenger, challenged))
-			: ServiceResult<string?>.Success(await AgentStore.EndedChallengesNoticeAsync(context, cancellationToken));
+		return ServiceResult<ChallengerRemoval>.Success(await AgentStore.ReadChallengerRemovalAsync(context, agentId, challenger, cancellationToken));
 	}
 
 	/// <inheritdoc/>
-	public Task<ServiceResult> DeleteAsync(int id, CancellationToken cancellationToken) => DeleteIfCurrentAsync(id, null, cancellationToken);
+	public Task<ServiceResult> DeleteAsync(int id, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken) => DeleteIfCurrentAsync(id, null, challengerRemoval, cancellationToken);
 
 	/// <inheritdoc/>
-	public async Task<ServiceResult> DeleteIfCurrentAsync(int id, string? expectedRevision, CancellationToken cancellationToken)
+	public async Task<ServiceResult> DeleteIfCurrentAsync(int id, string? expectedRevision, ChallengerRemovalConsent challengerRemoval, CancellationToken cancellationToken)
 	{
 		await using ProjectDbContext context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 		await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -250,16 +248,17 @@ public sealed class AgentService : IAgentService
 			return ServiceResult.Failure(SettingsRevision.ChangedMessage);
 		}
 
+		// Before the other roles, as in UpdateIfCurrentAsync.
+		if (agent.CanChallenge && await AgentStore.LoseChallengerAsync(context, agent, challengerRemoval, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken) is { Succeeded: false } refused)
+		{
+			return refused;
+		}
+
 		// The foreign keys would also set these to null; releasing explicitly keeps the behavior independent of provider FK enforcement and advances each card's version.
 		(int working, int reviewing, int cards) = await AgentStore.ReleaseAsync(context, id, releaseWorker: true, releaseReviewer: true, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 		if (cards > 0)
 		{
 			return ServiceResult.Failure(AgentStore.DeleteRefusal(agent.Name, working, reviewing, cards));
-		}
-
-		if (agent.CanChallenge && await AgentStore.ReleaseChallengesAsync(context, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken) is int challenged and > 0)
-		{
-			return ServiceResult.Failure(AgentStore.KeepChallengerRefusal(agent.Name, challenged));
 		}
 
 		context.Agents.Remove(agent);
@@ -269,9 +268,9 @@ public sealed class AgentService : IAgentService
 		return ServiceResult.Success();
 	}
 
-	private static Task<string?> ChallengerNameAsync(ProjectDbContext context, CancellationToken cancellationToken)
+	private static Task<Agent?> FindChallengerAsync(ProjectDbContext context, CancellationToken cancellationToken)
 	{
-		return context.Agents.AsNoTracking().Where(agent => agent.CanChallenge).Select(agent => agent.Name).FirstOrDefaultAsync(cancellationToken);
+		return context.Agents.AsNoTracking().FirstOrDefaultAsync(agent => agent.CanChallenge, cancellationToken);
 	}
 
 	private static string DuplicateMessage(string name)
