@@ -84,11 +84,20 @@ A round's receipt holds what was not supplied to it, which entries were examined
 
 - It cannot be parsed, its content does not match its seal (the SHA-256 digest Pyxie writes with it), or it has a file that cannot be recorded for that round.
 - Its counts cannot be right: every entry it says was examined is a file or has its own problem (lines about the round as a whole are not one), and there are at most 50.
-- While the output folder still holds that round's manifest, and the manifest can be read: it counts more entries than the manifest has, or has a file that is not among those it examined. A complete receipt, whose import had ended, is compared too when Pyxie starts. Without a manifest to compare it with, a receipt stands as it is.
+- While the output folder still holds that round's manifest, and the manifest can be read: it counts more entries than the manifest has, or has a file that is not among those it examined. A complete receipt, whose import had ended, is compared too when Pyxie starts, once the round's containers are gone. Without a manifest to compare it with, a receipt stands as it is.
 
 Pyxie 1.0.0 wrote receipts without a seal and without the number of entries examined. A round it left open keeps the files its receipt has, and the import goes over the whole manifest again for the rest, so a problem can be reported twice. Since nothing vouches for such a receipt, every file in it also has to be in the store with the length and digest the receipt gives, and a complete one has to account for every entry of the manifest.
 
-On startup, leftover containers are stopped before recovery imports their output; workspace volumes are retained. A host-owned round marker prevents old output from being attributed to a newer round. Each round left running is recovered by itself: when its receipt or marker cannot be read, its containers cannot be removed, or its files cannot be imported, it is marked interrupted with what was stored, and its report says so. Only when Docker does not answer or the database fails does recovery leave the rounds open and try again.
+On startup, each round left running is recovered by itself, in this order:
+
+1. A complete receipt with its seal has everything the round published. It is used as it is, and Docker is not needed.
+2. Otherwise a host-owned round marker, written before the round's agent could start, tells whose files the output folder holds. When it names another round, the files are that round's and the receipt stands as it is, so old output is never attributed to a newer round.
+3. The round's containers are removed before recovery looks into the output folder at all, because one that survived could still be writing there; workspace volumes are retained.
+4. The import runs over the folder, with the five minutes every import has.
+
+Rounds that run no agent, gates and merges, publish nothing and skip all of this. When a round's receipt or marker cannot be read, its marker is missing or damaged while the folder has a manifest, its containers cannot be removed, or its files cannot be imported, the round is marked interrupted with what was stored, and its report says that files may be lost. Only when Docker does not answer or the database fails does recovery leave the rounds open and try again. A pipeline that was started meanwhile stops and shows Docker's reason, like one that finds Docker gone later.
+
+Before a round starts, whatever still runs in the container of the same role is ended, and only then is its output folder emptied, so nothing from an earlier round can reach the next one.
 
 ## Storage and limits
 

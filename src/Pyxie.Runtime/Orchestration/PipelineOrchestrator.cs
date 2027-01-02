@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.ExceptionServices;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -210,8 +209,8 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 			List<CardRound> openRounds = await context.Rounds.AsNoTracking().Where(round => round.Outcome == null).ToListAsync(stoppingToken);
 			foreach (CardRound round in openRounds)
 			{
-				// A merge has no sandbox and publishes nothing.
-				if (CardSandboxes.RoleOf(round.Kind) is not SandboxRole role)
+				// Only agents publish files.
+				if (!round.Kind.RunsAgent() || CardSandboxes.RoleOf(round.Kind) is not SandboxRole role)
 				{
 					continue;
 				}
@@ -241,45 +240,44 @@ public sealed partial class PipelineOrchestrator : BackgroundService
 		{
 			LogRecoveryFailed(_logger, exception);
 
+			// A pipeline that waits for the container engine has to say so, like one that finds it gone later.
+			if (exception is SandboxUnavailableException && _controller.IsRunning)
+			{
+				_controller.StopBecause(exception.Message);
+			}
+
 			return false;
 		}
 	}
 
-	// What a leftover round was not given and what it published. Its files can only be collected from an output folder that is still its own, once nothing in its sandbox writes there any more. Whatever is wrong with this round's files or sandbox is noted on the round and never keeps the other rounds from being recovered; a container engine that does not answer is thrown, because it will answer later and the files are still there.
+	// What a leftover round was not given and what it published. A sealed receipt of a collection that ended has everything. Otherwise its files can only be collected from an output folder that is still its own, and nothing looks into that folder until the containers that could still write there are gone. Whatever is wrong with this round's files or sandbox is noted on the round and never keeps the other rounds from being recovered; a container engine that does not answer is thrown, because it will answer later and the files are still there.
 	private async Task<MediaCollection> RecoverMediaAsync(RoundMedia rounds, Project project, CardRound round, SandboxRole role, CancellationToken stoppingToken)
 	{
 		try
 		{
-			string folder = WorkspaceLayout.SandboxFolder(project.Folder, round.CardId, SandboxNames.RoleName(role));
-			string marker = Path.Combine(folder, "media-round");
-			string output = Path.Combine(folder, "out");
-			bool hasOutput = false;
-			ExceptionDispatchInfo? markerFailure = null;
-			try
-			{
-				hasOutput = File.Exists(marker) && await File.ReadAllTextAsync(marker, stoppingToken) == round.Id.ToString(CultureInfo.InvariantCulture) && Directory.Exists(Path.Combine(output, "media"));
-			}
-			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-			{
-				// Only files that still have to be collected need the marker. A receipt that is complete has them all.
-				markerFailure = ExceptionDispatchInfo.Capture(exception);
-			}
-
-			MediaCollection receipt = await rounds.ReadLeftoverReceiptAsync(project, round.CardId, round.Id, hasOutput ? output : null, stoppingToken);
-			if (receipt.Complete)
+			MediaCollection receipt = await rounds.ReadLeftoverReceiptAsync(project, round.CardId, round.Id, stoppingToken);
+			if (receipt is { Complete: true, IsSealed: true })
 			{
 				return receipt;
 			}
 
-			markerFailure?.Throw();
-			if (!hasOutput)
+			string folder = WorkspaceLayout.SandboxFolder(project.Folder, round.CardId, SandboxNames.RoleName(role));
+			string output = Path.Combine(folder, "out");
+			string marker = Path.Combine(folder, "media-round");
+			int? owner = File.Exists(marker) && int.TryParse(await File.ReadAllTextAsync(marker, stoppingToken), NumberStyles.None, CultureInfo.InvariantCulture, out int id) ? id : null;
+			if (owner is not null && owner != round.Id)
 			{
 				return receipt;
 			}
 
 			await _sandboxes.QuiesceCardAsync(SandboxNames.ProjectKey(project.Folder), round.CardId, stoppingToken);
+			if (owner is not null)
+			{
+				return await rounds.CollectAsync(project, round.CardId, round.Id, output, null, stoppingToken);
+			}
 
-			return await rounds.CollectAsync(project, round.CardId, round.Id, output, null, stoppingToken);
+			// The marker is written before a round can publish anything, so it was lost since.
+			return File.Exists(Path.Combine(output, "media", "manifest.json")) ? throw new IOException($"{marker} does not name a round.") : receipt;
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SandboxException)
 		{

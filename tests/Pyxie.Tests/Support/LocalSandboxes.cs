@@ -23,6 +23,7 @@ public sealed class LocalSandboxes : ISandboxes
 	private volatile Exception? _removeUnusedImagesFailure;
 	private volatile Exception? _removeProjectFailure;
 	private volatile Func<int, Exception?>? _quiesceFailure;
+	private volatile Action<string>? _ending;
 	private volatile Func<SandboxImageRequest, CancellationToken, Task<ServiceResult<string>>>? _ensureImage;
 
 	/// <summary>Initializes a new instance of the <see cref="LocalSandboxes"/> class.</summary>
@@ -69,6 +70,13 @@ public sealed class LocalSandboxes : ISandboxes
 	{
 		get => _quiesceFailure;
 		set => _quiesceFailure = value;
+	}
+
+	/// <summary>Gets or sets what happens when <see cref="EndAsync"/> ends a sandbox, by its name, such as the last thing a process left in it writes.</summary>
+	public Action<string>? Ending
+	{
+		get => _ending;
+		set => _ending = value;
 	}
 
 	/// <summary>Gets or sets what <see cref="EnsureImageAsync"/> does instead of handing out <see cref="Image"/> at once, so a test can make an image build fail, wait, or report itself through <see cref="SandboxImageRequest.BuildStarting"/>; <see langword="null"/> to hand out <see cref="Image"/>.</summary>
@@ -162,6 +170,14 @@ public sealed class LocalSandboxes : ISandboxes
 		_started.Enqueue(spec);
 
 		return Task.FromResult<ISandbox>(new LocalSandbox(_runner, spec, work));
+	}
+
+	/// <inheritdoc/>
+	public Task EndAsync(string name, CancellationToken cancellationToken)
+	{
+		_ending?.Invoke(name);
+
+		return Task.CompletedTask;
 	}
 
 	/// <inheritdoc/>

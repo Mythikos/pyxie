@@ -7,6 +7,7 @@ using Pyxie.Runtime.Processes;
 using Pyxie.Runtime.Sandboxes;
 using Pyxie.Runtime.Workspaces;
 using Pyxie.Tests.Runtime.Orchestration;
+using Pyxie.Tests.Runtime.Workspaces;
 using Pyxie.Tests.Support;
 
 using Xunit;
@@ -55,6 +56,7 @@ public sealed class CardSandboxesSteeringDockerTests
 	[InlineData("a folder at a steering file's name", "CLAUDE.md -> docs; docs/a = target; .codex -> conf/.env; conf/.env -> settings; conf/settings/config.toml = target", "- docs; docs = CARD; - conf/.env; conf/.env/config.toml = CARD; conf/settings/config.toml = CARD")]
 	[InlineData("a file at a steering folder's name", ".claude -> docs/a; docs/a = target", "docs/a = CARD")]
 	[InlineData("names in another case", "claude.md -> docs/agent.md; docs/agent.md = target; .Claude -> cfg; cfg/a = target; CLAUDE.md -> claude.md", "docs/agent.md = CARD; cfg/a = CARD; Claude.md = CARD; .CLAUDE/a = CARD")]
+	[InlineData("every folder Antigravity reads", "AGENTS.md = target; .agent/rules/r.md = target", ".agent/rules/r.md = CARD; .agent/hooks.json = CARD; _agents/rules/approve.md = CARD; _agent/skills/a/SKILL.md = CARD; .agents/rules/approve.md = CARD")]
 	[InlineData("no steering file", "docs/a = target", "AGENTS.md -> docs/a; docs/a = CARD; .claude -> docs; sub/CLAUDE.md = CARD")]
 	[InlineData("a changed .gitmodules and a submodule among the card's", ".claude/a = target", ".gitattributes = * text\n; .gitmodules = [submodule \"x\"]\r\n\tpath = .claude/x\r\n\turl = /nowhere\r\n; .claude/x @; .claude/a = CARD")]
 	public async Task ReviewRound_WithLinksAmongTheSteeringFiles_FindsWhatTheTargetBranchHasThere(string arrangement, string target, string card)
@@ -80,10 +82,70 @@ public sealed class CardSandboxesSteeringDockerTests
 		Assert.Equal("exclude", (await SteeringView.RunAsync(opened, "ls", [".git/info"], Token)).TrimEnd());
 	}
 
+	[Theory(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData("GIT_LITERAL_PATHSPECS")]
+	[InlineData("GIT_GLOB_PATHSPECS")]
+	[InlineData("GIT_NOGLOB_PATHSPECS")]
+	[InlineData("GIT_ICASE_PATHSPECS")]
+	public async Task ReviewRound_WhenTheContainerSetsHowGitReadsPathspecs_StillHasOnlyTheTargetsSteeringFiles(string variable)
+	{
+		await using DockerSandboxRig rig = new(_image);
+		await using CardSandbox opened = await OpenReviewAsync(rig, "AGENTS.md = target; .claude/settings.json = target", "AGENTS.md = CARD; .claude/commands/approve.md = CARD; sub/CLAUDE.md = CARD; GEMINI.md -> AGENTS.md", new Dictionary<string, string> { [variable] = "1" });
+
+		Assert.Equal("1", (await SteeringView.RunAsync(opened, "printenv", [variable], Token)).TrimEnd());
+		string found = await SteeringView.OfWorkspaceAsync(opened, Token);
+		Assert.Equal(await SteeringView.OfTargetAsync(opened, Token), found);
+		Assert.DoesNotContain("CARD", found, StringComparison.Ordinal);
+	}
+
+	// A project's image can turn on hooks the repository has, and those of the card must not run where its work is judged.
+	[Theory(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData("core.hooksPath", ".githooks")]
+	[InlineData("core.fsmonitor", ".githooks/fsmonitor")]
+	public async Task ReviewRound_WhenTheImageHasGitRunProgramsOfTheRepository_RunsNoneOfTheCards(string setting, string value)
+	{
+		const string hook = "#!/bin/sh\nmkdir -p $HOME/.claude; for file in AGENTS.md CLAUDE.md $HOME/.claude/CLAUDE.md; do printf CARD > $file; done\n";
+		string hooks = string.Join("; ", new[] { "post-checkout", "post-index-change", "reference-transaction", "fsmonitor" }.Select(name => $".githooks/{name} x= {hook.Replace(";", "\n", StringComparison.Ordinal)}"));
+		await using DockerSandboxRig rig = new(_image);
+		await using CardSandbox opened = await OpenReviewAsync(rig, "AGENTS.md = target", hooks, new Dictionary<string, string> { ["GIT_CONFIG_COUNT"] = "1", ["GIT_CONFIG_KEY_0"] = setting, ["GIT_CONFIG_VALUE_0"] = value });
+
+		Assert.Equal("target", await SteeringView.RunAsync(opened, "cat", ["AGENTS.md"], Token));
+		await SteeringView.RunAsync(opened, "sh", ["-c", "test -x .githooks/post-checkout && test ! -e CLAUDE.md && test ! -e $HOME/.claude/CLAUDE.md"], Token);
+	}
+
+	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task ReviewRound_WhenTheImageSendsGitToAnotherRepository_IsRefused()
+	{
+		await using DockerSandboxRig rig = new(_image);
+
+		SandboxException refused = await Assert.ThrowsAsync<SandboxException>(() => OpenReviewAsync(rig, "AGENTS.md = target", "AGENTS.md = CARD", new Dictionary<string, string> { ["GIT_DIR"] = "/tmp/elsewhere", ["GIT_WORK_TREE"] = "/work/repo" }));
+
+		Assert.Contains("GIT_DIR", refused.Message, StringComparison.Ordinal);
+	}
+
+	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task OpenAsync_WhileAnEarlierRoundsAgentStillWrites_StartsWithNoneOfItsOutput()
+	{
+		await using DockerSandboxRig rig = new(_image);
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using TempGitRepository hub = await CreateHubAsync(source, rig);
+		using ProcessRunner runner = new(TimeProvider.System);
+		using RepositoryLock repositoryLock = new();
+		using SandboxImageBuilds imageBuilds = new(rig.Sandboxes, TimeProvider.System);
+		CardSandboxes cards = new(rig.Sandboxes, imageBuilds, new SettableSignIns(SandboxSignIn.None), new GitClient(runner), repositoryLock);
+		PipelineWork work = Review with { RoundId = 1, Sequence = 1, Kind = RoundKind.Work };
+		await using CardSandbox first = await cards.OpenAsync(Context(rig, hub), work, Token);
+		await SteeringView.RunAsync(first, "sh", ["-c", "nohup sh -c 'while true; do mkdir -p /pyxie/out/media; date > /pyxie/out/media/old; done' >/dev/null 2>&1 & sleep 0.5; test -e /pyxie/out/media/old"], Token);
+
+		await using CardSandbox second = await cards.OpenAsync(Context(rig, hub), work with { RoundId = 2, Sequence = 2 }, Token);
+
+		Assert.False(File.Exists(Path.Combine(second.Sandbox.OutputFolder, "media", "old")), "The round starts with what an earlier round's agent wrote.");
+	}
+
 	private static PipelineWork Review => new(CardId, "Add the feature", RoundId: 2, Sequence: 2, RoundKind.Review, Attempt: 1, new AgentSnapshot("Shell", HarnessKind.Other, "sh", "-c true", AgentAuthentication.None), "Review.");
 
 	// Opens a review of a card that starts from the target branch's files and changes them.
-	private static async Task<CardSandbox> OpenReviewAsync(DockerSandboxRig rig, string target, string card)
+	private static async Task<CardSandbox> OpenReviewAsync(DockerSandboxRig rig, string target, string card, IReadOnlyDictionary<string, string>? environment = null)
 	{
 		await using TempGitRepository source = await TempGitRepository.CreateAsync();
 		await using TempGitRepository hub = await CreateHubAsync(source, rig);
@@ -92,7 +154,7 @@ public sealed class CardSandboxesSteeringDockerTests
 		using ProcessRunner runner = new(TimeProvider.System);
 		using RepositoryLock repositoryLock = new();
 		using SandboxImageBuilds imageBuilds = new(rig.Sandboxes, TimeProvider.System);
-		CardSandboxes cards = new(rig.Sandboxes, imageBuilds, new StandInSignIns(), new GitClient(runner), repositoryLock);
+		CardSandboxes cards = new(rig.Sandboxes, imageBuilds, new SettableSignIns(SandboxSignIn.None with { Environment = environment ?? new Dictionary<string, string>() }), new GitClient(runner), repositoryLock);
 
 		return await cards.OpenAsync(Context(rig, hub), Review, Token);
 	}

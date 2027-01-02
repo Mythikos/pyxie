@@ -20,6 +20,23 @@ internal sealed class DockerSandbox : ISandbox
 	private const string User = "node";
 	private const string Exec = "/usr/local/bin/pyxie-exec";
 
+	private const string Ended = "pyxie-ended";
+
+	// Going over the processes one by one misses what one of them starts meanwhile. A signal to -1 reaches every process of the user who sends it, and Linux lets none of them start another until it has. One of them can still end the sender first, so it is sent until none is left. Processes that ended and were not waited for (Z) do nothing any more.
+	private const string EndScript = $$"""
+		for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+			setpriv --reuid="$1" --regid="$1" --clear-groups sh -c 'kill -s KILL -- -1' 2>/dev/null
+			left=$(ps -o stat= -u "$1")
+			[ $? -le 1 ] || exit 1
+			if ! printf '%s\n' "$left" | grep -q '^[^Z]'; then
+				echo {{Ended}}
+				exit 0
+			fi
+			sleep 0.1
+		done
+		exit 1
+		""";
+
 	private readonly DockerCli _docker;
 	private readonly SandboxSpec _spec;
 	private bool _spoiled;
@@ -147,8 +164,7 @@ internal sealed class DockerSandbox : ISandbox
 	/// <inheritdoc/>
 	public async Task EndProcessesAsync(CancellationToken cancellationToken)
 	{
-		ProcessResult result = await _docker.RunAsync(["exec", "--user", "root", Name, "pkill", "-KILL", "-u", User], cancellationToken);
-		if (result.Outcome != ProcessOutcome.Exited || result.ExitCode is not (0 or 1))
+		if (!await TryEndProcessesAsync(_docker, Name, cancellationToken))
 		{
 			string running = await _docker.RunCheckedAsync(["inspect", "--format", "{{.State.Running}}", Name], cancellationToken);
 			if (running.Trim() != "false")
@@ -156,6 +172,18 @@ internal sealed class DockerSandbox : ISandbox
 				throw new SandboxException("The sandbox could not stop its processes before collecting output.");
 			}
 		}
+	}
+
+	/// <summary>Ends everything the agent's user runs in a container.</summary>
+	/// <param name="docker">The docker command line.</param>
+	/// <param name="name">The container.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns><see langword="true"/> once the container itself says that nothing is left; an exit code alone can also be docker's own.</returns>
+	internal static async Task<bool> TryEndProcessesAsync(DockerCli docker, string name, CancellationToken cancellationToken)
+	{
+		ProcessResult result = await docker.RunAsync(["exec", "--interactive", "--user", "root", name, "sh", "-s", User], cancellationToken, standardInput: EndScript);
+
+		return result.Succeeded && result.StandardOutput.Trim() == Ended;
 	}
 
 	/// <inheritdoc/>

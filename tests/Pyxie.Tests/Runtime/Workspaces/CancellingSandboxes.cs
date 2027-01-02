@@ -61,6 +61,12 @@ public sealed class CancellingSandboxes : ISandboxes
 	}
 
 	/// <inheritdoc/>
+	public Task EndAsync(string name, CancellationToken cancellationToken)
+	{
+		return _inner.EndAsync(name, cancellationToken);
+	}
+
+	/// <inheritdoc/>
 	public Task QuiesceCardAsync(string projectKey, int cardId, CancellationToken cancellationToken)
 	{
 		return _inner.QuiesceCardAsync(projectKey, cardId, cancellationToken);

@@ -4,96 +4,47 @@ using Xunit;
 
 namespace Pyxie.Tests.Runtime.Workspaces;
 
-/// <summary>A resolution that still has the markers git wrote is refused, and text that only looks like a marker is not, when a version of the file from before the merge already had the same line.</summary>
+/// <summary>The lines git writes around the sides of a conflict are told from other lines by their form. Whether one of them was left behind is for <see cref="ConflictMarkerSearchTests"/>.</summary>
 public sealed class ConflictMarkersTests
 {
 	[Theory]
-	[InlineData("<<<<<<< HEAD")]
-	[InlineData("<<<<<<<")]
-	[InlineData(">>>>>>> feature/branch")]
-	[InlineData(">>>>>>>")]
-	[InlineData("||||||| merged common ancestors")]
-	[InlineData("|||||||")]
-	[InlineData("=======")]
-	[InlineData("=======\r")]
-	[InlineData("<<<<<<< HEAD\r\n")]
-	[InlineData("<<<<<<<< HEAD:one.txt")]
-	[InlineData(">>>>>>>> main:two.txt")]
-	[InlineData("||||||||| merged common ancestors")]
-	[InlineData("<<<<<<<<")]
-	public void IsMarker_ForTheLinesGitWrites_IsTrue(string line)
+	[InlineData("<<<<<<< HEAD", 7)]
+	[InlineData("<<<<<<<", 7)]
+	[InlineData(">>>>>>> feature/branch", 7)]
+	[InlineData("||||||| merged common ancestors", 7)]
+	[InlineData("=======", 7)]
+	[InlineData("<<<<<<<< HEAD:one.txt", 8)]
+	[InlineData("||||||||| merged common ancestors", 9)]
+	[InlineData("========", 8)]
+	[InlineData("< a", 1)]
+	[InlineData("", 0)]
+	[InlineData("<<<<<<<HEAD", 0)]
+	[InlineData(">>>>>>>>>text", 0)]
+	[InlineData("======= trailing text", 0)]
+	[InlineData(" =======", 0)]
+	[InlineData("<<<<<<<=", 0)]
+	[InlineData("<>=<>=<", 0)]
+	[InlineData("text <<<<<<< HEAD", 0)]
+	public void LengthOf_ForALine_CountsTheSignsOfAMarkerOnly(string line, int expected)
 	{
-		Assert.True(ConflictMarkers.IsMarker(line), $"{line.ReplaceLineEndings("\\n")} is a conflict marker.");
+		Assert.Equal(expected, ConflictMarkers.LengthOf(line));
 	}
 
+	// conflict-marker-size can be anything from 1.
 	[Theory]
-	[InlineData("")]
-	[InlineData("<<<<<<")]
-	[InlineData("<<<<<<<HEAD")]
-	[InlineData(">>>>>>>>>text")]
-	[InlineData("======")]
-	[InlineData("========")]
-	[InlineData("======= trailing text")]
-	[InlineData(" =======")]
-	[InlineData("<<<<<<<=")]
-	[InlineData("<>=<>=<")]
-	[InlineData("text <<<<<<< HEAD")]
-	public void IsMarker_ForLinesThatOnlyLookLikeOne_IsFalse(string line)
+	[InlineData("a\n<<<<< HEAD\nours\n=====\ntheirs\n>>>>> main\nb", "1-5")]
+	[InlineData("< HEAD\nours\n=\ntheirs\n> main", "0-4")]
+	[InlineData("<<<<< HEAD\n||||| base\nold\n=====\n>>>>> main\n<<<<< HEAD\n=====\n>>>>> main", "0-4 5-7")]
+	[InlineData("<<< HEAD\n<<<<< HEAD:a\n=====\n>>>>> main:b\n===\n>>> main", "1-3 0-5")]
+	[InlineData("<<< HEAD\n>>> f(1)\n===\n>>> f(2)\n>>> main", "0-3 0-4")]
+	[InlineData("<<<<< HEAD\nours\n===\ntheirs\n>>>>> main", "")]
+	[InlineData("<<<<< HEAD\nours\n>>>>> main\n=====", "")]
+	[InlineData("=====\n>>>>> main", "")]
+	[InlineData("<\n=\n>", "")]
+	[InlineData("<<\n==\n>>", "")]
+	[InlineData("> a quote\n=\n> another", "")]
+	public void FindConflicts_ForLines_FindsOnlyWholeConflicts(string text, string expected)
 	{
-		Assert.False(ConflictMarkers.IsMarker(line), $"{line} is not a conflict marker.");
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenTheFileStillHasTheMarkers_IsTrue()
-	{
-		string resolved = "before\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feature\nafter";
-
-		Assert.True(ConflictMarkers.HasUnresolved(resolved, ["before\nours\nafter", "before\ntheirs\nafter"]));
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenOnlyOneMarkerIsLeft_IsTrue()
-	{
-		Assert.True(ConflictMarkers.HasUnresolved("kept ours\n=======\nkept theirs", ["kept ours", "kept theirs"]));
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenTheFileHasNoMarkers_IsFalse()
-	{
-		Assert.False(ConflictMarkers.HasUnresolved("both lines\nkept", ["ours", "theirs"]));
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenAMarkerLikeLineIsInAVersionBeforeTheMerge_IsFalse()
-	{
-		string heading = "Title\n=======\nbody";
-
-		Assert.False(ConflictMarkers.HasUnresolved("Title\n=======\nbody, changed on both sides and resolved", [heading, "Title\n=======\nbody, changed on main"]));
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenOnlyTheOtherVersionHasTheLine_IsFalse()
-	{
-		Assert.False(ConflictMarkers.HasUnresolved("a git tutorial\n<<<<<<< HEAD\nshown as an example", [null, "a git tutorial\n<<<<<<< HEAD\nshown as an example, in the target's version"]));
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenTheLineIsInAVersionOnlyWithADifferentLineEnding_IsStillFalse()
-	{
-		Assert.False(ConflictMarkers.HasUnresolved("Title\n=======\nbody", ["Title\r\n=======\r\nbody"]));
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenAVersionHasAnotherMarkerLineThanTheOneLeft_IsTrue()
-	{
-		Assert.True(ConflictMarkers.HasUnresolved("<<<<<<< HEAD\nours", ["======="]));
-	}
-
-	[Fact]
-	public void HasUnresolved_WhenAParentHasNoSuchFile_JudgesAgainstTheOtherParentAlone()
-	{
-		Assert.True(ConflictMarkers.HasUnresolved("=======\nadded on both sides", [null, "added on both sides"]));
-		Assert.False(ConflictMarkers.HasUnresolved("=======\nadded on both sides", [null, "=======\nadded on both sides"]));
-		Assert.True(ConflictMarkers.HasUnresolved("=======", [null, null]));
+		Assert.Equal(expected, string.Join(' ', ConflictMarkers.FindConflicts(text.Split('\n')).Select(conflict => $"{conflict.Open}-{conflict.Close}")));
 	}
 }

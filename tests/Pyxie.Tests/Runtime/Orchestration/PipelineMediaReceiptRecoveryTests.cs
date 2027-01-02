@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Services;
+using Pyxie.Data.Services.Inputs;
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Media;
 using Pyxie.Runtime.Sandboxes;
@@ -65,12 +66,7 @@ public sealed class PipelineMediaReceiptRecoveryTests
 		await using TempGitRepository source = await TempGitRepository.CreateAsync();
 		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
 		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
-		await using (AsyncServiceScope scope = harness.CreateScope())
-		{
-			Project project = harness.OpenProject.Current ?? throw new InvalidOperationException("No project is open.");
-			MediaCollection collected = await scope.ServiceProvider.GetRequiredService<RoundMedia>().CollectAsync(project, affected.CardId, affected.RoundId, harness.OutputFolder(affected.CardId, SandboxRole.Worker), null, Token);
-			Assert.Equal((true, 1, 0), (collected.Complete, collected.Files.Count, collected.Problems.Count));
-		}
+		await CollectAsync(harness, affected);
 
 		await using (new FileStream(Marker(harness, affected), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
 		{
@@ -150,6 +146,58 @@ public sealed class PipelineMediaReceiptRecoveryTests
 		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
 	}
 
+	// The agent is still writing when Pyxie starts: what the folder holds until its container is gone is not what the round published.
+	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task Restart_WhileAContainerStillWrites_LooksIntoTheOutputOnlyOnceItIsGone(bool collectedBefore)
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		await CollectAsync(harness, affected);
+		if (!collectedBefore)
+		{
+			// The import had not ended. Compared with what the folder holds now, this receipt would look damaged.
+			MediaCollection receipt = await MediaReceipt.ReadAsync(harness.ProjectFolder, affected.CardId, affected.RoundId, Token);
+			await MediaReceipt.WriteAsync(harness.ProjectFolder, affected.RoundId, receipt with { Complete = false }, Token);
+		}
+
+		string media = Path.Combine(harness.OutputFolder(affected.CardId, SandboxRole.Worker), "media");
+		string manifest = Path.Combine(media, "manifest.json");
+		string finished = await File.ReadAllTextAsync(manifest, Token);
+		await File.WriteAllTextAsync(manifest, "{\"version\":1,\"files\":[]}", Token);
+		harness.Sandboxes.QuiesceFailure = cardId =>
+		{
+			if (cardId == affected.CardId)
+			{
+				File.WriteAllText(manifest, finished);
+			}
+
+			return null;
+		};
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, "before the crash 1", report: null);
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Restart_WithACompleteReceiptAndContainersThatCannotBeRemoved_TakesTheReceiptAsItIs()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		await CollectAsync(harness, affected);
+		harness.Sandboxes.QuiesceFailure = cardId => cardId == affected.CardId ? new SandboxException("docker rm failed.") : null;
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, "before the crash 1", report: null);
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
 	// Without the container engine no round's processes can be ended, so the files wait for it instead of being given up.
 	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
 	public async Task Restart_WhenTheContainerEngineDoesNotAnswer_LeavesTheRoundsOpenAndTriesAgain()
@@ -170,6 +218,110 @@ public sealed class PipelineMediaReceiptRecoveryTests
 		await harness.WaitUntilAsync(async () => !(await harness.GetBoardAsync()).Any(card => card.History.IsRunning), "the rounds left running to be interrupted", RuntimeTestTimeouts.Wait);
 
 		await AssertInterruptedAsync(harness, affected, "before the crash 1", DamagedReceipts.Problem);
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
+	// Starting the pipeline needs the engine, so it stops and says why instead of looking as if it ran.
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task StartPipeline_WhenTheContainerEngineDoesNotAnswerTheRecovery_StopsAndSaysWhy()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		harness.Sandboxes.QuiesceFailure = _ => new SandboxUnavailableException("Docker is not running.");
+
+		await harness.StartPipelineAsync();
+		await harness.WaitUntilAsync(() => Task.FromResult(!harness.Controller.IsRunning), "the pipeline to stop", RuntimeTestTimeouts.Wait);
+
+		Assert.Equal("Docker is not running.", harness.Controller.StopReason);
+		Assert.All(await harness.GetBoardAsync(), card => Assert.True(card.History.IsRunning));
+
+		harness.Sandboxes.QuiesceFailure = null;
+		await harness.StartPipelineAsync();
+		await harness.WaitForLaneAsync(affected.CardId, CardLane.Complete, RuntimeTestTimeouts.Wait);
+		await harness.WaitForLaneAsync(other.CardId, CardLane.Complete, RuntimeTestTimeouts.Wait);
+	}
+
+	// Neither needs anything from a container: the receipt has all there is, and gates publish nothing.
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Restart_WithNothingLeftToCollect_NeedsNoContainerEngine()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		await CollectAsync(harness, affected);
+		await CollectAsync(harness, other);
+		await harness.AddGateAsync("Passes");
+		await using (AsyncServiceScope scope = harness.CreateScope())
+		{
+			PipelineWork gate = ResultAssert.Succeeded(await scope.ServiceProvider.GetRequiredService<ICardPipelineService>().RecordResultAsync(other.RoundId, RoundResult.Succeeded, new RoundReport("Done.", null), Token)) ?? throw new InvalidOperationException("No gate round.");
+			string folder = harness.OutputFolder(other.CardId, SandboxRole.Gates);
+			Directory.CreateDirectory(Path.Combine(folder, "media", "files"));
+			await File.WriteAllTextAsync(Path.Combine(folder, "..", "media-round"), gate.RoundId.ToString(CultureInfo.InvariantCulture), Token);
+			await File.WriteAllTextAsync(Path.Combine(folder, "media", "files", "a.txt"), "from a gate", Token);
+			await File.WriteAllTextAsync(Path.Combine(folder, "media", "manifest.json"), "{\"version\":1,\"files\":[{\"path\":\"files/a.txt\",\"name\":\"a.txt\"}]}", Token);
+		}
+
+		harness.Sandboxes.QuiesceFailure = _ => new SandboxUnavailableException("Docker is not running.");
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, "before the crash 1", report: null);
+		CardRound gates = (await harness.GetHistoryAsync(other.CardId))[^1];
+		Assert.Equal((RoundKind.Gate, RoundOutcome.Interrupted, null), (gates.Kind, gates.Outcome, gates.Report));
+		Assert.DoesNotContain(await ListFilesAsync(harness, other.CardId), file => file.RoundId == gates.Id);
+	}
+
+	// Without the marker nobody knows whose files these are, and the round may have published them.
+	[Theory(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	[InlineData("")]
+	[InlineData("\0")]
+	[InlineData(null)]
+	public async Task Restart_WithADamagedOrMissingMarker_SaysThatFilesMayBeLost(string? marker)
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		File.Delete(Marker(harness, affected));
+		if (marker is not null)
+		{
+			await File.WriteAllTextAsync(Marker(harness, affected), marker, Token);
+		}
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, content: null, Uncollected);
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
+	// Pyxie stopped before the round's sandbox was prepared.
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Restart_WithNoFolderForTheRound_HasNothingToSay()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		Directory.Delete(Path.GetFullPath(Path.Combine(harness.OutputFolder(affected.CardId, SandboxRole.Worker), "..")), recursive: true);
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, content: null, report: null);
+		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
+	}
+
+	// Nothing vouches for a receipt without a seal, and what it should be compared with cannot be reached.
+	[Fact(Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task Restart_WithACompleteReceiptWithoutASealAndContainersThatCannotBeRemoved_SaysThatFilesMayBeLost()
+	{
+		await using TempGitRepository source = await TempGitRepository.CreateAsync();
+		await using RuntimeHarness harness = new(roundTimeoutMinutes: 1);
+		(PipelineWork affected, PipelineWork other) = await LeaveTwoRunningAsync(harness, source);
+		await WriteReceiptAsync(harness, affected, "{\"files\":[],\"problems\":[],\"complete\":true}");
+		harness.Sandboxes.QuiesceFailure = cardId => cardId == affected.CardId ? new SandboxException("docker rm failed.") : null;
+
+		await RestartAsync(harness);
+
+		await AssertInterruptedAsync(harness, affected, content: null, Uncollected);
 		await AssertInterruptedAsync(harness, other, "before the crash 2", report: null);
 	}
 
@@ -220,6 +372,14 @@ public sealed class PipelineMediaReceiptRecoveryTests
 		}
 
 		return (affected, other);
+	}
+
+	private static async Task CollectAsync(RuntimeHarness harness, PipelineWork work)
+	{
+		await using AsyncServiceScope scope = harness.CreateScope();
+		Project project = harness.OpenProject.Current ?? throw new InvalidOperationException("No project is open.");
+		MediaCollection collected = await scope.ServiceProvider.GetRequiredService<RoundMedia>().CollectAsync(project, work.CardId, work.RoundId, harness.OutputFolder(work.CardId, SandboxRole.Worker), null, Token);
+		Assert.Equal((true, 1, 0), (collected.Complete, collected.Files.Count, collected.Problems.Count));
 	}
 
 	private static string Marker(RuntimeHarness harness, PipelineWork work)

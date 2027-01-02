@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 using Pyxie.Data.Services.Pipeline;
 using Pyxie.Runtime.Processes;
@@ -28,18 +29,12 @@ public sealed class GitClient
 	private static readonly TimeSpan s_changeTimeout = TimeSpan.FromMinutes(30);
 	private static readonly TimeSpan s_cloneTimeout = TimeSpan.FromMinutes(60);
 
-	private static readonly Dictionary<string, string> s_environment = new()
+	private static readonly Dictionary<string, string> s_environment = new(GitEnvironment.Pathspecs)
 	{
 		["GIT_TERMINAL_PROMPT"] = "0",
 		["GIT_OPTIONAL_LOCKS"] = "0",
 		["GIT_EDITOR"] = "true",
 		["GIT_MERGE_AUTOEDIT"] = "no",
-
-		// Any of these set where Pyxie runs would change what its pathspecs match, and git would say nothing.
-		["GIT_LITERAL_PATHSPECS"] = "0",
-		["GIT_GLOB_PATHSPECS"] = "0",
-		["GIT_NOGLOB_PATHSPECS"] = "0",
-		["GIT_ICASE_PATHSPECS"] = "0",
 	};
 
 	private readonly ProcessRunner _runner;
@@ -185,29 +180,44 @@ public sealed class GitClient
 		return new GitObjectReader(() => _runner.TryStart(CreateRequest(directory, ["cat-file", "--batch-command"], s_environment, s_commandTimeout), out string? problem) ?? throw new GitException($"git cat-file failed: {problem}"), _maxParsedOutputLength);
 	}
 
-	/// <summary>Lists the hash of everything a commit holds: the contents of its files and links, and the commits of its submodules.</summary>
-	/// <param name="directory">A directory of the repository.</param>
-	/// <param name="commit">The full hash of the commit.</param>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The full hashes.</returns>
-	/// <exception cref="GitException">There is no such commit.</exception>
-	public async Task<IReadOnlySet<string>> ListContentsAsync(string directory, string commit, CancellationToken cancellationToken)
-	{
-		ReadOnlyMemory<byte> output = await RunExactAsync(directory, ["ls-tree", "-r", "-z", "--full-tree", "--object-only", "--end-of-options", commit], cancellationToken);
-
-		return GitRecords.Split(output).Select(GitRecords.Text).ToHashSet();
-	}
-
-	/// <summary>Lists what one tree holds at paths where another holds nothing. A file that moved is one of them.</summary>
+	/// <summary>Lists what one tree holds at paths where another holds something else, or nothing. A file that moved is listed where it went.</summary>
 	/// <param name="directory">A directory of the repository.</param>
 	/// <param name="before">The full hash of the tree or commit to compare with.</param>
-	/// <param name="after">The full hash of the tree or commit whose additions are listed.</param>
+	/// <param name="after">The full hash of the tree or commit whose changes are listed.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The files, links, and submodules added, by their full path.</returns>
+	/// <returns>The files, links, and submodules <paramref name="after"/> has, by their full path. What it no longer has is not listed.</returns>
 	/// <exception cref="GitException">There is no such tree.</exception>
-	public async Task<IReadOnlyDictionary<GitPath, GitObject>> ListAddedAsync(string directory, string before, string after, CancellationToken cancellationToken)
+	public async Task<IReadOnlyDictionary<GitPath, GitObject>> ListChangedAsync(string directory, string before, string after, CancellationToken cancellationToken)
 	{
-		return await ListAddedAsync(directory, before, after, [], cancellationToken);
+		return await ListChangedAsync(directory, before, after, [], cancellationToken);
+	}
+
+	/// <summary>Finds the lines of some commits' files that hold at least one of some texts, files git takes for binary included.</summary>
+	/// <param name="directory">The repository's directory.</param>
+	/// <param name="commits">The full hashes of the commits.</param>
+	/// <param name="texts">The texts, in ASCII, each within one line.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>The lines without their line breaks, each once, with one character for each byte.</returns>
+	/// <exception cref="GitException">There is no such commit.</exception>
+	public async Task<IReadOnlySet<string>> FindLinesWithAsync(string directory, IReadOnlyList<string> commits, IReadOnlyCollection<string> texts, CancellationToken cancellationToken)
+	{
+		// Looking for several texts at once, git goes to the end of the file after every line it finds when one of them is not in the rest of it.
+		IReadOnlySet<string>[] found = await Task.WhenAll(texts.Select(FindAsync));
+
+		return found.SelectMany(lines => lines).ToHashSet();
+
+		async Task<IReadOnlySet<string>> FindAsync(string text)
+		{
+			ProcessResult result = await RunAsync(directory, ["grep", "-h", "--text", "--no-color", "--no-line-number", "--no-column", "--no-textconv", "--no-recurse-submodules", "--fixed-strings", "-e", text, .. commits, "--"], cancellationToken, limit: GitOutputLimit.Exact(_maxParsedOutputLength));
+
+			// git exits with 1 when nothing matches.
+			if (!result.Succeeded && result is not { Outcome: ProcessOutcome.Exited, ExitCode: 1 })
+			{
+				throw Failure("grep", result);
+			}
+
+			return Encoding.Latin1.GetString(ExactOutputOf(result).Span).Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToHashSet();
+		}
 	}
 
 	/// <summary>Lists the files of a commit that pathspecs match, byte for byte.</summary>
@@ -222,7 +232,7 @@ public sealed class GitClient
 		// ls-tree takes no pathspecs, so the commit is compared with a tree that holds nothing, whose hash depends on the repository's hash function. Nothing is written to git's input, which makes that tree.
 		string nothing = (await RunCheckedAsync(directory, ["hash-object", "-t", "tree", "--stdin"], cancellationToken)).Trim();
 
-		return await ListAddedAsync(directory, nothing, commit, pathspecs, cancellationToken);
+		return await ListChangedAsync(directory, nothing, commit, pathspecs, cancellationToken);
 	}
 
 	/// <summary>Reads a file at a revision.</summary>
@@ -429,7 +439,7 @@ public sealed class GitClient
 	/// <exception cref="GitException">git could not merge them for another reason.</exception>
 	public async Task<GitMergeTree> MergeTreeAsync(string directory, string ours, string theirs, CancellationToken cancellationToken)
 	{
-		ProcessResult result = await RunAsync(directory, ["merge-tree", "--write-tree", "-z", ours, theirs], cancellationToken, GitAccess.Change, limit: GitOutputLimit.Exact(_maxParsedOutputLength));
+		ProcessResult result = await RunAsync(directory, ["-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "-z", ours, theirs], cancellationToken, GitAccess.Change, limit: GitOutputLimit.Exact(_maxParsedOutputLength));
 		// git also exits with 1, and prints nothing for programs, when a revision does not exist.
 		ReadOnlyMemory<byte> output = result.ExactOutput?.Bytes ?? default;
 		if (result.Outcome != ProcessOutcome.Exited || result.ExitCode is not (0 or 1) || output.IsEmpty)
@@ -740,12 +750,12 @@ public sealed class GitClient
 		}
 	}
 
-	private async Task<IReadOnlyDictionary<GitPath, GitObject>> ListAddedAsync(string directory, string before, string after, IReadOnlyList<string> pathspecs, CancellationToken cancellationToken)
+	private async Task<IReadOnlyDictionary<GitPath, GitObject>> ListChangedAsync(string directory, string before, string after, IReadOnlyList<string> pathspecs, CancellationToken cancellationToken)
 	{
-		IReadOnlyList<ReadOnlyMemory<byte>> fields = GitRecords.Split(await RunExactAsync(directory, ["diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--diff-filter=A", "--end-of-options", before, after, "--", .. pathspecs], cancellationToken));
+		IReadOnlyList<ReadOnlyMemory<byte>> fields = GitRecords.Split(await RunExactAsync(directory, ["diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--diff-filter=d", "--end-of-options", before, after, "--", .. pathspecs], cancellationToken));
 
-		// An entry is ":mode mode id id A", before and after, and then the path as a field of its own.
-		Dictionary<GitPath, GitObject> added = [];
+		// An entry is ":mode mode id id letter", before and after, and then the path as a field of its own.
+		Dictionary<GitPath, GitObject> changed = [];
 		for (int index = 0; index < fields.Count; index += 2)
 		{
 			string[] words = GitRecords.Text(fields[index]).Split(' ');
@@ -754,10 +764,10 @@ public sealed class GitClient
 				throw GitRecords.Unreadable();
 			}
 
-			added.Add(new GitPath(fields[index + 1].Span), new GitObject(words[1], words[3]));
+			changed.Add(new GitPath(fields[index + 1].Span), new GitObject(words[1], words[3]));
 		}
 
-		return added;
+		return changed;
 	}
 
 	private static ProcessRequest CreateRequest(string directory, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, TimeSpan timeout)

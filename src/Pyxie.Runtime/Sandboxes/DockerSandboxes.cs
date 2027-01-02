@@ -67,6 +67,15 @@ public sealed class DockerSandboxes : ISandboxes
 	}
 
 	/// <inheritdoc/>
+	public async Task EndAsync(string name, CancellationToken cancellationToken)
+	{
+		if ((await InspectAsync(name, cancellationToken))?.StartsWith("true", StringComparison.Ordinal) != true || !await DockerSandbox.TryEndProcessesAsync(_docker, name, cancellationToken))
+		{
+			await RemoveContainerAsync(name, cancellationToken);
+		}
+	}
+
+	/// <inheritdoc/>
 	public async Task<ISandbox> StartAsync(SandboxSpec spec, CancellationToken cancellationToken)
 	{
 		Directory.CreateDirectory(spec.InputFolder);
@@ -79,10 +88,9 @@ public sealed class DockerSandboxes : ISandboxes
 		string? existing = await InspectAsync(spec.Name, cancellationToken);
 		if (existing is not null)
 		{
-			if (spec.Keep && existing == $"true {specHash}")
+			// A round Pyxie stopped by dying leaves its agent running inside, so what it still runs is ended first. The round's output folder was emptied, so it is prepared again, and host addresses change, so the firewall is set again.
+			if (spec.Keep && existing == $"true {specHash}" && await DockerSandbox.TryEndProcessesAsync(_docker, spec.Name, cancellationToken))
 			{
-				// A round Pyxie stopped by dying leaves its agent running inside, so what it still runs is ended first. The round's output folder was emptied, so it is prepared again, and host addresses change, so the firewall is set again.
-				await _docker.RunAsync(["exec", "--user", "root", spec.Name, "pkill", "-KILL", "-u", "node"], cancellationToken);
 				ProcessResult owned = await _docker.RunAsync(["exec", "--user", "root", spec.Name, "/usr/local/bin/pyxie-owner"], cancellationToken);
 				if (owned.Succeeded && (await _docker.RunAsync(["exec", "--user", "root", spec.Name, "/usr/local/bin/pyxie-firewall", .. HostAddresses.Get()], cancellationToken)).Succeeded)
 				{
@@ -314,10 +322,30 @@ public sealed class DockerSandboxes : ISandboxes
 
 	private async Task RemoveContainersAsync(IReadOnlyList<string> filters, CancellationToken cancellationToken)
 	{
-		string containers = await _docker.RunCheckedAsync(["ps", "--all", "--quiet", .. filters], cancellationToken);
-		foreach (string container in Lines(containers))
+		// Listing says nothing about one card, so when it fails, the engine does.
+		ProcessResult containers = await _docker.RunAsync(["ps", "--all", "--quiet", .. filters], cancellationToken);
+		if (!containers.Succeeded)
 		{
-			await _docker.RunCheckedAsync(["rm", "--force", container], cancellationToken);
+			throw new SandboxUnavailableException(DockerCli.EngineDownMessage);
+		}
+
+		foreach (string container in Lines(containers.StandardOutput))
+		{
+			await RemoveContainerAsync(container, cancellationToken);
+		}
+	}
+
+	private async Task RemoveContainerAsync(string container, CancellationToken cancellationToken)
+	{
+		ProcessResult result = await _docker.RunAsync(["rm", "--force", container], cancellationToken);
+		if (result.Outcome == ProcessOutcome.TimedOut)
+		{
+			throw new SandboxUnavailableException(DockerCli.EngineDownMessage);
+		}
+
+		if (!result.Succeeded && !result.Output.Contains("No such container", StringComparison.OrdinalIgnoreCase))
+		{
+			throw new SandboxException($"docker rm failed: {DockerCli.LastLine(result.Output)}");
 		}
 	}
 }

@@ -181,7 +181,7 @@ public sealed class CardSandboxesTakeBackResolutionTests
 
 		string? problem = await rig.Cards.TakeBackResolutionAsync(rig.Context, card, Token);
 
-		Assert.Equal($"Conflict markers are left in: {TempGitRepository.InitialFile}.", problem);
+		Assert.Equal($"Conflict markers are left in: {TempGitRepository.InitialFile}:1.", problem);
 		Assert.Equal(cardTip, await rig.HubCardTipAsync(1));
 		await AssertNothingLeftAsync(rig, card);
 	}
@@ -220,7 +220,7 @@ public sealed class CardSandboxesTakeBackResolutionTests
 
 		string? problem = await rig.Cards.TakeBackResolutionAsync(rig.Context, card, Token);
 
-		Assert.Equal("Conflict markers are left in: a.txt, docs/b.txt.", problem);
+		Assert.Equal("Conflict markers are left in: a.txt:1, docs/b.txt:1.", problem);
 	}
 
 	[Fact]

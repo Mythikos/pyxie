@@ -103,7 +103,7 @@ public sealed class RoundExecutorResolveTests
 
 		(RoundVerdict verdict, _) = await rig.RunAsync(RoundKind.Resolve, Merger("--outcome", "resolved"));
 
-		Assert.Equal((RoundResult.Errored, "Conflict markers are left in: README.md."), (verdict.Result, verdict.Note));
+		Assert.Equal((RoundResult.Errored, "Conflict markers are left in: README.md:1."), (verdict.Result, verdict.Note));
 		Assert.Equal(cardTip, await rig.GetBranchTipAsync());
 		Assert.Equal(string.Empty, await rig.Hub.RunGitAsync("for-each-ref", "refs/pyxie"));
 	}

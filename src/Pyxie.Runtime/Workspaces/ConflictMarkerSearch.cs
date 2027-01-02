@@ -1,40 +1,32 @@
-using System.Text;
-
 using Pyxie.Runtime.Git;
 
 namespace Pyxie.Runtime.Workspaces;
 
-/// <summary>Searches a merge commit for conflict markers that whoever resolved it left behind. Which files conflicted, what each side had, and what the merge commit has are all read from the repository by git's own bytes and hashes, so there is no name it cannot search.</summary>
+/// <summary>Searches a merge commit for conflict markers that whoever resolved it left behind, wherever they ended up: in the file that conflicted, in another name for it, or in any other file. The markers of the merge Pyxie started are known by their length (see <see cref="MergeMarkers"/>). An agent can also merge in a way of its own, and then a marker of another length counts unless a parent of the merge has the same line. What the files held is read from the repository by git's own bytes and hashes, so there is no name it cannot search.</summary>
 internal sealed class ConflictMarkerSearch
 {
-	// A file larger than this is not searched.
-	private const int MaxFileBytes = 8 * 1024 * 1024;
-
-	// git takes a file for binary, and writes no markers into it, when there is a NUL this near its start. A file with one further on is merged as text.
-	private const int BinaryCheckBytes = 8000;
-
-	// A line that is a marker in a file that conflicted and the underline of a heading in any other.
-	private const string HeadingUnderline = "=======";
-
 	private readonly GitClient _git;
 	private readonly string _directory;
 	private readonly GitObjectReader _objects;
-	private readonly GitTrees _trees;
 	private readonly GitMergeTree _merge;
+	private readonly MergeMarkers _markers;
+	private readonly SeparatorPlaces _places;
 	private readonly string[] _sides;
-	private HashSet<string>? _before;
+	private readonly HashSet<GitPath> _conflicted;
 
-	private ConflictMarkerSearch(GitClient git, string directory, GitObjectReader objects, GitMergeTree merge, string ours, string theirs)
+	private ConflictMarkerSearch(GitClient git, string directory, GitObjectReader objects, GitMergeTree merge, MergeMarkers markers, SeparatorPlaces places, string ours, string theirs)
 	{
 		_git = git;
 		_directory = directory;
 		_objects = objects;
-		_trees = new GitTrees(objects);
 		_merge = merge;
+		_markers = markers;
+		_places = places;
 		_sides = [ours, theirs];
+		_conflicted = [.. merge.Conflicts.Select(conflict => conflict.Path)];
 	}
 
-	/// <summary>Finds the files that conflicted and still have conflict markers. A file that is binary or too large has no lines to search, and neither has a link. A marker that a version of the file before the merge already had is not a leftover, and neither is one in a file that stood in one of the parents just as it is, whatever it was called there.</summary>
+	/// <summary>Finds the files that still have conflict markers, among those that conflicted and those the merge commit has differently from git's own merge. Files that are binary or too large have no lines to search, and neither have links.</summary>
 	/// <param name="git">The git client.</param>
 	/// <param name="directory">A directory of the repository, which has the merge commit and both its parents.</param>
 	/// <param name="merge">git's own merge of the two parents.</param>
@@ -42,117 +34,98 @@ internal sealed class ConflictMarkerSearch
 	/// <param name="theirs">Its second parent.</param>
 	/// <param name="resolution">The merge commit.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The files, under the names the merge commit has them by, in order.</returns>
+	/// <returns>The first marker of each file, in the order of the names the merge commit has the files by.</returns>
 	/// <exception cref="GitException">The repository could not be read.</exception>
-	public static async Task<IReadOnlyList<GitPath>> FindAsync(GitClient git, string directory, GitMergeTree merge, string ours, string theirs, string resolution, CancellationToken cancellationToken)
+	public static async Task<IReadOnlyList<LeftMarker>> FindAsync(GitClient git, string directory, GitMergeTree merge, string ours, string theirs, string resolution, CancellationToken cancellationToken)
 	{
+		MergeMarkers markers = await MergeMarkers.ChooseAsync(git, directory, merge, ours, theirs, cancellationToken);
 		await using GitObjectReader objects = git.OpenObjects(directory);
+		GitTrees trees = new(objects);
 
-		return await new ConflictMarkerSearch(git, directory, objects, merge, ours, theirs).FindAsync(resolution, cancellationToken);
+		SeparatorPlaces places = new();
+		foreach (GitConflict conflict in merge.Conflicts)
+		{
+			if (await trees.FindAsync(merge.Tree, conflict.Path, cancellationToken) is { IsFile: true } merged && await TextLines.ReadAsync(objects, merged.Id, cancellationToken) is string[] lines)
+			{
+				places.Add(lines, ours, theirs);
+			}
+		}
+
+		return await new ConflictMarkerSearch(git, directory, objects, merge, markers, places, ours, theirs).FindAsync(trees, resolution, cancellationToken);
 	}
 
-	private async Task<IReadOnlyList<GitPath>> FindAsync(string resolution, CancellationToken cancellationToken)
+	private async Task<IReadOnlyList<LeftMarker>> FindAsync(GitTrees trees, string resolution, CancellationToken cancellationToken)
 	{
-		SortedSet<GitPath> found = [];
-		List<GitConflict> gone = [];
-		foreach (GitConflict conflict in _merge.Conflicts)
+		// What git merged by itself has no markers, and a conflict that was committed as git left it is not a change.
+		Dictionary<GitPath, GitObject> written = new(await _git.ListChangedAsync(_directory, _merge.Tree, resolution, cancellationToken));
+		foreach (GitPath path in _conflicted)
 		{
-			if (await _trees.FindAsync(resolution, conflict.Path, cancellationToken) is { IsFile: true } file)
+			if (await trees.FindAsync(resolution, path, cancellationToken) is GitObject file)
 			{
-				if (await HasMarkersAsync(file, [conflict], [], cancellationToken))
+				written[path] = file;
+			}
+		}
+
+		SortedDictionary<GitPath, int> left = [];
+		List<(GitPath Path, int Line, string[] Markers)> shorter = [];
+		foreach ((GitPath path, GitObject file) in written)
+		{
+			if (!file.IsFile || await TextLines.ReadAsync(_objects, file.Id, cancellationToken) is not string[] lines)
+			{
+				continue;
+			}
+
+			if (FindIn(lines, _conflicted.Contains(path)) is int line)
+			{
+				left[path] = line;
+				continue;
+			}
+
+			// Such a line alone is ordinary text when it is this short, so only a whole conflict counts.
+			shorter.AddRange(ConflictMarkers.FindConflicts(lines).Where(conflict => ConflictMarkers.LengthOf(lines[conflict.Open]) < ConflictMarkers.Length).Select(conflict => (path, conflict.Open, new[] { lines[conflict.Open], lines[conflict.Close] })));
+		}
+
+		if (shorter.Count > 0)
+		{
+			IReadOnlySet<string> before = await _git.FindLinesWithAsync(_directory, _sides, [.. shorter.SelectMany(conflict => conflict.Markers).Select(marker => marker[..(ConflictMarkers.LengthOf(marker) + 1)]).Distinct()], cancellationToken);
+			foreach ((GitPath path, int line, _) in shorter.Where(conflict => !conflict.Markers.All(before.Contains)))
+			{
+				left.TryAdd(path, line);
+			}
+		}
+
+		return [.. left.Select(marker => new LeftMarker(marker.Key, marker.Value + 1))];
+	}
+
+	// The first marker of a usual length or more.
+	private int? FindIn(string[] lines, bool isConflicted)
+	{
+		List<int> left = [];
+		List<int> separators = [];
+		for (int index = 0; index < lines.Length; index++)
+		{
+			int length = ConflictMarkers.LengthOf(lines[index]);
+			if (length < ConflictMarkers.Length)
+			{
+				continue;
+			}
+
+			bool isGits = length == _markers.Length || (length == _markers.Length + 1 && _places.HasLongerMarkers);
+			if (!ConflictMarkers.IsSeparator(lines[index]))
+			{
+				if (isGits || !_markers.LinesBefore.Contains(lines[index]))
 				{
-					found.Add(conflict.Path);
+					left.Add(index);
 				}
 			}
-			else if (await _trees.FindAsync(_merge.Tree, conflict.Path, cancellationToken) is { IsFile: true })
+			else if (isGits)
 			{
-				gone.Add(conflict);
+				(isConflicted ? left : separators).Add(index);
 			}
 		}
 
-		if (gone.Count == 0)
-		{
-			return [.. found];
-		}
+		left.AddRange(_places.Find(lines, separators));
 
-		// The resolution deleted the file, or has it under another name, which can be git's doing: a file with a folder in its way is called name~side, and the git that merged may call the side by another name than this one. So whatever is where git's merge has nothing is searched too.
-		foreach ((GitPath path, GitObject added) in await _git.ListAddedAsync(_directory, _merge.Tree, resolution, cancellationToken))
-		{
-			if (added.IsFile && await HasMarkersAsync(added, gone, [HeadingUnderline], cancellationToken))
-			{
-				found.Add(path);
-			}
-		}
-
-		return [.. found];
-	}
-
-	private async Task<bool> HasMarkersAsync(GitObject file, IReadOnlyList<GitConflict> conflicts, IReadOnlyList<string> known, CancellationToken cancellationToken)
-	{
-		// Most resolutions have no line that looks like a marker, and then there is nothing to compare with.
-		if (await ReadTextAsync(file.Id, cancellationToken) is not string text || !ConflictMarkers.HasUnresolved(text, known) || await WasBeforeAsync(file, cancellationToken))
-		{
-			return false;
-		}
-
-		List<string?> versions = [.. known];
-		foreach (string version in await VersionsAsync(conflicts, cancellationToken))
-		{
-			versions.Add(await ReadTextAsync(version, cancellationToken));
-		}
-
-		return ConflictMarkers.HasUnresolved(text, versions);
-	}
-
-	// What each side had: the files at every name git gives the conflict, and the contents the merge itself compared, which are the only trace of a file that one side moved and the other changed where it was. git makes some of those contents up: when a file was moved on both sides, or two files to one name, it merges each by itself first and writes markers into the result. So they count only when a side has them.
-	private async Task<IReadOnlySet<string>> VersionsAsync(IReadOnlyList<GitConflict> conflicts, CancellationToken cancellationToken)
-	{
-		HashSet<string> versions = [];
-		foreach (GitConflict conflict in conflicts)
-		{
-			foreach (GitPath name in _merge.NamesOf(conflict.Path))
-			{
-				foreach (string side in _sides)
-				{
-					if (await _trees.FindAsync(side, name, cancellationToken) is { IsFile: true } version)
-					{
-						versions.Add(version.Id);
-					}
-				}
-			}
-
-			foreach (GitObject? compared in new[] { conflict.Ours, conflict.Theirs })
-			{
-				if (compared is { IsFile: true } && await WasBeforeAsync(compared, cancellationToken))
-				{
-					versions.Add(compared.Id);
-				}
-			}
-		}
-
-		return versions;
-	}
-
-	// Whether a side of the merge has a file with exactly this content, under any name.
-	private async Task<bool> WasBeforeAsync(GitObject file, CancellationToken cancellationToken)
-	{
-		if (_before is null)
-		{
-			HashSet<string> before = [];
-			foreach (string side in _sides)
-			{
-				before.UnionWith(await _git.ListContentsAsync(_directory, side, cancellationToken));
-			}
-
-			_before = before;
-		}
-
-		return _before.Contains(file.Id);
-	}
-
-	// Each byte becomes one character, so lines that differ only in bytes that are not text still differ.
-	private async Task<string?> ReadTextAsync(string blob, CancellationToken cancellationToken)
-	{
-		return await _objects.ReadBlobAsync(blob, MaxFileBytes, cancellationToken) is ReadOnlyMemory<byte> content && !content.Span[..Math.Min(content.Length, BinaryCheckBytes)].Contains((byte)0) ? Encoding.Latin1.GetString(content.Span) : null;
+		return left.Count == 0 ? null : left.Min();
 	}
 }

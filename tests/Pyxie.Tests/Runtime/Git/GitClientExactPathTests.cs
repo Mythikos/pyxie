@@ -49,33 +49,32 @@ public sealed class GitClientExactPathTests
 	}
 
 	[Fact]
-	public async Task ListContentsAsync_HasTheHashOfEveryFileAndLinkAndNoOther()
+	public async Task ListChangedAsync_ListsWhatIsNewOrDifferentWithItsFullPath()
 	{
 		await using TempGitRepository repository = await TempGitRepository.CreateAsync();
-		string commit = await repository.CommitChangesAsync("files", "a/p\\rone = one; a/b/p\\none = two; link -> gone");
+		string before = await repository.CommitChangesAsync("files", "folder/changed = before; folder/same = same; folder/gone = gone; now a link = text");
+		string after = await repository.CommitChangesAsync("files", "folder/changed = after; - folder/gone; folder/p\\rone = new; now a link -> folder/same");
 
-		IReadOnlySet<string> contents = await repository.Git.ListContentsAsync(repository.Folder, commit, Token);
+		IReadOnlyDictionary<GitPath, GitObject> changed = await repository.Git.ListChangedAsync(repository.Folder, before, after, Token);
 
-		Assert.Equal(4, contents.Count);
-		Assert.Contains(await BlobAsync(repository, "plain-one", "one"), contents);
-		Assert.Contains(await BlobAsync(repository, "plain-two", "two"), contents);
-		Assert.Contains(await BlobAsync(repository, "plain-gone", "gone"), contents);
-		Assert.DoesNotContain(await repository.GetHashAsync($"{commit}:a"), contents);
+		Assert.Equal([Path("folder/changed"), Path("folder/p\rone"), Path("now a link")], changed.Keys.Order());
+		Assert.Equal((true, false), (changed[Path("folder/changed")].IsFile, changed[Path("now a link")].IsFile));
+		Assert.Equal(await BlobAsync(repository, "plain-after", "after"), changed[Path("folder/changed")].Id);
+		Assert.Empty(await repository.Git.ListChangedAsync(repository.Folder, after, after, Token));
 	}
 
 	[Fact]
-	public async Task ListAddedAsync_ListsOnlyWhatIsNewWithItsFullPath()
+	public async Task FindLinesWithAsync_FindsTheWholeLinesThatHoldATextWhateverTheFilesAre()
 	{
 		await using TempGitRepository repository = await TempGitRepository.CreateAsync();
-		string before = await repository.CommitPathsAsync("files", ["folder/changed", "folder/same"], "before");
-		await repository.CommitPathsAsync("files", ["folder/changed", @"folder/p\rone"], "after");
-		string after = await repository.CommitPathsAsync("files", ["link"], "folder/same", TempGitRepository.LinkMode);
+		string one = await repository.CommitChangesAsync("one", "a/p\\rone = x <<<<<<< [HEAD] é\r\nother\n<<<<<<< [HEAD]; b:c = .; link -> <<<<<<< link; binary = \0<<<<<<< [HEAD] in it");
+		string two = await repository.CommitChangesAsync("two", "a/p\\none = || a\n-- b; other = <<<<<<< [HEAD]");
 
-		IReadOnlyDictionary<GitPath, GitObject> added = await repository.Git.ListAddedAsync(repository.Folder, before, after, Token);
+		IReadOnlySet<string> found = await repository.Git.FindLinesWithAsync(repository.Folder, [one, two], ["<<<<<<< [", "||", "-- ", "gone"], Token);
 
-		Assert.Equal([Path("folder/p\rone"), Path("link")], added.Keys.Order());
-		Assert.Equal((true, false), (added[Path("folder/p\rone")].IsFile, added[Path("link")].IsFile));
-		Assert.Empty(await repository.Git.ListAddedAsync(repository.Folder, after, after, Token));
+		Assert.Equal(["\0<<<<<<< [HEAD] in it", "-- b", "<<<<<<< [HEAD]", "x <<<<<<< [HEAD] \u00C3\u00A9", "|| a"], found.Order(StringComparer.Ordinal));
+		Assert.Empty(await repository.Git.FindLinesWithAsync(repository.Folder, [one, two], ["gone"], Token));
+		await Assert.ThrowsAsync<GitException>(() => repository.Git.FindLinesWithAsync(repository.Folder, [new string('1', 40)], ["gone"], Token));
 	}
 
 	[Fact]

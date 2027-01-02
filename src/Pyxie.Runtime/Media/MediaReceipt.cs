@@ -68,7 +68,7 @@ internal static class MediaReceipt
 			&& HasValidCounts(receipt)
 			&& (published is null || BelongsTo(receipt, published, isSealed))
 			&& (isSealed || await AreStoredAsync(projectFolder, receipt.Files, cancellationToken))
-				? receipt
+				? receipt with { IsSealed = isSealed }
 				: throw Damaged(roundId);
 	}
 

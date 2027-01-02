@@ -96,6 +96,34 @@ public sealed class DockerSandboxesUnavailableTests
 		Assert.Equal(DockerCli.EngineDownMessage, exception.Message);
 	}
 
+	// An engine that starts answers like this, and one that hangs or fails in any other way cannot say what it runs either. None of it is about the card.
+	[Theory]
+	[InlineData("request returned 500 Internal Server Error for API route and version http://localhost/v1.51/containers/json, check if the server supports the requested API version")]
+	[InlineData("something nobody thought of")]
+	public async Task QuiesceCardAsync_EngineCannotListContainers_ThrowsSandboxUnavailable(string error)
+	{
+		await using ScratchFolder scratch = new();
+		using EnvironmentVariableScope path = await FakeDockerFirstOnPathAsync(scratch, standardOutput: string.Empty, error, exitCode: 1);
+		using ProcessRunner runner = new(TimeProvider.System);
+
+		await Assert.ThrowsAsync<SandboxUnavailableException>(() => new DockerSandboxes(runner, TimeProvider.System).QuiesceCardAsync(SandboxNames.ProjectKey(scratch.Folder), 1, Token));
+	}
+
+	// An agent that may still be writing must never be taken for one that ended, so only the container's own word counts.
+	[Theory]
+	[InlineData("", "the command could not run", 1)]
+	[InlineData("", "", 0)]
+	[InlineData("something else", "", 0)]
+	public async Task EndProcessesAsync_ContainerDoesNotSayThatNothingIsLeft_ThrowsSandboxException(string output, string error, int exitCode)
+	{
+		await using ScratchFolder scratch = new();
+		using EnvironmentVariableScope path = await FakeDockerFirstOnPathAsync(scratch, output, error, exitCode);
+		using ProcessRunner runner = new(TimeProvider.System);
+		await using DockerSandbox sandbox = new(new DockerCli(runner), GateSpec(SandboxNames.ProjectKey(scratch.Folder), scratch));
+
+		await Assert.ThrowsAsync<SandboxException>(() => sandbox.EndProcessesAsync(Token));
+	}
+
 	[Fact]
 	public async Task CheckAvailableAsync_WindowsContainers_FailsAndSaysToSwitchToLinuxContainers()
 	{

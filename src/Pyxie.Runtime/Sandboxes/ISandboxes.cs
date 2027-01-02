@@ -10,7 +10,17 @@ public interface ISandboxes
 	/// <param name="cardId">The card.</param>
 	/// <param name="cancellationToken">A token to cancel stopping.</param>
 	/// <returns>A task completing once no container can write output.</returns>
+	/// <exception cref="SandboxException">The engine would not remove one of the containers.</exception>
+	/// <exception cref="SandboxUnavailableException">The container engine does not answer.</exception>
 	Task QuiesceCardAsync(string projectKey, int cardId, CancellationToken cancellationToken);
+
+	/// <summary>Ends whatever an earlier round left running in a sandbox, or removes the sandbox when that cannot be confirmed. There may be no such sandbox.</summary>
+	/// <param name="name">The sandbox's name.</param>
+	/// <param name="cancellationToken">A token to cancel the operation.</param>
+	/// <returns>A task completing once nothing of the earlier round can write output.</returns>
+	/// <exception cref="SandboxException">The sandbox could be neither stopped nor removed.</exception>
+	/// <exception cref="SandboxUnavailableException">The container engine does not answer.</exception>
+	Task EndAsync(string name, CancellationToken cancellationToken);
 
 	/// <summary>Checks that sandboxes can be made: the container engine answers and runs Linux containers.</summary>
 	/// <param name="cancellationToken">A token to cancel the check.</param>

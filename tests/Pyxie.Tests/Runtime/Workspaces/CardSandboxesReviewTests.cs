@@ -3,6 +3,7 @@ using System.Globalization;
 using Pyxie.Data.Entities;
 using Pyxie.Data.Enums;
 using Pyxie.Data.Services.Pipeline;
+using Pyxie.Runtime.Sandboxes;
 using Pyxie.Runtime.Workspaces;
 using Pyxie.Tests.Runtime.Processes;
 using Pyxie.Tests.Support;
@@ -105,6 +106,29 @@ public sealed class CardSandboxesReviewTests
 		Assert.Equal("the card's code", await CardSandboxRig.ReadAsync(repository, "src/app.txt"));
 		Assert.Equal("a new file", await CardSandboxRig.ReadAsync(repository, "notes/new.txt"));
 		Assert.Equal("the card's instructions", await CardSandboxRig.ReadAsync(rig.WorkerRepository(1), "CLAUDE.md"));
+	}
+
+	// Each of these makes git read the pathspecs of the steering files another way, match nothing, and succeed.
+	[Theory]
+	[InlineData("GIT_LITERAL_PATHSPECS")]
+	[InlineData("GIT_GLOB_PATHSPECS")]
+	[InlineData("GIT_NOGLOB_PATHSPECS")]
+	[InlineData("GIT_ICASE_PATHSPECS")]
+	public async Task OpenAsync_WhenTheImageSetsHowGitReadsPathspecs_StillGivesTheAgentOnlyTheTargetBranchsSteeringFiles(string variable)
+	{
+		await using TempGitRepository source = await CreateSourceAsync();
+		SettableSignIns signIns = new(SandboxSignIn.None with { Environment = new Dictionary<string, string> { [variable] = "1" } });
+		await using CardSandboxRig rig = await CardSandboxRig.CreateAsync(source, signIns: signIns);
+		await WorkOnSteeringFilesAsync(rig);
+
+		await using CardSandbox card = await rig.OpenAsync(1, 2, RoundKind.Review, new AgentSnapshot("Reviewer", HarnessKind.Other, "reviewer", "--review", AgentAuthentication.None));
+
+		string repository = CardSandboxRig.HostPath(card);
+		Assert.Equal("the target's instructions", await CardSandboxRig.ReadAsync(repository, "CLAUDE.md"));
+		Assert.Equal("the target's settings", await CardSandboxRig.ReadAsync(repository, ".claude/settings.json"));
+		Assert.Null(await CardSandboxRig.ReadAsync(repository, ".claude/commands/approve.md"));
+		Assert.Null(await CardSandboxRig.ReadAsync(repository, ".mcp.json"));
+		Assert.Null(await CardSandboxRig.ReadAsync(repository, "docs/AGENTS.md"));
 	}
 
 	[Fact]

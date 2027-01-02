@@ -52,6 +52,13 @@ public sealed class LocalSandbox : ISandbox
 	public async Task<ProcessResult> RunAsync(SandboxCommand command, CancellationToken cancellationToken)
 	{
 		Directory.CreateDirectory(command.WorkingDirectory);
+		// A command's own variables win over the container's.
+		Dictionary<string, string> environment = new(_spec.Environment);
+		foreach ((string name, string value) in command.Environment)
+		{
+			environment[name] = value;
+		}
+
 		ProcessRequest request = new(command.Command, command.Arguments, command.WorkingDirectory)
 		{
 			StandardInput = command.StandardInput,
@@ -60,7 +67,7 @@ public sealed class LocalSandbox : ISandbox
 			LogPath = command.LogPath,
 			MaxOutputLength = command.MaxOutputLength,
 			ExactOutputLimit = command.ExactOutputLimit,
-			Environment = command.Environment,
+			Environment = environment,
 		};
 
 		try

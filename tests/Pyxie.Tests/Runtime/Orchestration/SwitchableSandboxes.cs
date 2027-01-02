@@ -73,6 +73,12 @@ public sealed class SwitchableSandboxes : ISandboxes
 	}
 
 	/// <inheritdoc/>
+	public Task EndAsync(string name, CancellationToken cancellationToken)
+	{
+		return Local.EndAsync(name, cancellationToken);
+	}
+
+	/// <inheritdoc/>
 	public Task QuiesceCardAsync(string projectKey, int cardId, CancellationToken cancellationToken)
 	{
 		return Local.QuiesceCardAsync(projectKey, cardId, cancellationToken);

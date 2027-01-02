@@ -232,13 +232,13 @@ public sealed class CardSandboxesDockerTests
 
 	// Two of these names would be the same text if a carriage return came to the host as a line break, or a byte that is not text as a replacement character. Whatever the names are, each file is searched for the markers left in it, and the reason names the files with markers and no other.
 	[Theory(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
-	[InlineData("", @"carriage\rreturn.txt", "Conflict markers are left in: \"carriage\\rreturn.txt\".")]
-	[InlineData("", @"ends with\r", "Conflict markers are left in: \"ends with\\r\".")]
-	[InlineData("", @"not\377utf8.txt", "Conflict markers are left in: \"not\\377utf8.txt\".")]
-	[InlineData("", @"line\nbreak.txt", "Conflict markers are left in: \"line\\nbreak.txt\".")]
-	[InlineData(@"p\none", @"p\rone", "Conflict markers are left in: \"p\\rone\".")]
-	[InlineData(@"p\rone", @"p\none", "Conflict markers are left in: \"p\\none\".")]
-	[InlineData(@"p\376", @"p\377", "Conflict markers are left in: \"p\\377\".")]
+	[InlineData("", @"carriage\rreturn.txt", "Conflict markers are left in: \"carriage\\rreturn.txt\":1.")]
+	[InlineData("", @"ends with\r", "Conflict markers are left in: \"ends with\\r\":1.")]
+	[InlineData("", @"not\377utf8.txt", "Conflict markers are left in: \"not\\377utf8.txt\":1.")]
+	[InlineData("", @"line\nbreak.txt", "Conflict markers are left in: \"line\\nbreak.txt\":1.")]
+	[InlineData(@"p\none", @"p\rone", "Conflict markers are left in: \"p\\rone\":1.")]
+	[InlineData(@"p\rone", @"p\none", "Conflict markers are left in: \"p\\none\":1.")]
+	[InlineData(@"p\376", @"p\377", "Conflict markers are left in: \"p\\377\":1.")]
 	[InlineData(@"p\rone p\none p\377", "", null)]
 	public async Task ResolveRound_WithConflictsInFilesWithUnusualNames_IsRefusedForTheFilesWithMarkersLeft(string resolved, string unresolved, string? expected)
 	{

@@ -180,12 +180,12 @@ public sealed class RoundMedia
 		return result;
 	}
 
-	/// <summary>Notes in the round's receipt that its output could not be collected, keeping what the receipt already has. The note is part of the result even when the receipt cannot be read or written. A receipt that cannot be opened is left as it is, because it may list files that are stored already; a damaged one is replaced, because nobody can read it again.</summary>
+	/// <summary>Notes in the round's receipt that its output could not be collected, keeping what the receipt already has. A sealed receipt of a collection that ended has everything and gets no note; without a seal nothing shows that it does. The note is part of the result even when the receipt cannot be read or written. A receipt that cannot be opened is left as it is, because it may list files that are stored already; a damaged one is replaced, because nobody can read it again.</summary>
 	/// <param name="project">The captured project.</param>
 	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>What the receipt had, with the note added.</returns>
+	/// <returns>What the receipt had, with the note added unless the receipt shows that its collection had ended.</returns>
 	public async Task<MediaCollection> NoteUncollectedAsync(Project project, int cardId, int roundId, CancellationToken cancellationToken)
 	{
 		MediaCollection noted = new([], [MediaProblems.Uncollected]);
@@ -193,6 +193,11 @@ public sealed class RoundMedia
 		{
 			using IDisposable held = await _storage.AcquireAsync(cancellationToken);
 			MediaCollection receipt = await ReadOrStartOverAsync(project.Folder, cardId, roundId, cancellationToken);
+			if (receipt is { Complete: true, IsSealed: true })
+			{
+				return receipt;
+			}
+
 			noted = receipt with { Problems = [.. receipt.Problems.Where(problem => problem != MediaProblems.Uncollected), MediaProblems.Uncollected] };
 			await MediaReceipt.WriteAsync(project.Folder, roundId, noted, cancellationToken);
 		}
@@ -221,21 +226,19 @@ public sealed class RoundMedia
 		}
 	}
 
-	/// <summary>Reads the receipt of a round an earlier run of Pyxie left open. A damaged one, which includes one that does not fit what the round published, is replaced, so nothing meets it again and its round can still be collected.</summary>
+	/// <summary>Reads the receipt of a round an earlier run of Pyxie left open, without looking at the output folder. A damaged one is replaced, so nothing meets it again.</summary>
 	/// <param name="project">The captured project.</param>
 	/// <param name="cardId">The producing card.</param>
 	/// <param name="roundId">The producing round.</param>
-	/// <param name="outputFolder">The sandbox's host output folder, or null when it does not hold this round's output.</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
 	/// <returns>The recorded collection, an empty one when the round has no receipt, or only the problem that files may be missing when the receipt was damaged.</returns>
 	/// <exception cref="IOException">The receipt could not be read, or a damaged one not replaced, now.</exception>
 	/// <exception cref="UnauthorizedAccessException">The receipt may not be read or replaced.</exception>
-	public async Task<MediaCollection> ReadLeftoverReceiptAsync(Project project, int cardId, int roundId, string? outputFolder, CancellationToken cancellationToken)
+	public async Task<MediaCollection> ReadLeftoverReceiptAsync(Project project, int cardId, int roundId, CancellationToken cancellationToken)
 	{
 		using IDisposable held = await _storage.AcquireAsync(cancellationToken);
-		MediaManifest? manifest = outputFolder is null ? null : (await ReadManifestAsync(outputFolder, cancellationToken, cancellationToken)).Manifest;
 
-		return await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, manifest, cancellationToken);
+		return await ReadOrReplaceReceiptAsync(project.Folder, cardId, roundId, manifest: null, cancellationToken);
 	}
 
 	private async Task<MediaFile> StoreAsync(string projectFolder, string root, MediaManifestEntry entry, IReadOnlyList<MediaFile> files, CancellationToken cancellationToken)

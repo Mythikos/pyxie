@@ -24,6 +24,8 @@ public sealed class CardSandboxes
 	private const string HomeInside = "/home/node";
 	private const long MaxBundleBytes = 2L * 1024 * 1024 * 1024;
 
+	private static readonly string[] s_withoutHooks = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+
 	private static readonly TimeSpan s_gitTimeout = TimeSpan.FromMinutes(30);
 
 	// The locks git takes in a repository's own folder; ref locks are named after the refs.
@@ -102,9 +104,13 @@ public sealed class CardSandboxes
 		string folder = WorkspaceLayout.SandboxFolder(context.ProjectFolder, work.CardId, SandboxNames.RoleName(role));
 		string input = Path.Combine(folder, "in");
 		string output = Path.Combine(folder, "out");
+		string container = SandboxNames.Container(context.ProjectKey, work.CardId, role);
+
+		// A sandbox an earlier round left could still be writing, and from here on what is in the folder is this round's.
+		await _sandboxes.EndAsync(container, cancellationToken);
 		EmptyFolder(input);
 		EmptyFolder(output);
-		await File.WriteAllTextAsync(Path.Combine(folder, "media-round"), work.RoundId.ToString(CultureInfo.InvariantCulture), cancellationToken);
+		WriteMarker(Path.Combine(folder, "media-round"), work.RoundId);
 
 		SandboxSignIn signIn = role == SandboxRole.Gates || work.Agent is not AgentSnapshot agent
 			? SandboxSignIn.None
@@ -122,7 +128,7 @@ public sealed class CardSandboxes
 
 		await _git.CreateBundleAsync(hub, Path.Combine(input, HandInFile), handIn, cancellationToken);
 
-		SandboxSpec spec = new(SandboxNames.Container(context.ProjectKey, work.CardId, role), image.Value, context.ProjectKey, work.CardId, role, input, output)
+		SandboxSpec spec = new(container, image.Value, context.ProjectKey, work.CardId, role, input, output)
 		{
 			Volumes = Volumes(context.ProjectKey, work.CardId, role),
 			Secrets = signIn.Secrets,
@@ -148,7 +154,9 @@ public sealed class CardSandboxes
 			}
 			else if (role == SandboxRole.Resolve)
 			{
-				await StartMergeAsync(sandbox, repository, target, branch, targetTip, cancellationToken);
+				GitMergeTree merge = await _git.MergeTreeAsync(hub, baseCommit, targetTip, cancellationToken);
+				MergeMarkers markers = await MergeMarkers.ChooseAsync(_git, hub, merge, baseCommit, targetTip, cancellationToken);
+				await StartMergeAsync(sandbox, repository, target, branch, targetTip, markers.Length, cancellationToken);
 			}
 
 			return new CardSandbox(sandbox, repository, branch, baseCommit, targetTip, cardTip is null, folder);
@@ -189,7 +197,7 @@ public sealed class CardSandboxes
 		}
 
 		// Pyxie's identity goes in the environment, not in -c user.*: git takes an author or committer from the environment and from author.* and committer.* configuration, which the worker controls, before user.*.
-		ProcessResult commit = await GitAsync(sandbox, repository, ["-c", "commit.gpgsign=false", "commit", "--quiet", "--message", message], cancellationToken, PyxieIdentity.Environment);
+		ProcessResult commit = await GitAsync(sandbox, repository, ["-c", "commit.gpgsign=false", "commit", "--quiet", "--message", message], cancellationToken, PyxieIdentity.Environment, runsHooks: true);
 
 		return commit.Succeeded ? null : FirstLine(commit.Output);
 	}
@@ -213,7 +221,7 @@ public sealed class CardSandboxes
 		return await FetchAndMoveAsync(hub, card, [card.BaseCommit], async tip => await _git.IsAncestorAsync(hub, card.BaseCommit, tip, cancellationToken) ? null : $"The work that came back does not build on {card.Branch}'s last commit, {Short(card.BaseCommit)}.", cancellationToken);
 	}
 
-	/// <summary>Takes a merge agent's resolution back into the hub the way <see cref="TakeBackAsync"/> takes work back, with the checks a resolution needs before the card's branch moves: the merge was completed, what came back is exactly one merge commit of the card's branch and the target branch commit the merge started from, and none of the files that conflicted still has conflict markers. A resolution that is not taken back changes nothing in the hub, and the next resolve round starts over in a fresh sandbox.</summary>
+	/// <summary>Takes a merge agent's resolution back into the hub the way <see cref="TakeBackAsync"/> takes work back, with the checks a resolution needs before the card's branch moves: the merge was completed, what came back is exactly one merge commit of the card's branch and the target branch commit the merge started from, and no file the merge or the agent wrote still has conflict markers. A resolution that is not taken back changes nothing in the hub, and the next resolve round starts over in a fresh sandbox.</summary>
 	/// <param name="context">The open project.</param>
 	/// <param name="card">The merge agent's sandbox, with its merge committed (see <see cref="CommitAsync"/>).</param>
 	/// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -365,6 +373,19 @@ public sealed class CardSandboxes
 		return commit[..Math.Min(12, commit.Length)];
 	}
 
+	// Written in one step, so after a crash it names the round before or this one.
+	private static void WriteMarker(string path, int roundId)
+	{
+		string temporary = path + ".part";
+		using (FileStream stream = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+		{
+			stream.Write(Encoding.ASCII.GetBytes(roundId.ToString(CultureInfo.InvariantCulture)));
+			stream.Flush(flushToDisk: true);
+		}
+
+		File.Move(temporary, path, overwrite: true);
+	}
+
 	private static string DescribeParents(IReadOnlyList<string> parents)
 	{
 		return parents.Count switch
@@ -375,11 +396,19 @@ public sealed class CardSandboxes
 		};
 	}
 
-	private static Task<ProcessResult> GitAsync(ISandbox sandbox, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null, ReadOnlyMemory<byte>? input = null)
+	// The project's image can have git run hooks from a folder of the repository (core.hooksPath) or ask a program there what changed (core.fsmonitor). Those are the card's, so they run only where the work is committed, as they would for a person, and never while a sandbox is set up.
+	private static Task<ProcessResult> GitAsync(ISandbox sandbox, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null, ReadOnlyMemory<byte>? input = null, bool runsHooks = false)
 	{
-		SandboxCommand command = new("git", ["-c", "core.quotepath=off", "-c", "color.ui=never", .. arguments], workingDirectory) { Timeout = s_gitTimeout, MaxOutputLength = 1_000_000, ExactInput = input };
+		// The project's image can set any variable, and what steers a harness is found by pathspec.
+		Dictionary<string, string> variables = new(GitEnvironment.Pathspecs);
+		foreach ((string name, string value) in environment ?? new Dictionary<string, string>())
+		{
+			variables[name] = value;
+		}
 
-		return sandbox.RunAsync(environment is null ? command : command with { Environment = environment }, cancellationToken);
+		SandboxCommand command = new("git", ["-c", "core.quotepath=off", "-c", "color.ui=never", .. runsHooks ? [] : s_withoutHooks, .. arguments], workingDirectory) { Timeout = s_gitTimeout, MaxOutputLength = 1_000_000, ExactInput = input, Environment = variables };
+
+		return sandbox.RunAsync(command, cancellationToken);
 	}
 
 	private static async Task<string> GitCheckedAsync(ISandbox sandbox, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, ReadOnlyMemory<byte>? input = null)
@@ -400,6 +429,13 @@ public sealed class CardSandboxes
 		if (!(await GitAsync(sandbox, sandbox.WorkPath, ["-C", repository, "rev-parse", "--git-dir"], cancellationToken)).Succeeded)
 		{
 			await GitCheckedAsync(sandbox, sandbox.WorkPath, ["init", "--quiet", "--initial-branch", branch, repository], cancellationToken);
+		}
+
+		// The image can also send git to another repository or working tree (GIT_DIR, core.worktree), where none of what follows would reach the files the agent sees.
+		string[] place = (await GitCheckedAsync(sandbox, repository, ["rev-parse", "--git-dir", "--is-inside-work-tree", "--show-prefix"], cancellationToken)).TrimEnd().ReplaceLineEndings("\n").Split('\n');
+		if (place is not [var folder, "true"] || (folder != ".git" && folder != SandboxPaths.Combine(repository, ".git")))
+		{
+			throw new SandboxException("The project's sandbox image makes git work somewhere other than in the card's repository. Check the image for GIT_DIR, GIT_WORK_TREE, and core.worktree.");
 		}
 
 		// Nothing runs in the sandbox yet, so a lock found now was left by a git command that was killed.
@@ -467,10 +503,12 @@ public sealed class CardSandboxes
 		await sandbox.DeleteFileAsync(attributes, cancellationToken);
 	}
 
-	// Pyxie starts the merge so the agent only has to resolve it, and merges the commit it read when it opened the sandbox, which the hand-in bundle's target branch may have moved past. git reports conflicts with exit code 1, and also reports a merge it refused to start (a missing commit, say) with it, so only a merge in progress on that commit shows that the conflicts are the reason.
-	private static async Task StartMergeAsync(ISandbox sandbox, string repository, string target, string branch, string targetCommit, CancellationToken cancellationToken)
+	// Pyxie starts the merge so the agent only has to resolve it, and merges the commit it read when it opened the sandbox, which the hand-in bundle's target branch may have moved past. git reports conflicts with exit code 1, and also reports a merge it refused to start (a missing commit, say) with it, so only a merge in progress on that commit shows that the conflicts are the reason. Pyxie says how long git's markers are, whatever the repository or the image asks for, so that it knows them again if they are left behind (see MergeMarkers), and that they show the two sides alone. Both stay for a merge the agent starts over.
+	private static async Task StartMergeAsync(ISandbox sandbox, string repository, string target, string branch, string targetCommit, int markerLength, CancellationToken cancellationToken)
 	{
-		ProcessResult merge = await GitAsync(sandbox, repository, ["merge", "--no-ff", "--no-commit", "--message", $"Merge {target} into {branch}", targetCommit], cancellationToken);
+		await sandbox.WriteFileAsync(SandboxPaths.Combine(repository, ".git/info/attributes"), string.Create(CultureInfo.InvariantCulture, $"* conflict-marker-size={markerLength}\n"), cancellationToken);
+		await GitCheckedAsync(sandbox, repository, ["config", "merge.conflictStyle", "merge"], cancellationToken);
+		ProcessResult merge = await GitAsync(sandbox, repository, ["-c", "merge.conflictStyle=merge", "merge", "--no-ff", "--no-commit", "--message", $"Merge {target} into {branch}", targetCommit], cancellationToken);
 		ProcessResult merging = await GitAsync(sandbox, repository, ["rev-parse", "--quiet", "--verify", "MERGE_HEAD"], cancellationToken);
 
 		if (merge is not { Outcome: ProcessOutcome.Exited, ExitCode: 0 or 1 } || !merging.Succeeded || merging.StandardOutput.Trim() != targetCommit)
@@ -532,7 +570,7 @@ public sealed class CardSandboxes
 		}
 
 		GitMergeTree merge = await _git.MergeTreeAsync(hub, card.BaseCommit, card.TargetCommit, cancellationToken);
-		IReadOnlyList<GitPath> unresolved = await ConflictMarkerSearch.FindAsync(_git, hub, merge, card.BaseCommit, card.TargetCommit, tip, cancellationToken);
+		IReadOnlyList<LeftMarker> unresolved = await ConflictMarkerSearch.FindAsync(_git, hub, merge, card.BaseCommit, card.TargetCommit, tip, cancellationToken);
 
 		return unresolved.Count == 0 ? null : $"Conflict markers are left in: {string.Join(", ", unresolved)}.";
 	}

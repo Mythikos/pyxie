@@ -47,7 +47,7 @@ public sealed class RoundMediaReceiptComparisonTests
 		byte[] before = await File.ReadAllBytesAsync(MediaPaths.Receipt(rig.Folder, 1), Token);
 
 		MediaCollection collected = await rig.Rounds.CollectAsync(rig.Project, 1, 1, output, null, Token);
-		MediaCollection leftover = await rig.Rounds.ReadLeftoverReceiptAsync(rig.Project, 1, 1, output, Token);
+		MediaCollection leftover = await rig.Rounds.ReadLeftoverReceiptAsync(rig.Project, 1, 1, Token);
 
 		Assert.Equal(file.Id, Assert.Single(collected.Files).Id);
 		Assert.Equal(file.Id, Assert.Single(leftover.Files).Id);

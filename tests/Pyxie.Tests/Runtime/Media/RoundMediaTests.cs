@@ -89,7 +89,9 @@ public sealed class RoundMediaTests
 	public async Task NoteUncollected_KeepsWhatTheReceiptHasAndReturnsTheNoteEvenWhenItCannotBeWritten(bool unwritable)
 	{
 		await using MediaRig rig = new();
-		MediaFile file = Assert.Single((await rig.Rounds.CollectAsync(rig.Project, 1, 2, await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }, new() { Path = "files/gone.txt", Name = "gone.txt" }]), null, Token)).Files);
+		MediaCollection collected = await rig.Rounds.CollectAsync(rig.Project, 1, 2, await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }, new() { Path = "files/gone.txt", Name = "gone.txt" }]), null, Token);
+		MediaFile file = Assert.Single(collected.Files);
+		await MediaReceipt.WriteAsync(rig.Folder, 2, collected with { Complete = false }, Token);
 		if (unwritable)
 		{
 			Directory.CreateDirectory(MediaPaths.Receipt(rig.Folder, 2) + ".part");
@@ -100,6 +102,20 @@ public sealed class RoundMediaTests
 		Assert.Equal(file.Id, Assert.Single(noted.Files).Id);
 		Assert.Equal((2, Uncollected), (noted.Problems.Count, noted.Problems[^1]));
 		Assert.Equal(unwritable ? 1 : 2, (await MediaReceipt.ReadAsync(rig.Folder, 1, 2, Token)).Problems.Count);
+	}
+
+	[Fact]
+	public async Task NoteUncollected_WhenTheCollectionHadEnded_AddsNothingBecauseNothingIsLost()
+	{
+		await using MediaRig rig = new();
+		MediaCollection collected = await rig.Rounds.CollectAsync(rig.Project, 1, 2, await PublishAsync(rig, [new() { Path = "files/result.txt", Name = "result.txt" }]), null, Token);
+		byte[] before = await File.ReadAllBytesAsync(MediaPaths.Receipt(rig.Folder, 2), Token);
+
+		MediaCollection noted = await rig.Rounds.NoteUncollectedAsync(rig.Project, 1, 2, Token);
+
+		Assert.Equal(Assert.Single(collected.Files).Id, Assert.Single(noted.Files).Id);
+		Assert.Empty(noted.Problems);
+		Assert.Equal(before, await File.ReadAllBytesAsync(MediaPaths.Receipt(rig.Folder, 2), Token));
 	}
 
 	[Fact]

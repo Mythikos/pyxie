@@ -159,6 +159,12 @@ internal sealed class ScriptedSandboxes : ISandboxes
 	}
 
 	/// <inheritdoc/>
+	public Task EndAsync(string name, CancellationToken cancellationToken)
+	{
+		return Task.CompletedTask;
+	}
+
+	/// <inheritdoc/>
 	public Task QuiesceCardAsync(string projectKey, int cardId, CancellationToken cancellationToken)
 	{
 		return Task.CompletedTask;

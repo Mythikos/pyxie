@@ -15,6 +15,9 @@ internal sealed class DockerCli
 		"docker daemon is not running",
 		"The system cannot find the file specified",
 		"open //./pipe/",
+
+		// The engine is there but cannot answer, as while it starts.
+		"for API route and version",
 	];
 
 	private readonly ProcessRunner _runner;

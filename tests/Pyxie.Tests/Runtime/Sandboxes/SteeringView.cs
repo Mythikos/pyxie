@@ -14,7 +14,7 @@ internal static class SteeringView
 		import os, sys
 		root, follow_out = os.path.realpath(os.fsencode(sys.argv[1])), sys.argv[2] == 'workspace'
 		files = {b'claude.md', b'claude.local.md', b'agents.md', b'agents.override.md', b'.mcp.json', b'agents.local.md', b'gemini.md', b'.env'}
-		folders = {b'.claude', b'.codex', b'.dsh', b'.agents', b'.gemini'}
+		folders = {b'.claude', b'.codex', b'.dsh', b'.agents', b'.agent', b'_agents', b'_agent', b'.gemini'}
 		def walk(folder, steers, above):
 			for name in sorted(os.listdir(folder)):
 				path = os.path.join(folder, name)

@@ -230,4 +230,39 @@ public sealed class DockerSandboxTests
 		Assert.False(await SandboxProcessProbe.IsRunningAsync(sandbox, "sleep"), "The process the agent left running is still running.");
 		Assert.True((await sandbox.RunAsync(new SandboxCommand("true", [], sandbox.WorkPath), Token)).Succeeded, "The sandbox broke when its processes were ended.");
 	}
+
+	// Each process starts the next one and ends, so at any moment there is one that a look at all of them can miss.
+	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task EndProcessesAsync_ProcessesThatKeepStartingOthers_AreAllEnded()
+	{
+		await using DockerSandboxRig rig = new(_image);
+		await using ISandbox sandbox = await rig.Sandboxes.StartAsync(rig.Spec(1, SandboxRole.Worker), Token);
+		await sandbox.WriteFileAsync("/work/chain.sh", "date +%s%N > /pyxie/out/beat.$1\nsetsid sh /work/chain.sh $1 >/dev/null 2>&1 </dev/null &\n", Token);
+
+		for (int attempt = 0; attempt < 5; attempt++)
+		{
+			ProcessResult started = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", "for i in 1 2 3 4 5 6 7 8; do setsid sh /work/chain.sh $i >/dev/null 2>&1 </dev/null & done; sleep 0.3; test -e /pyxie/out/beat.1"], sandbox.WorkPath), Token);
+			Assert.True(started.Succeeded, started.Output);
+
+			await sandbox.EndProcessesAsync(Token);
+
+			ProcessResult still = await sandbox.RunAsync(new SandboxCommand("sh", ["-c", "a=$(cat /pyxie/out/beat.*); sleep 0.3; test \"$a\" = \"$(cat /pyxie/out/beat.*)\""], sandbox.WorkPath), Token);
+			Assert.True(still.Succeeded, $"Something the agent left running still writes after attempt {attempt}.");
+		}
+	}
+
+	[Fact(Skip = DockerTestSwitch.NeedsDocker, SkipUnless = nameof(DockerTestSwitch.IsOn), SkipType = typeof(DockerTestSwitch), Timeout = RuntimeTestTimeouts.TestMilliseconds)]
+	public async Task EndAsync_ForARunningSandboxAStoppedOneAndNone_LeavesNothingRunning()
+	{
+		await using DockerSandboxRig rig = new(_image);
+		SandboxSpec spec = rig.Spec(1, SandboxRole.Worker);
+		await using ISandbox sandbox = await rig.Sandboxes.StartAsync(spec, Token);
+		await sandbox.RunAsync(new SandboxCommand("sh", ["-c", "nohup sleep 600 >/dev/null 2>&1 &"], sandbox.WorkPath), Token);
+
+		await rig.Sandboxes.EndAsync(spec.Name, Token);
+		Assert.False(await SandboxProcessProbe.IsRunningAsync(sandbox, "sleep"), "The process the agent left running is still running.");
+
+		await rig.Sandboxes.QuiesceCardAsync(rig.ProjectKey, 1, Token);
+		await rig.Sandboxes.EndAsync(spec.Name, Token);
+	}
 }
